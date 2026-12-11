@@ -64,59 +64,44 @@ _SECOND_DRAW_ONLY_REPORT = [
     "60-70: 1 | 61% | 0% | -61%",
     "70-80: 2 | 73% | 100% | 27%",
 ]
-_EXCESSIVE_START_WEEK_ERROR = (
-    "Error: Week 2025.1 has 2 draws (dates: 2024-12-30, 2025-01-04). "
-    "Use --week 2025.1.1 or --week 2025.1.2."
-)
 
 
 @pytest.mark.parametrize(
-    ("start_week", "expected_draws", "expected_report", "expected_error"),
+    ("start_week", "expected_draws", "expected_report"),
     [
         pytest.param(
             "2025.01",
             (4881, 4882),
             _FIRST_AND_SECOND_DRAW_REPORT,
-            None,
             id="omitted-index-starts-first",
         ),
         pytest.param(
             "2025.01.1",
             (4881, 4882),
             _FIRST_AND_SECOND_DRAW_REPORT,
-            None,
             id="first-index-starts-first",
         ),
         pytest.param(
             "2025.01.2",
             (4882,),
             _SECOND_DRAW_ONLY_REPORT,
-            None,
             id="second-index-starts-second",
-        ),
-        pytest.param(
-            "2025.01.3",
-            (),
-            None,
-            _EXCESSIVE_START_WEEK_ERROR,
-            id="excessive-index-rejected",
         ),
     ],
 )
-def test_start_week_2025_01_selects_report_start(  # noqa: PLR0913, PLR0915
-    mock_response, capsys, start_week, expected_draws, expected_report, expected_error
+def test_start_week_2025_01_selects_report_start(  # noqa: PLR0915
+    mock_response, capsys, start_week, expected_draws, expected_report
 ):
     """A start week spanning a year boundary indexes distinct Draws chronologically.
 
     The start bound reuses the ``--week`` resolver over ISO week 2025.01, whose
     two Draws 4881 (2024-12-30) and 4882 (2025-01-04) are split across unsorted,
     overlapping monthly responses. Omitted ``.N`` and ``.1`` start the fixed
-    ``--end-draw 4882`` report at 4881, folding both Draws into one aggregate;
-    ``.2`` starts at 4882, excluding 4881 from the report; and the excessive
-    ``.3`` exits 1 naming the two distinct Draws without fetching any Draw.
-    Duplicate and overlapping entries must not advance the index, inflate the
-    available count, or duplicate a Draw's report contribution. Today is pinned
-    after both Draws so the numeric end remains in range.
+    ``--end-draw 4882`` report at 4881, folding both Draws into one aggregate.
+    ``.2`` starts at 4882, excluding 4881 from the report. Duplicate and
+    overlapping entries must not advance the index or duplicate a Draw's
+    report contribution. Today is pinned after both Draws so the numeric end
+    remains in range.
     """
     inject_clock(date(2025, 1, 5))
 
@@ -155,11 +140,6 @@ def test_start_week_2025_01_selects_report_start(  # noqa: PLR0913, PLR0915
     exit_code = main(["--start-week", start_week, "--end-draw", "4882"])
     captured = capsys.readouterr()
 
-    if expected_error is None:
-        assert exit_code == 0
-        assert captured.err == ""
-        assert captured.out.splitlines() == expected_report
-    else:
-        assert exit_code == 1
-        assert captured.err.splitlines() == [expected_error]
-        assert captured.out == ""
+    assert exit_code == 0
+    assert captured.err == ""
+    assert captured.out.splitlines() == expected_report

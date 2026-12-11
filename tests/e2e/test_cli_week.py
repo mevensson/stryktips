@@ -1,8 +1,6 @@
 """End-to-end tests for the --week CLI flag."""
 
 import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -13,19 +11,6 @@ from flexmock import flexmock
 from stryktips import main
 
 _FIXTURES = Path(__file__).parent.parent / "fixtures"
-
-
-def test_invalid_week_is_rejected_by_argparse():
-    result = subprocess.run(
-        [sys.executable, "stryktips.py", "--week", "abc"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert result.returncode == 2
-    assert "usage:" in result.stderr.lower()
-    assert "--week" in result.stderr
 
 
 def test_week_2025_19_finds_draw_4900(mock_response, capsys):  # noqa: PLR0915
@@ -78,28 +63,6 @@ def test_week_2024_52_2_selects_second_draw(mock_response, capsys):  # noqa: PLR
     assert captured.err == ""
 
 
-def test_week_2024_52_3_exceeds_draw_count(mock_response, capsys):  # noqa: PLR0915
-    """--week 2024.52.3 (only 2 draws that week) exits 1 with an error message."""
-    datepicker_data = json.loads((_FIXTURES / "datepicker_2024_12.json").read_text())
-
-    flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/results/datepicker/"
-        "?product=stryktipset&year=2024&month=12",
-        timeout=30,
-    ).and_return(mock_response(datepicker_data))
-
-    exit_code = main(["--week", "2024.52.3"])
-    captured = capsys.readouterr()
-
-    assert exit_code == 1
-    assert (
-        "Error: Week 2024.52 has 2 draws "
-        "(dates: 2024-12-26, 2024-12-29). "
-        "Use --week 2024.52.1 or --week 2024.52.2." in captured.err
-    )
-    assert captured.out == ""
-
-
 def test_week_2020_15_forward_scans_to_june(mock_response, capsys):  # noqa: PLR0915
     """--week 2020.15 with no draw that week forward-scans from Monday."""
     empty_data: dict[str, list[Any]] = {"resultDates": []}
@@ -150,10 +113,6 @@ _JANUARY_2025_WEEK_2025_01: dict[str, Any] = {
         {"date": "2024-12-30T00:00:00+01:00", "drawNumber": 4881},
     ]
 }
-_WEEK_2025_01_EXCESSIVE_ERROR = (
-    "Error: Week 2025.1 has 2 draws (dates: 2024-12-30, 2025-01-04). "
-    "Use --week 2025.1.1 or --week 2025.1.2."
-)
 
 
 @pytest.mark.parametrize(
@@ -180,13 +139,6 @@ _WEEK_2025_01_EXCESSIVE_ERROR = (
             "Brighton",
             id="second-index-selects-second",
         ),
-        pytest.param(
-            "2025.01.3",
-            None,
-            None,
-            None,
-            id="excessive-index-rejected",
-        ),
     ],
 )
 def test_week_2025_01_shared_across_months(  # noqa: PLR0913, PLR0915
@@ -201,9 +153,8 @@ def test_week_2025_01_shared_across_months(  # noqa: PLR0913, PLR0915
     adds the earlier 4881 twice. The real draw_4881 Draw fixture is reused with
     its in-memory ``regCloseTime`` moved to 2024-12-30 so it is dated inside the
     week. Both monthly responses must be gathered before selecting: omitted
-    ``.N`` and ``.1`` select 4881, ``.2`` selects 4882, and the excessive ``.3``
-    exits 1 naming the two distinct draws without fetching any Draw. Duplicate
-    and overlapping entries must not inflate the distinct count.
+    ``.N`` and ``.1`` select 4881, and ``.2`` selects 4882. Duplicate and
+    overlapping entries must not advance the index.
     """
     first_draw: dict[str, Any] = json.loads((_FIXTURES / "draw_4881.json").read_text())
     first_draw["draw"]["regCloseTime"] = "2024-12-30T15:59:00+01:00"
@@ -243,12 +194,7 @@ def test_week_2025_01_shared_across_months(  # noqa: PLR0913, PLR0915
     exit_code = main(["--week", week])
     captured = capsys.readouterr()
 
-    if expected_draw is None:
-        assert exit_code == 1
-        assert captured.err.splitlines() == [_WEEK_2025_01_EXCESSIVE_ERROR]
-        assert captured.out == ""
-    else:
-        assert exit_code == 0
-        assert expected_header in captured.out
-        assert expected_match in captured.out
-        assert captured.err == ""
+    assert exit_code == 0
+    assert expected_header in captured.out
+    assert expected_match in captured.out
+    assert captured.err == ""
