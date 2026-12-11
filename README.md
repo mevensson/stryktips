@@ -30,6 +30,9 @@ python stryktips.py --week 2025.19
 
 ## Arguments
 
+Use the full name for each long option. For example, use `--start-draw`
+instead of `--start-dr`.
+
 | Argument   | Required | Type | Description                                        |
 | ---------- | -------- | ---- | -------------------------------------------------- |
 | `--draw`   | Yes*     | int  | Draw number for Stryktipset data                   |
