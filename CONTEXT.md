@@ -2,6 +2,8 @@
 
 A CLI tool that fetches and displays Swedish Stryktipset match data, with a planned valuation engine to compute expected values of betting rows.
 
+The CLI requires full long-option names, such as `--start-draw` and `--end-draw`.
+
 ## Language
 
 **Draw**:

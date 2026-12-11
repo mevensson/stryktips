@@ -94,6 +94,7 @@ def create_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="stryktips.py",
         description="Stryktips command line interface.",
+        allow_abbrev=False,
     )
     display_or_start = parser.add_mutually_exclusive_group(required=True)
     _add_display_arguments(display_or_start)
