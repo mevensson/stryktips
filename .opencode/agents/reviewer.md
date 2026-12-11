@@ -1,7 +1,7 @@
 ---
 description: Reviews code, read-only — either all code for design/quality or a diff against a ref on two axes (standards + spec) — and returns findings.
 mode: subagent
-model: openai/gpt-6.1-sol
+model: openai/gpt-6.2-sol
 variant: medium
 permission:
   edit: deny
