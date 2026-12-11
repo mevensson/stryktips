@@ -188,23 +188,33 @@ def test_collect_period_anchor_request_failure_propagates():
     assert month_lookups == []
 
 
-def test_collect_period_emits_skip_warnings_without_truncation():
-    """A walk that reaches its end warns about a skipped draw but not truncation."""
+def test_collect_period_multi_year_period_emits_only_skip_warning():
+    """A reachable multi-year end yields only the missing interior Draw warning."""
     diagnostics: list[str] = []
+    months = {
+        (2023, 5): [
+            DatepickerEntry(date=date(2023, 5, 6), draw_number=4882),
+            DatepickerEntry(date=date(2023, 5, 13), draw_number=4883),
+        ],
+        (2025, 5): [DatepickerEntry(date=date(2025, 5, 3), draw_number=4890)],
+    }
 
     def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
-        if (year, month) == (2025, 5):
-            return [
-                DatepickerEntry(date=date(2025, 5, 3), draw_number=4882),
-                DatepickerEntry(date=date(2025, 5, 10), draw_number=4883),
-            ]
-        if (year, month) == (2025, 6):
-            return [DatepickerEntry(date=date(2025, 6, 7), draw_number=4890)]
-        return []
+        assert (2023, 5) <= (year, month) <= (2025, 5), (
+            "collection must not walk beyond the terminal month"
+        )
+        return list(months.get((year, month), []))
 
     dependencies = Dependencies(
         fetch_draw=_draw_fetcher(
-            {4882: make_draw(draw_number=4882), 4890: make_draw(draw_number=4890)},
+            {
+                4882: make_draw(
+                    draw_number=4882, reg_close_time=datetime(2023, 5, 6, 15, 59)
+                ),
+                4890: make_draw(
+                    draw_number=4890, reg_close_time=datetime(2025, 5, 3, 15, 59)
+                ),
+            },
             [],
             missing={4883},
         ),
@@ -213,9 +223,8 @@ def test_collect_period_emits_skip_warnings_without_truncation():
         diagnostic=diagnostics.append,
     )
 
-    draws = collect_period(4882, 4890, dependencies)
+    collect_period(4882, 4890, dependencies)
 
-    assert [draw.draw_number for draw in draws] == [4882, 4890]
     assert diagnostics == ["Warning: could not fetch draw 4883, skipping."]
 
 

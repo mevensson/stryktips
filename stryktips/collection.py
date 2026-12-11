@@ -16,9 +16,11 @@ def collect_period(start: int, end: int, dependencies: Dependencies) -> list[Dra
     """Collect every Draw in the inclusive ``[start, end]`` Period.
 
     A single-draw Period fetches only that Draw. A spanning Period walks the
-    datepicker by month, unbounded, until a monthly entry reaches or exceeds
-    ``end``; it skips Draws that return not-found (reported through
-    ``dependencies.diagnostic``). A missing anchor yields an empty Period.
+    datepicker from the anchor's month without a month limit until a response
+    contains a Draw numbered at least ``end``, including all in-range entries
+    from that month. Draws that return not-found are skipped and reported through
+    ``dependencies.diagnostic``. A missing anchor yields an empty Period without
+    walking the datepicker.
     """
     try:
         anchor = dependencies.fetch_draw(start)
