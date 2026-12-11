@@ -4,9 +4,44 @@ Argument-level validation and its precedence are driven through ``main`` with
 the real parser; these tests assert exit codes and stderr.
 """
 
+from unittest.mock import Mock
+
 import pytest
 
 import stryktips.core
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected_error"),
+    [
+        (
+            ["--draw", "4900", "--end-dr", "4901"],
+            "unrecognized arguments: --end-dr 4901",
+        ),
+        (
+            ["--start-dr", "4900", "--end-draw", "4900"],
+            "--end-draw requires --start-draw",
+        ),
+    ],
+    ids=["abbreviated-end", "abbreviated-start"],
+)
+def test_main_rejects_abbreviated_bounds_without_api_calls(
+    argv, expected_error, capsys, monkeypatch
+):
+    fetch_draw, fetch_month_entries = (
+        Mock(side_effect=SystemExit(2)) for _ in range(2)
+    )
+    monkeypatch.setattr(stryktips.core, "api_fetch_draw", fetch_draw)
+    monkeypatch.setattr(stryktips.core, "api_fetch_month_entries", fetch_month_entries)
+
+    with pytest.raises(SystemExit) as exc:
+        stryktips.core.main(argv)
+    captured = capsys.readouterr()
+
+    assert exc.value.code == 2
+    assert expected_error in captured.err
+    fetch_draw.assert_not_called()
+    fetch_month_entries.assert_not_called()
 
 
 def test_main_start_draw_greater_than_end_draw_rejected(capsys):
