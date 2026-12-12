@@ -11,7 +11,7 @@ from requests import RequestException
 
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, Draw
-from tests.builders import make_dependencies, make_draw
+from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
 _FIXED_TODAY = date(2025, 1, 1)
@@ -88,18 +88,33 @@ def test_main_date_flag_resolves_and_displays_the_draw(capsys):
 
 
 def test_main_week_flag_resolves_and_displays_the_draw(capsys):
-    """--week resolves through the week resolver and displays the resolved draw."""
+    """--week displays the header and matches of the indexed Draw."""
+    fetched: list[int] = []
     dependencies = make_dependencies(
-        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
-        draws={4900: make_draw(draw_number=4900)},
+        {
+            (2025, 5): [
+                DatepickerEntry(date=date(2025, 5, 8), draw_number=4899),
+                DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
+            ]
+        },
+        draws={
+            4900: make_draw(
+                draw_number=4900,
+                draw_comment="Stryktipset v. 2025-19",
+                matches=[make_match(home_team="Brighton")],
+            )
+        },
+        fetched=fetched,
     )
 
-    exit_code = run_main(dependencies, ["--week", "2025.19"])
+    exit_code = run_main(dependencies, ["--week", "2025.19.2"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    assert "Stryktipset Draw 4900" in captured.out
+    assert "Stryktipset v. 2025-19 (draw 4900)" in captured.out
+    assert "Brighton" in captured.out
     assert captured.err == ""
+    assert fetched == [4900]
 
 
 def test_main_start_draw_end_draw_prints_bucket_report(capsys):
@@ -260,42 +275,61 @@ def test_main_start_draw_end_date_prints_report(capsys):
 
 
 def test_main_start_week_end_draw_prints_report(capsys):
-    """--start-week/--end-draw prints the report for the resolved start draw."""
+    """An indexed start week sets the inclusive start of the report."""
+    fetched: list[int] = []
     dependencies = make_dependencies(
-        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
+        {
+            (2025, 5): [
+                DatepickerEntry(date=date(2025, 5, 8), draw_number=4899),
+                DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
+            ]
+        },
         draws={4900: make_draw(draw_number=4900)},
         today=date(2025, 5, 20),
+        fetched=fetched,
     )
 
     exit_code = run_main(
-        dependencies, ["--start-week", "2025.19", "--end-draw", "4900"]
+        dependencies, ["--start-week", "2025.19.2", "--end-draw", "4900"]
     )
     captured = capsys.readouterr()
 
-    assert exit_code == 0
-    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
+    assert (exit_code, captured.out, captured.err, fetched) == (
+        0,
+        "eligible: 13, excluded: 0\n20-30: 26 | 25% | 0% | -25%\n"
+        "50-60: 13 | 50% | 100% | 50%\n",
+        "",
+        [4900],
+    )
 
 
 def test_main_start_draw_end_week_prints_report(capsys):
-    """--start-draw/--end-week resolves the historical week and prints its report."""
+    """An indexed end week sets the inclusive end of the report."""
+    fetched: list[int] = []
     dependencies = make_dependencies(
         {
             (2025, 5): [
                 DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
-                DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
+                DatepickerEntry(date=date(2025, 5, 11), draw_number=4901),
             ]
         },
         draws={4900: make_draw(draw_number=4900)},
         today=date(2025, 6, 1),
+        fetched=fetched,
     )
 
     exit_code = run_main(
-        dependencies, ["--start-draw", "4900", "--end-week", "2025.19"]
+        dependencies, ["--start-draw", "4900", "--end-week", "2025.19.1"]
     )
     captured = capsys.readouterr()
 
-    assert exit_code == 0
-    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
+    assert (exit_code, captured.out, captured.err, fetched) == (
+        0,
+        "eligible: 13, excluded: 0\n20-30: 26 | 25% | 0% | -25%\n"
+        "50-60: 13 | 50% | 100% | 50%\n",
+        "",
+        [4900],
+    )
 
 
 def test_main_reports_draw_not_found(capsys):

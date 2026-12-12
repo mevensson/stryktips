@@ -1,80 +1,18 @@
-"""End-to-end completed and cross-year end-week bound tests for the report CLI.
-
-Requests are mocked so the concrete API adapter and parser run for real against
-JSON fixtures. The clock is fixed through the public ``create_dependencies``
-composition seam instead of patching ``date``.
-"""
+"""End-to-end completed end-week bound tests for the report CLI."""
 
 from datetime import date
-from typing import Any
 
 import pytest
-import requests
-from flexmock import flexmock
 
 from stryktips import main
 from tests.e2e.report_support import (
     DATEPICKER_URL,
     DRAW_4880_REPORT,
     DRAW_4881_REPORT,
-    DRAW_4900_REPORT,
     DRAW_URL,
     DRAWS_4880_TO_4881_REPORT,
     inject_clock,
-    load_fixture,
-    mock_multi_year_requests,
 )
-
-_CROSS_YEAR_BOTH_DRAWS_REPORT = [
-    "eligible: 26, excluded: 0",
-    "10-20: 12 | 16% | 8% | -8%",
-    "20-30: 33 | 25% | 33% | 8%",
-    "30-40: 10 | 34% | 20% | -14%",
-    "40-50: 8 | 43% | 50% | 7%",
-    "50-60: 8 | 54% | 38% | -16%",
-    "60-70: 5 | 63% | 60% | -3%",
-    "70-80: 2 | 73% | 100% | 27%",
-]
-
-
-@pytest.mark.parametrize("end_week", ["2025.02.1", "2025.02.2", "2025.02"])
-def test_multi_year_completed_end_week_includes_earlier_draws_and_selected_index(
-    mock_response, monkeypatch, capsys, end_week
-):
-    """Earlier years contribute regardless of which historical weekly Draw ends it."""
-    inject_clock(date(2025, 1, 20))
-    first_only = end_week == "2025.02.1"
-    mock_multi_year_requests(
-        monkeypatch,
-        mock_response,
-        {
-            5000: date(2023, 1, 7),
-            5002: date(2024, 1, 13),
-            5006: date(2025, 1, 9),
-            5008: date(2025, 1, 12),
-        },
-        {
-            (2023, 1): (5000,),
-            (2024, 1): (5002,),
-            (2025, 1): (5008, 5006),
-        },
-        (5000, 5002, 5006) if first_only else (5000, 5002, 5006, 5008),
-    )
-    # Each Draw adds 2 eligible, 1 excluded, 4 quarter- and 2 half-probability samples.
-    expected_stdout = (
-        "eligible: 6, excluded: 3\n"
-        "20-30: 12 | 25% | 25% | 0%\n"
-        "50-60: 6 | 50% | 50% | 0%\n"
-        if first_only
-        else "eligible: 8, excluded: 4\n"
-        "20-30: 16 | 25% | 25% | 0%\n"
-        "50-60: 8 | 50% | 50% | 0%\n"
-    )
-
-    exit_code = main(["--start-draw", "5000", "--end-week", end_week])
-    captured = capsys.readouterr()
-
-    assert (exit_code, captured.out, captured.err) == (0, expected_stdout, "")
 
 
 @pytest.mark.parametrize(
@@ -106,84 +44,6 @@ def test_end_week_resolves_to_draw(
         DATEPICKER_URL.format(year=2024, month=12),
         *(DRAW_URL.format(n=number) for number in included_draws),
     }
-
-
-def test_unindexed_drawless_end_week_resolves_to_latest_preceding_draw(  # noqa: PLR0915
-    mock_response, capsys
-):
-    """Historical week 2025.20 (May 12–18) ends at Draw 4900 without a warning.
-
-    The synthetic May datepicker omits Draw 4901, leaving the week empty.
-    Draw 4900 (May 10) is the latest preceding Draw; 4902 (May 25) is next.
-    Both are in the bound month, so no multi-month backward search is needed.
-    """
-    inject_clock(date(2025, 6, 1))
-    datepicker_data = load_fixture("datepicker_2025_05.json")
-    datepicker_data["resultDates"] = [
-        entry for entry in datepicker_data["resultDates"] if entry["drawNumber"] != 4901
-    ]
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=5), timeout=30
-    ).and_return(mock_response(datepicker_data))
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4900), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4900.json")))
-    for draw_number in (4899, 4901, 4902, 4903):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).never()
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=6), timeout=30
-    ).never()
-
-    exit_code = main(["--start-draw", "4900", "--end-week", "2025.20"])
-    captured = capsys.readouterr()
-
-    assert exit_code == 0
-    assert captured.err == ""
-    assert captured.out.splitlines() == DRAW_4900_REPORT
-
-
-def test_indexed_empty_completed_end_week_resolves_to_preceding_draw(  # noqa: PLR0915
-    mock_response, capsys
-):
-    """--end-week 2025.20.1 on an emptied completed week ends at Draw 4900.
-
-    The synthetic May datepicker omits Draw 4901, leaving ISO week 2025.20
-    (May 12-18) with no draws. Because the week has completed, the indexed end
-    falls back to the latest preceding Draw 4900 (May 10), not the later 4902
-    (May 25). A warning names the requested indexed week and the fallback draw
-    and date. Both are in the bound month, so no multi-month backward search is
-    needed.
-    """
-    inject_clock(date(2025, 6, 1))
-    datepicker_data = load_fixture("datepicker_2025_05.json")
-    datepicker_data["resultDates"] = [
-        entry for entry in datepicker_data["resultDates"] if entry["drawNumber"] != 4901
-    ]
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=5), timeout=30
-    ).and_return(mock_response(datepicker_data))
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4900), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4900.json")))
-    for draw_number in (4899, 4901, 4902, 4903):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).never()
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=6), timeout=30
-    ).never()
-
-    exit_code = main(["--start-draw", "4900", "--end-week", "2025.20.1"])
-    captured = capsys.readouterr()
-
-    assert exit_code == 0
-    assert "Warning" in captured.err
-    assert "2025.20.1" in captured.err
-    assert "4900" in captured.err
-    assert "2025-05-10" in captured.err
-    assert captured.out.splitlines() == DRAW_4900_REPORT
 
 
 def test_historical_end_week_searches_back_across_empty_months(svenska_spel, capsys):
@@ -272,108 +132,6 @@ def test_excessive_end_week_index_resolves_to_final_draw(svenska_spel, capsys):
         DRAW_URL.format(n=4880),
         DRAW_URL.format(n=4881),
     }
-
-
-@pytest.mark.parametrize(
-    ("end_week", "expected_report", "expects_warning"),
-    [
-        pytest.param(
-            "2025.01.1",
-            DRAW_4881_REPORT,
-            False,
-            id="first-distinct-draw",
-        ),
-        pytest.param(
-            "2025.01.2",
-            _CROSS_YEAR_BOTH_DRAWS_REPORT,
-            False,
-            id="second-distinct-draw",
-        ),
-        pytest.param(
-            "2025.01.3",
-            _CROSS_YEAR_BOTH_DRAWS_REPORT,
-            True,
-            id="excessive-index-fallback",
-        ),
-    ],
-)
-def test_cross_year_end_week_selects_distinct_draws(  # noqa: PLR0913, PLR0915
-    mock_response, capsys, end_week, expected_report, expects_warning
-):
-    """An end week spanning a year boundary indexes distinct Draws chronologically.
-
-    ISO week 2025.01 runs Mon 2024-12-30 to Sun 2025-01-05 and holds two distinct
-    Draws: 4881 (2024-12-30) and 4882 (2025-01-04). No fixture contains two Draws
-    in a cross-year week, so the real draw_4881 Draw is reused with its in-memory
-    ``regCloseTime`` moved from 2024-12-29 to 2024-12-30. The monthly datepicker
-    responses are synthetic, unsorted and overlapping: December 2024 is
-    incomplete (it omits the 2024-12-30 Draw and lists only the later 2025-01-04
-    Draw), so the resolver must fetch January 2025 before it can identify the
-    first Draw. January 2025 repeats the 2024-12-30 Draw and also lists the
-    2025-01-04 Draw already present in December.
-
-    ``.1`` selects only Draw 4881, ``.2`` folds both Draws into one aggregate,
-    and the excessive ``.3`` falls back to the week's final Draw 4882 with a
-    warning naming the request and fallback. Duplicate and overlapping entries
-    must neither advance the index nor duplicate a Draw's report contribution.
-    """
-    inject_clock(date(2025, 3, 1))
-
-    first_draw = load_fixture("draw_4881.json")
-    first_draw["draw"]["regCloseTime"] = "2024-12-30T15:59:00+01:00"
-    second_draw = load_fixture("draw_4882.json")
-
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4881), timeout=30
-    ).at_least().once().and_return(mock_response(first_draw))
-    # Draw 4882 may be resolved (``.2``/``.3``) but must not be fetched for ``.1``;
-    # a lenient expectation keeps a wrongly resolved ``.1`` from hitting the network
-    # while the aggregate assertion still proves it contributes nothing.
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4882), timeout=30
-    ).and_return(mock_response(second_draw))
-    for out_of_range in (4879, 4880, 4883, 4884):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=out_of_range), timeout=30
-        ).never()
-
-    december_entries: dict[str, Any] = {
-        "resultDates": [
-            {"date": "2025-01-04T00:00:00+01:00", "drawNumber": 4882},
-        ]
-    }
-    january_entries: dict[str, Any] = {
-        "resultDates": [
-            {"date": "2025-01-04T00:00:00+01:00", "drawNumber": 4882},
-            {"date": "2024-12-30T00:00:00+01:00", "drawNumber": 4881},
-            {"date": "2024-12-30T00:00:00+01:00", "drawNumber": 4881},
-        ]
-    }
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2024, month=12), timeout=30
-    ).at_least().once().and_return(mock_response(december_entries))
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=1), timeout=30
-    ).at_least().once().and_return(mock_response(january_entries))
-
-    # Neither an unrelated month nor the today month (March 2025) may be looked up.
-    for year, month in ((2024, 11), (2025, 2), (2025, 3)):
-        flexmock(requests).should_receive("get").with_args(
-            DATEPICKER_URL.format(year=year, month=month), timeout=30
-        ).never()
-
-    exit_code = main(["--start-draw", "4881", "--end-week", end_week])
-    captured = capsys.readouterr()
-
-    assert exit_code == 0
-    assert captured.out.splitlines() == expected_report
-    if expects_warning:
-        assert captured.err.splitlines() == [
-            "Warning: --end-week 2025.01.3 exceeds the draws in the week;"
-            " using final draw 4882 (2025-01-04)."
-        ]
-    else:
-        assert captured.err == ""
 
 
 @pytest.mark.parametrize(

@@ -206,3 +206,32 @@ def test_format_aggregate_report_sums_buckets_and_counts_across_draws():
         "50-60: 3 | 53% | 67% | 14%\n"
         "70-80: 1 | 75% | 100% | 25%"
     )
+
+
+def test_format_aggregate_report_merges_normalized_odds_across_draws():
+    """Include every Draw's played match and exclude each odds-less match."""
+    odds_less = make_match(event_number=2, odds=None)
+    home_win_even_odds = make_match(
+        odds=Odds(home=Decimal("3"), draw=Decimal("3"), away=Decimal("3"))
+    )
+    home_win_default_odds = make_match()
+    away_win = make_match(
+        home_score=0,
+        away_score=1,
+        odds=Odds(home=Decimal("10"), draw=Decimal("10"), away=Decimal("1.25")),
+    )
+    draws = [
+        make_draw(matches=[match, odds_less])
+        for match in (home_win_even_odds, home_win_default_odds, away_win)
+    ]
+
+    result = format_aggregate_report(draws)
+
+    assert result == (
+        "eligible: 3, excluded: 3\n"
+        "10-20: 2 | 10% | 0% | -10%\n"
+        "20-30: 2 | 25% | 0% | -25%\n"
+        "30-40: 3 | 33% | 33% | 0%\n"
+        "50-60: 1 | 50% | 100% | 50%\n"
+        "80-90: 1 | 80% | 100% | 20%"
+    )
