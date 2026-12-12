@@ -85,22 +85,6 @@ DRAWS_4880_TO_4881_REPORT = [
     "80-90: 1 | 86% | 100% | 14%",
 ]
 
-# A 12-month backward window anchored on May 2025, crossing the year boundary.
-BACKWARD_MONTHS_FROM_MAY_2025 = [
-    (2025, 5),
-    (2025, 4),
-    (2025, 3),
-    (2025, 2),
-    (2025, 1),
-    (2024, 12),
-    (2024, 11),
-    (2024, 10),
-    (2024, 9),
-    (2024, 8),
-    (2024, 7),
-    (2024, 6),
-]
-
 
 def load_fixture(name: str) -> dict[str, Any]:
     """Load a JSON fixture by file name."""

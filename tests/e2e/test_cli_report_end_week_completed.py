@@ -14,7 +14,6 @@ from flexmock import flexmock
 
 from stryktips import main
 from tests.e2e.report_support import (
-    BACKWARD_MONTHS_FROM_MAY_2025,
     DATEPICKER_URL,
     DRAW_4880_REPORT,
     DRAW_4881_REPORT,
@@ -36,11 +35,6 @@ _CROSS_YEAR_BOTH_DRAWS_REPORT = [
     "60-70: 5 | 63% | 60% | -3%",
     "70-80: 2 | 73% | 100% | 27%",
 ]
-
-_FIRST_DRAW_AFTER_START_ERROR = (
-    "--start bound resolved to draw 4881, which must not be"
-    " greater than --end bound (draw 4880)"
-)
 
 
 @pytest.mark.parametrize("end_week", ["2025.02.1", "2025.02.2", "2025.02"])
@@ -248,67 +242,6 @@ def test_historical_end_week_searches_back_across_empty_months(  # noqa: PLR0915
     assert captured.out.splitlines() == ["eligible: 0, excluded: 7"]
 
 
-@pytest.mark.parametrize(
-    ("end_args", "expected_months", "expected_error"),
-    [
-        (
-            ["--end-week", "2025.20"],
-            BACKWARD_MONTHS_FROM_MAY_2025,
-            "No draw found within 12 months of 2025-05-18",
-        ),
-        (
-            ["--end-week", "2025.20.1"],
-            [(2025, 5), *BACKWARD_MONTHS_FROM_MAY_2025],
-            "No draw found within 12 months of 2025-05-11",
-        ),
-    ],
-)
-def test_end_week_without_preceding_draw_errors_after_backward_window(  # noqa: PLR0915
-    mock_response, capsys, end_args, expected_months, expected_error
-):
-    """An unindexed or indexed week end with no predecessor fails within the window.
-
-    With "today" pinned to 2025-06-01, a May 2025 week bound searches the bound
-    month and 11 earlier months (May 2025 back to June 2024) across the year
-    boundary. Every month is empty or absent, so resolution fails within 12
-    months rather than reaching the 13th older month (May 2024) or the today
-    month (June 2025). The indexed empty completed-week bound first inspects the
-    requested month and repeats it as the first month of the backward window.
-    Exit is 1 with a bounded-search message on stderr, no fallback warning,
-    empty stdout, and no report Draw fetch.
-    """
-    inject_clock(date(2025, 6, 1))
-    for year, month in expected_months:
-        if (year, month) == (2025, 5):
-            payload: dict[str, Any] = {"resultDates": []}
-            status_code = 200
-        else:
-            payload = {"error": "not_found"}
-            status_code = 404
-        flexmock(requests).should_receive("get").with_args(
-            DATEPICKER_URL.format(year=year, month=month), timeout=30
-        ).once().ordered().and_return(mock_response(payload, status_code=status_code))
-
-    # The 13th older month and the today month are never looked up.
-    for year, month in ((2024, 5), (2025, 6)):
-        flexmock(requests).should_receive("get").with_args(
-            DATEPICKER_URL.format(year=year, month=month), timeout=30
-        ).never()
-
-    # No report Draw may be fetched when the end bound fails to resolve.
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4884), timeout=30
-    ).never()
-
-    exit_code = main(["--start-draw", "4884", *end_args])
-    captured = capsys.readouterr()
-
-    assert exit_code == 1
-    assert expected_error in captured.err
-    assert "Warning" not in captured.err
-    assert captured.out == ""
-
-
 def test_mixed_start_date_end_week_aggregates(mock_response, capsys):  # noqa: PLR0915
     """--start-date 2025-01-04 --end-week 2025.02 mixes formats and aggregates.
 
@@ -506,17 +439,14 @@ def test_cross_year_end_week_selects_distinct_draws(  # noqa: PLR0913, PLR0915
 
 
 @pytest.mark.parametrize(
-    ("end_week", "expected_error"),
+    "end_week",
     [
-        pytest.param("2024.52", None, id="omitted-index"),
-        pytest.param("2024.52.2", None, id="second-index"),
-        pytest.param(
-            "2024.52.1", _FIRST_DRAW_AFTER_START_ERROR, id="first-index-before-start"
-        ),
+        pytest.param("2024.52", id="omitted-index"),
+        pytest.param("2024.52.2", id="second-index"),
     ],
 )
 def test_second_draw_start_bounds_completed_end_week(  # noqa: PLR0915
-    mock_response, capsys, end_week, expected_error
+    mock_response, capsys, end_week
 ):
     """Starting at the second Draw of completed week 2024.52 bounds the report.
 
@@ -524,21 +454,13 @@ def test_second_draw_start_bounds_completed_end_week(  # noqa: PLR0915
     With today pinned to January 20, the week is wholly historical. Starting at
     the second Draw 4881, both ``--end-week 2024.52`` (index omitted) and
     ``2024.52.2`` resolve the end to 4881, so the report covers only that Draw
-    and fetches no first or outside Draw. The explicit ``2024.52.1`` resolves
-    the end to 4880, before the start, so the tool exits 1 with an ordering error
-    naming both resolved numbers and fetches no report Draw at all.
+    and fetches no first or outside Draw.
     """
     inject_clock(date(2025, 1, 20))
 
-    start_draw = (
-        flexmock(requests)
-        .should_receive("get")
-        .with_args(DRAW_URL.format(n=4881), timeout=30)
-    )
-    if expected_error is None:
-        start_draw.once().and_return(mock_response(load_fixture("draw_4881.json")))
-    else:
-        start_draw.never()
+    flexmock(requests).should_receive("get").with_args(
+        DRAW_URL.format(n=4881), timeout=30
+    ).once().and_return(mock_response(load_fixture("draw_4881.json")))
 
     # The week's first Draw 4880 and any Draw outside it must not be fetched.
     for draw_number in (4879, 4880, 4882, 4883):
@@ -560,11 +482,6 @@ def test_second_draw_start_bounds_completed_end_week(  # noqa: PLR0915
     exit_code = main(["--start-draw", "4881", "--end-week", end_week])
     captured = capsys.readouterr()
 
-    if expected_error is None:
-        assert exit_code == 0
-        assert captured.err == ""
-        assert captured.out.splitlines() == DRAW_4881_REPORT
-    else:
-        assert exit_code == 1
-        assert captured.err.splitlines() == [expected_error]
-        assert captured.out == ""
+    assert exit_code == 0
+    assert captured.err == ""
+    assert captured.out.splitlines() == DRAW_4881_REPORT

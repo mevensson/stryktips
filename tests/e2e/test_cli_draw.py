@@ -1,6 +1,4 @@
 import json
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -10,18 +8,6 @@ from flexmock import flexmock
 from stryktips import main
 
 _FIXTURES = Path(__file__).parent.parent / "fixtures"
-
-
-def test_draw_argument_required():
-    result = subprocess.run(
-        [sys.executable, "stryktips.py"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert result.returncode != 0
-    assert "--draw" in result.stdout or "--draw" in result.stderr
 
 
 def test_draw_4900_displays_13_matches(mock_response, capsys):  # noqa: PLR0915
@@ -47,27 +33,3 @@ def test_draw_4900_displays_13_matches(mock_response, capsys):  # noqa: PLR0915
     assert "3.70" in captured.out
     assert "2.80" in captured.out
     assert "39% - 26% - 35%" in captured.out
-
-
-def test_invalid_draw_number_catches_error():
-    result = subprocess.run(
-        [sys.executable, "stryktips.py", "--draw", "invalid"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-    assert result.returncode != 0
-    assert "invalid" in result.stderr or "invalid" in result.stdout
-
-
-def test_help_shows_draw_usage():
-    result = subprocess.run(
-        [sys.executable, "stryktips.py", "--help"],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-
-    assert result.returncode == 0
-    assert "--draw" in result.stdout

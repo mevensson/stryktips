@@ -25,6 +25,12 @@ pick up the change.
 - **Testing**: Use `pytest` for all tests.
   - **Unit Tests**: Located in `tests/unit/` — run `pytest tests/unit`
   - **End-to-End Tests**: Located in `tests/e2e/` — run `pytest tests/e2e`
+    - Keep CLI end-to-end tests focused on representative successful journeys,
+      such as displaying a Draw and rendering a Prediction Quality report. A
+      lookup that scans past empty months and returns a Draw is a successful
+      journey.
+    - Test validation failures, exhausted lookups, and recovery from failed
+      Draw fetches at the public unit-test boundary that owns the behavior.
 - **Formatting & Linting**: Use `ruff` for both code formatting and static code analysis.
   - Format check: `ruff format --check .`
   - Lint: `ruff check .`
