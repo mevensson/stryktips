@@ -1,0 +1,12 @@
+{
+  "status_code": 404,
+  "body": {
+    "error": {
+      "code": 404,
+      "requestId": "b87c0f8b-fbe2-490e-a4ae-13229892e420",
+      "message": "Not%20Found",
+      "supportUrl": "http://api.svenskaspel.se/support?request=b87c0f8b-fbe2-490e-a4ae-13229892e420"
+    },
+    "elapsedTime": 36
+  }
+}
