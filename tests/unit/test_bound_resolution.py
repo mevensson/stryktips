@@ -166,20 +166,23 @@ def test_resolve_draw_by_week_omitted_index_selects_first_distinct():
     assert result == 4880
 
 
-def test_resolve_draw_by_week_gathers_both_months_before_selecting():
-    """A cross-year week gathers both months before selecting the first draw."""
-    months = {
-        (2024, 12): [DatepickerEntry(date=date(2025, 1, 4), draw_number=4882)],
-        (2025, 1): [
-            DatepickerEntry(date=date(2024, 12, 30), draw_number=4881),
-            DatepickerEntry(date=date(2025, 1, 4), draw_number=4882),
-        ],
-    }
-    dependencies = make_dependencies(months)
+@pytest.mark.parametrize(
+    ("week", "expected_draw"),
+    [("2025.01", 4881), ("2025.01.1", 4881), ("2025.01.2", 4882)],
+)
+def test_resolve_draw_by_week_gathers_both_months_before_selecting(
+    cross_year_week_months, week, expected_draw
+):
+    """A cross-year week indexes distinct Draws from both months in date order."""
+    calls: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
+    dependencies = make_dependencies(
+        cross_year_week_months, month_calls=calls, diagnostics=diagnostics
+    )
 
-    result = resolve_draw(DrawByWeek("2025.01"), dependencies)
+    result = resolve_draw(DrawByWeek(week), dependencies)
 
-    assert result == 4881
+    assert (result, calls, diagnostics) == (expected_draw, [(2024, 12), (2025, 1)], [])
 
 
 def test_resolve_draw_by_week_excessive_index_reports_options():
@@ -498,21 +501,71 @@ def test_resolve_end_explicit_index_selects_first_draw_in_current_week():
     assert result == 4880
 
 
-def test_resolve_end_current_week_index_after_today_clamps_to_latest_draw():
-    """A current-week index selecting a draw after today clamps without a warning."""
-    entries = [
-        DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
-        DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
-    ]
+@pytest.mark.parametrize(
+    ("week", "in_week"),
+    [
+        pytest.param(
+            "2025.20.1",
+            [DatepickerEntry(date=date(2025, 5, 17), draw_number=4901)],
+            id="published-after-today",
+        ),
+        pytest.param(
+            "2025.20.2",
+            [DatepickerEntry(date=date(2025, 5, 17), draw_number=4901)],
+            id="unavailable-index",
+        ),
+        pytest.param("2025.20.1", [], id="unpublished-week"),
+    ],
+)
+def test_resolve_end_current_week_unavailable_index_clamps_to_latest_draw(
+    week, in_week
+):
+    """A current week with no Draw available for the index falls back silently."""
+    entries = [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900), *in_week]
+    calls: list[tuple[int, int]] = []
     diagnostics: list[str] = []
     dependencies = make_dependencies(
-        {(2025, 5): entries}, today=date(2025, 5, 12), diagnostics=diagnostics
+        {(2025, 5): entries},
+        today=date(2025, 5, 12),
+        month_calls=calls,
+        diagnostics=diagnostics,
     )
 
-    result = resolve_end(DrawByWeek("2025.20.1"), dependencies)
+    result = resolve_end(DrawByWeek(week), dependencies)
 
-    assert result == 4900
-    assert diagnostics == []
+    assert (result, calls, diagnostics) == (4900, [(2025, 5)], [])
+
+
+@pytest.mark.parametrize(
+    ("today", "week", "expected_draw"),
+    [
+        pytest.param(date(2025, 1, 10), "2025.02", 5006, id="current-unindexed"),
+        pytest.param(date(2025, 1, 10), "2025.02.1", 5006, id="current-first"),
+        pytest.param(
+            date(2025, 1, 10), "2025.02.2", 5006, id="current-second-after-today"
+        ),
+        pytest.param(date(2025, 1, 20), "2025.02", 5008, id="completed-unindexed"),
+        pytest.param(date(2025, 1, 20), "2025.02.1", 5006, id="completed-first"),
+        pytest.param(date(2025, 1, 20), "2025.02.2", 5008, id="completed-second"),
+    ],
+)
+def test_resolve_end_week_uses_available_draws_in_unsorted_month(
+    today, week, expected_draw
+):
+    """The same week only includes both Draws once they are both available."""
+    entries = [
+        DatepickerEntry(date=date(2025, 1, 12), draw_number=5008),
+        DatepickerEntry(date=date(2025, 1, 9), draw_number=5006),
+    ]
+    calls: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
+    dependencies = make_dependencies(
+        {(2025, 1): entries}, today=today, month_calls=calls, diagnostics=diagnostics
+    )
+
+    result = resolve_end(DrawByWeek(week), dependencies)
+
+    assert (result, calls, diagnostics) == (expected_draw, [(2025, 1)], [])
 
 
 def test_resolve_end_current_indexed_week_spans_months_and_clamps_to_today():
@@ -590,41 +643,79 @@ def test_resolve_end_excessive_index_tie_breaks_same_date_draws_by_number():
     ]
 
 
-def test_resolve_end_empty_completed_indexed_week_warns_and_returns_predecessor():
-    """An empty completed indexed week falls back to the preceding draw and warns."""
+@pytest.mark.parametrize(
+    ("week", "expected_diagnostics"),
+    [
+        ("2025.20", []),
+        (
+            "2025.20.1",
+            [
+                "Warning: --end-week 2025.20.1 has no draws;"
+                " using preceding draw 4900 (2025-05-10)."
+            ],
+        ),
+    ],
+)
+def test_resolve_end_empty_completed_week_returns_predecessor(
+    week, expected_diagnostics
+):
+    """An empty completed week uses the preceding Draw and warns for an index."""
     months = {
         (2025, 5): [
             DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
             DatepickerEntry(date=date(2025, 5, 25), draw_number=4902),
         ]
     }
+    calls: list[tuple[int, int]] = []
     diagnostics: list[str] = []
     dependencies = make_dependencies(
-        months, today=date(2025, 6, 1), diagnostics=diagnostics
+        months, today=date(2025, 6, 1), month_calls=calls, diagnostics=diagnostics
     )
 
-    result = resolve_end(DrawByWeek("2025.20.1"), dependencies)
+    result = resolve_end(DrawByWeek(week), dependencies)
 
-    assert result == 4900
-    assert diagnostics == [
-        "Warning: --end-week 2025.20.1 has no draws;"
-        " using preceding draw 4900 (2025-05-10)."
-    ]
+    assert (result, set(calls), diagnostics) == (
+        4900,
+        {(2025, 5)},
+        expected_diagnostics,
+    )
 
 
-def test_resolve_end_indexed_week_gathers_both_months_before_selecting():
-    """A cross-year indexed end gathers both week months before selecting ``.1``."""
+@pytest.mark.parametrize(
+    ("week", "expected_draw", "expected_diagnostics"),
+    [
+        ("2025.01.1", 4881, []),
+        ("2025.01.2", 4882, []),
+        (
+            "2025.01.3",
+            4882,
+            [
+                "Warning: --end-week 2025.01.3 exceeds the draws in the week;"
+                " using final draw 4882 (2025-01-04)."
+            ],
+        ),
+    ],
+)
+def test_resolve_end_indexed_week_gathers_both_months_before_selecting(
+    cross_year_week_months, week, expected_draw, expected_diagnostics
+):
+    """A completed end counts distinct Draws and warns for an excessive index."""
     calls: list[tuple[int, int]] = []
-    months = {
-        (2024, 12): [DatepickerEntry(date=date(2025, 1, 4), draw_number=4882)],
-        (2025, 1): [DatepickerEntry(date=date(2024, 12, 30), draw_number=4881)],
-    }
-    dependencies = make_dependencies(months, today=date(2025, 3, 1), month_calls=calls)
+    diagnostics: list[str] = []
+    dependencies = make_dependencies(
+        cross_year_week_months,
+        today=date(2025, 3, 1),
+        month_calls=calls,
+        diagnostics=diagnostics,
+    )
 
-    result = resolve_end(DrawByWeek("2025.01.1"), dependencies)
+    result = resolve_end(DrawByWeek(week), dependencies)
 
-    assert result == 4881
-    assert calls == [(2024, 12), (2025, 1)]
+    assert (result, calls, diagnostics) == (
+        expected_draw,
+        [(2024, 12), (2025, 1)],
+        expected_diagnostics,
+    )
 
 
 def test_resolve_end_without_preceding_draw_raises_after_scan_window():
@@ -635,6 +726,13 @@ def test_resolve_end_without_preceding_draw_raises_after_scan_window():
         resolve_end(DrawByDate("2025-05-15"), dependencies)
 
     assert exc.value.value == "2025-05-15"
+
+
+@pytest.fixture
+def cross_year_week_months() -> dict[tuple[int, int], list[DatepickerEntry]]:
+    earlier = DatepickerEntry(date=date(2024, 12, 30), draw_number=4881)
+    later = DatepickerEntry(date=date(2025, 1, 4), draw_number=4882)
+    return {(2024, 12): [later], (2025, 1): [later, earlier, earlier]}
 
 
 def _no_fetch_draw() -> Callable[[int], Draw]:
