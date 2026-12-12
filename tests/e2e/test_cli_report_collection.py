@@ -23,15 +23,9 @@ from tests.e2e.report_support import (
 )
 
 
-def test_start_draw_end_draw_4900_reports_buckets(mock_response, capsys):  # noqa: PLR0915
+def test_start_draw_end_draw_4900_reports_buckets(svenska_spel, capsys):
     """--start-draw 4900 --end-draw 4900 prints the bucket report for draw 4900."""
     inject_clock(date(2025, 5, 20))
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=5), timeout=30
-    ).and_return(mock_response(load_fixture("datepicker_2025_05.json")))
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4900), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4900.json")))
 
     exit_code = main(["--start-draw", "4900", "--end-draw", "4900"])
     captured = capsys.readouterr()
@@ -42,15 +36,9 @@ def test_start_draw_end_draw_4900_reports_buckets(mock_response, capsys):  # noq
     assert lines[1:] == DRAW_4900_REPORT[1:]
 
 
-def test_start_draw_end_draw_excludes_played_without_odds(mock_response, capsys):
+def test_start_draw_end_draw_excludes_played_without_odds(svenska_spel, capsys):
     """--start-draw 4642 --end-draw 4642 counts odds-less played matches as excluded."""
     inject_clock(date(2020, 6, 20))
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2020, month=6), timeout=30
-    ).and_return(mock_response(load_fixture("datepicker_2020_06.json")))
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4642), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4642.json")))
 
     exit_code = main(["--start-draw", "4642", "--end-draw", "4642"])
     captured = capsys.readouterr()
@@ -61,7 +49,7 @@ def test_start_draw_end_draw_excludes_played_without_odds(mock_response, capsys)
     assert len(lines) == 1  # no bucket rows for an all-excluded draw
 
 
-def test_start_draw_end_draw_spanning_months_aggregates(mock_response, capsys):  # noqa: PLR0915
+def test_start_draw_end_draw_spanning_months_aggregates(svenska_spel, capsys):
     """--start-draw 4881 --end-draw 4884 folds every draw in range into one report.
 
     Draws 4881-4884 span the Dec 2024/Jan 2025 month boundary. The result is a
@@ -69,21 +57,6 @@ def test_start_draw_end_draw_spanning_months_aggregates(mock_response, capsys): 
     no draw outside [4881, 4884] is fetched.
     """
     inject_clock(date(2025, 1, 20))
-    for draw_number in (4881, 4882, 4883, 4884):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).and_return(mock_response(load_fixture(f"draw_{draw_number}.json")))
-
-    for year, month in ((2024, 12), (2025, 1)):
-        flexmock(requests).should_receive("get").with_args(
-            DATEPICKER_URL.format(year=year, month=month), timeout=30
-        ).and_return(mock_response(load_fixture(f"datepicker_{year}_{month:02d}.json")))
-
-    # No draw outside the range may be fetched, on either side of the boundary.
-    for out_of_range in (4880, 4885, 4886):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=out_of_range), timeout=30
-        ).never()
 
     exit_code = main(["--start-draw", "4881", "--end-draw", "4884"])
     captured = capsys.readouterr()
@@ -93,6 +66,11 @@ def test_start_draw_end_draw_spanning_months_aggregates(mock_response, capsys): 
     assert "eligible: 47, excluded: 0" in lines[0]
     assert len(lines) == 9
     assert lines[1:] == DRAWS_4881_TO_4884_REPORT[1:]
+    assert set(svenska_spel) == {
+        DATEPICKER_URL.format(year=2024, month=12),
+        DATEPICKER_URL.format(year=2025, month=1),
+        *(DRAW_URL.format(n=number) for number in range(4881, 4885)),
+    }
 
 
 def test_start_draw_end_draw_multi_year_period_reports_every_draw_once(  # noqa: PLR0915
@@ -176,8 +154,8 @@ def test_start_draw_end_draw_multi_year_period_reports_every_draw_once(  # noqa:
     assert requested == expected_requests
 
 
-def test_start_draw_end_draw_walks_datepicker_across_drawless_months(  # noqa: PLR0915
-    mock_response, capsys
+def test_start_draw_end_draw_walks_datepicker_across_drawless_months(
+    svenska_spel, capsys
 ):
     """--start-draw 4641 --end-draw 4642 walks across the Apr/May 2020 gap.
 
@@ -187,28 +165,6 @@ def test_start_draw_end_draw_walks_datepicker_across_drawless_months(  # noqa: P
     nothing outside that range.
     """
     inject_clock(date(2020, 6, 20))
-    for draw_number in (4641, 4642):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).and_return(mock_response(load_fixture(f"draw_{draw_number}.json")))
-
-    # Months with draws return 200; the drawless Apr/May 2020 months return 404.
-    for year, month in ((2020, 3), (2020, 6)):
-        flexmock(requests).should_receive("get").with_args(
-            DATEPICKER_URL.format(year=year, month=month), timeout=30
-        ).at_least().once().and_return(
-            mock_response(load_fixture(f"datepicker_{year}_{month:02d}.json"))
-        )
-    for year, month in ((2020, 4), (2020, 5)):
-        flexmock(requests).should_receive("get").with_args(
-            DATEPICKER_URL.format(year=year, month=month), timeout=30
-        ).once().and_return(mock_response({"error": "not_found"}, status_code=404))
-
-    # No draw outside [4641, 4642] may be fetched, on either side of the gap.
-    for out_of_range in (4639, 4640, 4643, 4644):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=out_of_range), timeout=30
-        ).never()
 
     exit_code = main(["--start-draw", "4641", "--end-draw", "4642"])
     captured = capsys.readouterr()
@@ -216,6 +172,13 @@ def test_start_draw_end_draw_walks_datepicker_across_drawless_months(  # noqa: P
     assert exit_code == 0
     lines = captured.out.strip().split("\n")
     assert lines == ["eligible: 0, excluded: 20"]
+    assert set(svenska_spel) == {
+        *(DATEPICKER_URL.format(year=2020, month=month) for month in range(3, 7)),
+        DRAW_URL.format(n=4641),
+        DRAW_URL.format(n=4642),
+    }
+    assert svenska_spel.count(DATEPICKER_URL.format(year=2020, month=4)) == 1
+    assert svenska_spel.count(DATEPICKER_URL.format(year=2020, month=5)) == 1
 
 
 def test_start_draw_end_draw_spanning_25_months_aggregates_every_draw(  # noqa: PLR0915

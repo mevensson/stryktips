@@ -61,9 +61,7 @@ def test_multi_year_current_end_week_clamps_between_weekly_draws_without_warning
 
 
 @pytest.mark.parametrize("end_week", ["2025.23", "2025.23.1", "2025.23.3"])
-def test_future_end_week_clamps_to_today(  # noqa: PLR0915
-    mock_response, capsys, end_week
-):
+def test_future_end_week_clamps_to_today(svenska_spel, capsys, end_week):
     """A wholly future end week clamps to Draw 4900 (2025-05-10) without a warning.
 
     With "today" pinned to 2025-05-10, ISO week 2025.23 (June 2-8) is wholly in
@@ -74,22 +72,6 @@ def test_future_end_week_clamps_to_today(  # noqa: PLR0915
     published.
     """
     inject_clock(date(2025, 5, 10))
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=5), timeout=30
-    ).and_return(mock_response(load_fixture("datepicker_2025_05.json")))
-
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4900), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4900.json")))
-
-    # The later published May draws and the future June month are never fetched.
-    for later_draw in (4901, 4902, 4903):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=later_draw), timeout=30
-        ).never()
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=6), timeout=30
-    ).never()
 
     exit_code = main(["--start-draw", "4900", "--end-week", end_week])
     captured = capsys.readouterr()
@@ -97,11 +79,13 @@ def test_future_end_week_clamps_to_today(  # noqa: PLR0915
     assert exit_code == 0
     assert captured.err == ""
     assert captured.out.splitlines() == DRAW_4900_REPORT
+    assert set(svenska_spel) == {
+        DATEPICKER_URL.format(year=2025, month=5),
+        DRAW_URL.format(n=4900),
+    }
 
 
-def test_current_week_indexed_end_selects_first_draw(  # noqa: PLR0915
-    mock_response, capsys
-):
+def test_current_week_indexed_end_selects_first_draw(svenska_spel, capsys):
     """--start-draw 4880 --end-week 2024.52.1 on Sunday 2024-12-29 ends at 4880.
 
     ISO week 2024.52 holds draws 4880 (December 26) and 4881 (December 29).
@@ -112,20 +96,6 @@ def test_current_week_indexed_end_selects_first_draw(  # noqa: PLR0915
     draw outside [4880, 4880] must not be fetched.
     """
     inject_clock(date(2024, 12, 29))
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4880), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4880.json")))
-    for draw_number in (4879, 4881, 4882):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).never()
-
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2024, month=12), timeout=30
-    ).and_return(mock_response(load_fixture("datepicker_2024_12.json")))
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=1), timeout=30
-    ).never()
 
     exit_code = main(["--start-draw", "4880", "--end-week", "2024.52.1"])
     captured = capsys.readouterr()
@@ -133,6 +103,10 @@ def test_current_week_indexed_end_selects_first_draw(  # noqa: PLR0915
     assert exit_code == 0
     assert captured.err == ""
     assert captured.out.splitlines() == DRAW_4880_REPORT
+    assert set(svenska_spel) == {
+        DATEPICKER_URL.format(year=2024, month=12),
+        DRAW_URL.format(n=4880),
+    }
 
 
 @pytest.mark.parametrize(
@@ -143,7 +117,7 @@ def test_current_week_indexed_end_selects_first_draw(  # noqa: PLR0915
     ],
 )
 def test_excessive_end_week_index_clamps_silently_only_while_week_is_current(  # noqa: PLR0915
-    mock_response, capsys, today, expects_warning
+    svenska_spel, capsys, today, expects_warning
 ):
     """--end-week 2024.52.3 falls back to Draw 4881 on the Sunday and Monday.
 
@@ -157,21 +131,6 @@ def test_excessive_end_week_index_clamps_silently_only_while_week_is_current(  #
     fetched.
     """
     inject_clock(today)
-    for draw_number in (4880, 4881):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).and_return(mock_response(load_fixture(f"draw_{draw_number}.json")))
-    for draw_number in (4879, 4882):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).never()
-
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2024, month=12), timeout=30
-    ).and_return(mock_response(load_fixture("datepicker_2024_12.json")))
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=1), timeout=30
-    ).never()
 
     exit_code = main(["--start-draw", "4880", "--end-week", "2024.52.3"])
     captured = capsys.readouterr()
@@ -185,50 +144,30 @@ def test_excessive_end_week_index_clamps_silently_only_while_week_is_current(  #
         assert "4881" in captured.err
         assert "2024-12-29" in captured.err
     assert captured.out.splitlines() == DRAWS_4880_TO_4881_REPORT
+    assert set(svenska_spel) == {
+        DATEPICKER_URL.format(year=2024, month=12),
+        DRAW_URL.format(n=4880),
+        DRAW_URL.format(n=4881),
+    }
 
 
 @pytest.mark.parametrize(
-    ("end_week", "unpublished_draw"),
+    "end_week",
     [
-        pytest.param("2025.20.1", None, id="published-draw-after-today"),
-        pytest.param("2025.20.2", None, id="unavailable-index"),
-        pytest.param("2025.20.1", 4901, id="no-draw-yet-this-week"),
+        pytest.param("2025.20.1", id="published-draw-after-today"),
+        pytest.param("2025.20.2", id="unavailable-index"),
     ],
 )
-def test_current_week_later_or_missing_index_clamps_to_latest_draw(  # noqa: PLR0915
-    mock_response, capsys, end_week, unpublished_draw
+def test_current_week_later_or_missing_index_clamps_to_latest_draw(
+    svenska_spel, capsys, end_week
 ):
     """A current-week end index past today clamps to Draw 4900 (2025-05-10).
 
     With "today" pinned to Monday 2025-05-12, ISO week 2025.20 is current and
     its only Draw 4901 (May 17) is later in the week. An index selecting that
-    later Draw, an index that is not yet available, and an unpublished week
-    with no Draw yet all end at the latest Draw on or before today (4900),
-    without an index warning or fallback note. Draws 4901-4903 and the June
-    datepicker month are never fetched.
+    Draw or an unavailable index ends at Draw 4900 without a warning.
     """
     inject_clock(date(2025, 5, 12))
-    datepicker_data = load_fixture("datepicker_2025_05.json")
-    if unpublished_draw is not None:
-        datepicker_data["resultDates"] = [
-            entry
-            for entry in datepicker_data["resultDates"]
-            if entry["drawNumber"] != unpublished_draw
-        ]
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=5), timeout=30
-    ).and_return(mock_response(datepicker_data))
-
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4900), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4900.json")))
-    for later_draw in (4901, 4902, 4903):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=later_draw), timeout=30
-        ).never()
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=6), timeout=30
-    ).never()
 
     exit_code = main(["--start-draw", "4900", "--end-week", end_week])
     captured = capsys.readouterr()
@@ -236,11 +175,36 @@ def test_current_week_later_or_missing_index_clamps_to_latest_draw(  # noqa: PLR
     assert exit_code == 0
     assert captured.err == ""
     assert captured.out.splitlines() == DRAW_4900_REPORT
+    assert set(svenska_spel) == {
+        DATEPICKER_URL.format(year=2025, month=5),
+        DRAW_URL.format(n=4900),
+    }
 
 
-def test_unindexed_current_end_week_clamps_to_latest_draw(  # noqa: PLR0915
+def test_current_week_with_no_published_draw_clamps_to_latest_draw(
     mock_response, capsys
 ):
+    """An indexed current week with no published Draw ends at 4900 without warning."""
+    inject_clock(date(2025, 5, 12))
+    datepicker_data = load_fixture("datepicker_2025_05.json")
+    datepicker_data["resultDates"] = [
+        entry for entry in datepicker_data["resultDates"] if entry["drawNumber"] != 4901
+    ]
+    flexmock(requests).should_receive("get").with_args(
+        DATEPICKER_URL.format(year=2025, month=5), timeout=30
+    ).and_return(mock_response(datepicker_data))
+
+    flexmock(requests).should_receive("get").with_args(
+        DRAW_URL.format(n=4900), timeout=30
+    ).and_return(mock_response(load_fixture("draw_4900.json")))
+    exit_code = main(["--start-draw", "4900", "--end-week", "2025.20.1"])
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.err) == (0, "")
+    assert captured.out.splitlines() == DRAW_4900_REPORT
+
+
+def test_unindexed_current_end_week_clamps_to_latest_draw(svenska_spel, capsys):
     """An unindexed end week containing today ends at the latest Draw on/before today.
 
     With "today" pinned to Wednesday 2025-05-14, ISO week 2025.20 (May 12-18)
@@ -250,21 +214,6 @@ def test_unindexed_current_end_week_clamps_to_latest_draw(  # noqa: PLR0915
     future June month is never looked up.
     """
     inject_clock(date(2025, 5, 14))
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=5), timeout=30
-    ).and_return(mock_response(load_fixture("datepicker_2025_05.json")))
-
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4900), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4900.json")))
-
-    for later_draw in (4901, 4902, 4903):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=later_draw), timeout=30
-        ).never()
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=6), timeout=30
-    ).never()
 
     exit_code = main(["--start-draw", "4900", "--end-week", "2025.20"])
     captured = capsys.readouterr()
@@ -272,3 +221,7 @@ def test_unindexed_current_end_week_clamps_to_latest_draw(  # noqa: PLR0915
     assert exit_code == 0
     assert captured.err == ""
     assert captured.out.splitlines() == DRAW_4900_REPORT
+    assert set(svenska_spel) == {
+        DATEPICKER_URL.format(year=2025, month=5),
+        DRAW_URL.format(n=4900),
+    }

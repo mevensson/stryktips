@@ -17,26 +17,9 @@ from tests.e2e.report_support import (
 )
 
 
-def test_end_draw_below_latest_stops_spanning_report_inclusively(  # noqa: PLR0915
-    mock_response, capsys
-):
+def test_end_draw_below_latest_stops_spanning_report_inclusively(svenska_spel, capsys):
     """An explicit end at 4883 includes it but excludes eligible draw 4884."""
     inject_clock(date(2025, 1, 20))
-    for draw_number in (4881, 4882, 4883):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).and_return(mock_response(load_fixture(f"draw_{draw_number}.json")))
-
-    for year, month in ((2024, 12), (2025, 1)):
-        flexmock(requests).should_receive("get").with_args(
-            DATEPICKER_URL.format(year=year, month=month), timeout=30
-        ).and_return(mock_response(load_fixture(f"datepicker_{year}_{month:02d}.json")))
-
-    # Neither the latest eligible draw nor published future draws belong here.
-    for out_of_range in (4884, 4885, 4886):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=out_of_range), timeout=30
-        ).never()
 
     exit_code = main(["--start-draw", "4881", "--end-draw", "4883"])
     captured = capsys.readouterr()
@@ -56,6 +39,11 @@ def test_end_draw_below_latest_stops_spanning_report_inclusively(  # noqa: PLR09
         "60-70: 7 | 64% | 71% | 7%",
         "70-80: 3 | 74% | 67% | -7%",
     ]
+    assert set(svenska_spel) == {
+        DATEPICKER_URL.format(year=2024, month=12),
+        DATEPICKER_URL.format(year=2025, month=1),
+        *(DRAW_URL.format(n=number) for number in range(4881, 4884)),
+    }
 
 
 def test_missing_end_draw_below_latest_remains_numeric_upper_bound(  # noqa: PLR0915
@@ -108,31 +96,9 @@ def test_missing_end_draw_below_latest_remains_numeric_upper_bound(  # noqa: PLR
     ]
 
 
-def test_future_end_draw_clamps_to_latest_available_draw(  # noqa: PLR0915
-    mock_response, capsys
-):
+def test_future_end_draw_clamps_to_latest_available_draw(svenska_spel, capsys):
     """A future numeric end silently aggregates through draw 4884 on January 20."""
     inject_clock(date(2025, 1, 20))
-    for draw_number in (4881, 4882, 4883, 4884):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=draw_number), timeout=30
-        ).and_return(mock_response(load_fixture(f"draw_{draw_number}.json")))
-
-    for year, month in ((2024, 12), (2025, 1)):
-        flexmock(requests).should_receive("get").with_args(
-            DATEPICKER_URL.format(year=year, month=month), timeout=30
-        ).and_return(mock_response(load_fixture(f"datepicker_{year}_{month:02d}.json")))
-
-    # January's published draws after today must not enter the report.
-    for future_draw in (4885, 4886):
-        flexmock(requests).should_receive("get").with_args(
-            DRAW_URL.format(n=future_draw), timeout=30
-        ).never()
-
-    # Clamping to January's latest available draw must stop the month walk here.
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=2), timeout=30
-    ).never()
 
     exit_code = main(["--start-draw", "4881", "--end-draw", "4999"])
     captured = capsys.readouterr()
@@ -140,6 +106,11 @@ def test_future_end_draw_clamps_to_latest_available_draw(  # noqa: PLR0915
     assert exit_code == 0
     assert captured.err == ""
     assert captured.out.splitlines() == DRAWS_4881_TO_4884_REPORT
+    assert set(svenska_spel) == {
+        DATEPICKER_URL.format(year=2024, month=12),
+        DATEPICKER_URL.format(year=2025, month=1),
+        *(DRAW_URL.format(n=number) for number in range(4881, 4885)),
+    }
 
 
 def test_multi_year_missing_end_draw_processes_unsorted_terminal_month(
