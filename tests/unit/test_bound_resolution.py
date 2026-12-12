@@ -304,33 +304,42 @@ def test_resolve_end_candidate_only_in_thirteenth_month_remains_not_found(select
     assert calls == expected_months
 
 
-def test_resolve_end_explicit_draw_within_available_data_returns_it_verbatim():
-    """An explicit end draw within the available data remains unchanged."""
+@pytest.mark.parametrize("end_draw", [4883, 4884], ids=["absent", "listed"])
+def test_resolve_end_explicit_draw_within_available_data_returns_it_verbatim(end_draw):
+    """A numeric bound stays unchanged even if the datepicker omits that number."""
+    calls: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
     dependencies = make_dependencies(
         {(2025, 1): [DatepickerEntry(date=date(2025, 1, 18), draw_number=4884)]},
         today=date(2025, 1, 20),
+        month_calls=calls,
+        diagnostics=diagnostics,
     )
 
-    result = resolve_end(DrawByNumber(4884), dependencies)
+    result = resolve_end(DrawByNumber(end_draw), dependencies)
 
-    assert result == 4884
+    assert (result, calls, diagnostics) == (end_draw, [(2025, 1)], [])
 
 
 def test_resolve_end_future_draw_clamps_to_latest_draw_on_or_before_today():
     """A future numeric end excludes published entries dated after today."""
+    calls: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
     dependencies = make_dependencies(
         {
             (2025, 5): [
-                DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
                 DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
+                DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
             ]
         },
         today=date(2025, 5, 12),
+        month_calls=calls,
+        diagnostics=diagnostics,
     )
 
     result = resolve_end(DrawByNumber(4999), dependencies)
 
-    assert result == 4900
+    assert (result, calls, diagnostics) == (4900, [(2025, 5)], [])
 
 
 def test_resolve_end_date_returns_latest_draw_on_or_before_bound():

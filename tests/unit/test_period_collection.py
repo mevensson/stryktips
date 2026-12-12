@@ -6,12 +6,17 @@ These tests cover successful collection and traversal only; failure and
 diagnostic behavior lives in ``test_period_collection_failures.py``.
 """
 
+from dataclasses import replace
 from datetime import date, datetime
 
 from stryktips.collection import collect_period
 from stryktips.dependencies import Dependencies, FetchMonthEntries
 from stryktips.models import DatepickerEntry, Draw
 from tests.builders import make_dependencies, make_draw
+
+_MULTI_YEAR_MONTHS = [
+    (year, month) for year in (2023, 2024) for month in range(1, 13)
+] + [(2025, 1)]
 
 
 def test_collect_period_single_draw_skips_datepicker():
@@ -94,58 +99,31 @@ def test_collect_period_walks_all_25_months_to_the_inclusive_end():
         4883: datetime(2025, 1, 4, 15, 59),
     }
     calls: list[tuple[int, int]] = []
+    fetched: list[int] = []
     diagnostics: list[str] = []
-    dependencies = Dependencies(
-        fetch_draw=lambda number: make_draw(
-            draw_number=number, reg_close_time=close_times[number]
+    dependencies = replace(
+        make_dependencies(
+            draws={
+                number: make_draw(draw_number=number, reg_close_time=close_time)
+                for number, close_time in close_times.items()
+            },
+            fetched=fetched,
+            diagnostics=diagnostics,
         ),
         fetch_month_entries=_strict_month_fetcher(months, (2025, 1), calls),
-        clock=lambda: date(2023, 1, 7),
-        diagnostic=diagnostics.append,
     )
 
     draws = collect_period(4881, 4883, dependencies)
 
-    assert [draw.draw_number for draw in draws] == [4881, 4882, 4883]
-    assert calls == [
-        (2023, 1),
-        (2023, 2),
-        (2023, 3),
-        (2023, 4),
-        (2023, 5),
-        (2023, 6),
-        (2023, 7),
-        (2023, 8),
-        (2023, 9),
-        (2023, 10),
-        (2023, 11),
-        (2023, 12),
-        (2024, 1),
-        (2024, 2),
-        (2024, 3),
-        (2024, 4),
-        (2024, 5),
-        (2024, 6),
-        (2024, 7),
-        (2024, 8),
-        (2024, 9),
-        (2024, 10),
-        (2024, 11),
-        (2024, 12),
-        (2025, 1),
-    ]
-    assert diagnostics == []
+    assert [draw.draw_number for draw in draws] == fetched == [4881, 4882, 4883]
+    assert (calls, diagnostics) == (_MULTI_YEAR_MONTHS, [])
 
 
-def test_collect_period_multi_year_gap_includes_eligible_unsorted_terminal_entry():  # noqa: PLR0915 (keeps strict IO callbacks with their fixture)
+def test_collect_period_multi_year_gap_includes_eligible_unsorted_terminal_entry():
     """A missing numeric end still includes eligible entries after an overshoot."""
-    expected_months = [
-        (year, month)
-        for year in range(2023, 2026)
-        for month in range(1, 13)
-        if (year, month) <= (2025, 1)
-    ]
     calls: list[tuple[int, int]] = []
+    fetched: list[int] = []
+    diagnostics: list[str] = []
     months = {
         (2023, 1): [DatepickerEntry(date=date(2023, 1, 7), draw_number=4800)],
         (2024, 1): [DatepickerEntry(date=date(2024, 1, 6), draw_number=4801)],
@@ -161,66 +139,65 @@ def test_collect_period_multi_year_gap_includes_eligible_unsorted_terminal_entry
         for number in (4800, 4801, 4802)
     }
 
-    def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
-        assert len(calls) < len(expected_months), "walk exceeded the terminal month"
-        assert (year, month) == expected_months[len(calls)]
-        calls.append((year, month))
-        return list(months.get((year, month), []))
-
-    dependencies = Dependencies(
-        fetch_draw=available_draws.__getitem__,
-        fetch_month_entries=fetch_month_entries,
-        clock=lambda: date(2025, 1, 18),
-        diagnostic=lambda message: None,
+    dependencies = replace(
+        make_dependencies(
+            draws=available_draws, fetched=fetched, diagnostics=diagnostics
+        ),
+        fetch_month_entries=_strict_month_fetcher(months, (2025, 1), calls),
     )
 
     draws = collect_period(4800, 4803, dependencies)
 
-    assert [draw.draw_number for draw in draws] == [4800, 4801, 4802]
+    assert [draw.draw_number for draw in draws] == fetched == [4800, 4801, 4802]
+    assert (calls, diagnostics) == (_MULTI_YEAR_MONTHS, [])
 
 
-def test_collect_period_multi_year_overlapping_entries_fetches_each_draw_once():  # noqa: PLR0915 (keeps strict IO callbacks with their fixture)
+def test_collect_period_multi_year_overlapping_entries_fetches_each_draw_once():
     """Overlapping responses across a year boundary never refetch a Draw."""
     fetched: list[int] = []
+    calls: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
     months = {
-        (2023, 1): [DatepickerEntry(date=date(2023, 1, 7), draw_number=4800)],
+        (2023, 1): [
+            DatepickerEntry(date=date(2023, 1, 1), draw_number=4799),
+            DatepickerEntry(date=date(2023, 1, 7), draw_number=4800),
+        ],
         (2023, 12): [
-            DatepickerEntry(date=date(2023, 12, 30), draw_number=4801),
-            DatepickerEntry(date=date(2024, 1, 6), draw_number=4802),
+            DatepickerEntry(date=date(2023, 12, 30), draw_number=4802),
         ],
         (2024, 1): [
-            DatepickerEntry(date=date(2023, 12, 30), draw_number=4801),
-            DatepickerEntry(date=date(2024, 1, 6), draw_number=4802),
+            DatepickerEntry(date=date(2023, 12, 30), draw_number=4802),
+            DatepickerEntry(date=date(2024, 1, 6), draw_number=4804),
         ],
-        (2025, 1): [DatepickerEntry(date=date(2025, 1, 4), draw_number=4803)],
+        (2024, 12): [DatepickerEntry(date=date(2024, 12, 14), draw_number=4806)],
+        (2025, 1): [
+            DatepickerEntry(date=date(2025, 1, 18), draw_number=4809),
+            DatepickerEntry(date=date(2024, 12, 14), draw_number=4806),
+            DatepickerEntry(date=date(2025, 1, 4), draw_number=4808),
+        ],
     }
     available_draws = {
         number: make_draw(
             draw_number=number, reg_close_time=datetime(2023, 1, 7, 15, 59)
         )
-        for number in (4800, 4801, 4802, 4803)
+        for number in (4800, 4802, 4804, 4806, 4808)
     }
 
-    def fetch_draw(number: int) -> Draw:
-        fetched.append(number)
-        return available_draws[number]
-
-    def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
-        assert (2023, 1) <= (year, month) <= (2025, 1), (
-            "collection must not walk beyond the terminal month"
-        )
-        return list(months.get((year, month), []))
-
-    dependencies = Dependencies(
-        fetch_draw=fetch_draw,
-        fetch_month_entries=fetch_month_entries,
-        clock=lambda: date(2025, 1, 4),
-        diagnostic=lambda message: None,
+    dependencies = replace(
+        make_dependencies(
+            draws=available_draws, fetched=fetched, diagnostics=diagnostics
+        ),
+        fetch_month_entries=_strict_month_fetcher(months, (2025, 1), calls),
     )
 
-    collect_period(4800, 4803, dependencies)
+    draws = collect_period(4800, 4808, dependencies)
 
-    assert fetched == [4800, 4801, 4802, 4803]
+    assert (
+        [draw.draw_number for draw in draws]
+        == fetched
+        == [4800, 4802, 4804, 4806, 4808]
+    )
+    assert (calls, diagnostics) == (_MULTI_YEAR_MONTHS, [])
 
 
 def test_collect_period_deduplicates_repeated_month_entries():
@@ -303,7 +280,7 @@ def test_collect_period_single_draw_without_close_time_skips_datepicker():
 
 
 def test_collect_period_walks_all_months_before_fetching_interior_draws():
-    """The full month walk completes before any interior draw is fetched."""
+    """The month walk completes first, and a missing number is never fetched."""
     events: list[str] = []
 
     def fetch_draw(number: int) -> Draw:
@@ -335,27 +312,27 @@ def test_collect_period_stops_when_an_entry_exceeds_end_without_warning():
     """An entry past the end ends the walk even when the exact end is absent."""
     calls: list[tuple[int, int]] = []
     diagnostics: list[str] = []
+    fetched: list[int] = []
 
-    def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
-        calls.append((year, month))
-        return [
+    months = {
+        (2025, 5): [
             DatepickerEntry(date=date(2025, 5, 3), draw_number=4882),
-            DatepickerEntry(date=date(2025, 5, 10), draw_number=4883),
-            DatepickerEntry(date=date(2025, 5, 17), draw_number=4885),
+            DatepickerEntry(date=date(2025, 5, 17), draw_number=4884),
         ]
-
-    dependencies = Dependencies(
-        fetch_draw=lambda number: make_draw(draw_number=number),
-        fetch_month_entries=fetch_month_entries,
-        clock=lambda: date(2025, 5, 3),
-        diagnostic=diagnostics.append,
+    }
+    dependencies = replace(
+        make_dependencies(
+            draws={4882: make_draw(draw_number=4882)},
+            diagnostics=diagnostics,
+            fetched=fetched,
+        ),
+        fetch_month_entries=_strict_month_fetcher(months, (2025, 5), calls),
     )
 
-    draws = collect_period(4882, 4884, dependencies)
+    draws = collect_period(4882, 4883, dependencies)
 
-    assert [draw.draw_number for draw in draws] == [4882, 4883]
-    assert calls == [(2025, 5)]
-    assert diagnostics == []
+    assert [draw.draw_number for draw in draws] == fetched == [4882]
+    assert (calls, diagnostics) == ([(2025, 5)], [])
 
 
 def _strict_month_fetcher(
