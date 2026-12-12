@@ -13,22 +13,8 @@ from stryktips import main
 _FIXTURES = Path(__file__).parent.parent / "fixtures"
 
 
-def test_week_2025_19_finds_draw_4900(mock_response, capsys):  # noqa: PLR0915
+def test_week_2025_19_finds_draw_4900(svenska_spel, capsys):
     """--week 2025.19 resolves to the draw for ISO week 19 of 2025."""
-    datepicker_data = json.loads((_FIXTURES / "datepicker_2025_05.json").read_text())
-    draw_data = json.loads((_FIXTURES / "draw_4900.json").read_text())
-
-    flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/results/datepicker/"
-        "?product=stryktipset&year=2025&month=5",
-        timeout=30,
-    ).and_return(mock_response(datepicker_data))
-
-    flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/stryktipset/draws/4900",
-        timeout=30,
-    ).and_return(mock_response(draw_data))
-
     exit_code = main(["--week", "2025.19"])
     captured = capsys.readouterr()
 
@@ -38,22 +24,8 @@ def test_week_2025_19_finds_draw_4900(mock_response, capsys):  # noqa: PLR0915
     assert captured.err == ""
 
 
-def test_week_2024_52_2_selects_second_draw(mock_response, capsys):  # noqa: PLR0915
+def test_week_2024_52_2_selects_second_draw(svenska_spel, capsys):
     """--week 2024.52.2 resolves to the second draw of ISO week 52 of 2024."""
-    datepicker_data = json.loads((_FIXTURES / "datepicker_2024_12.json").read_text())
-    draw_data = json.loads((_FIXTURES / "draw_4881.json").read_text())
-
-    flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/results/datepicker/"
-        "?product=stryktipset&year=2024&month=12",
-        timeout=30,
-    ).and_return(mock_response(datepicker_data))
-
-    flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/stryktipset/draws/4881",
-        timeout=30,
-    ).and_return(mock_response(draw_data))
-
     exit_code = main(["--week", "2024.52.2"])
     captured = capsys.readouterr()
 
@@ -63,29 +35,8 @@ def test_week_2024_52_2_selects_second_draw(mock_response, capsys):  # noqa: PLR
     assert captured.err == ""
 
 
-def test_week_2020_15_forward_scans_to_june(mock_response, capsys):  # noqa: PLR0915
+def test_week_2020_15_forward_scans_to_june(svenska_spel, capsys):
     """--week 2020.15 with no draw that week forward-scans from Monday."""
-    empty_data: dict[str, list[Any]] = {"resultDates": []}
-    for month in [4, 5]:
-        flexmock(requests).should_receive("get").with_args(
-            "https://api.spela.svenskaspel.se/draw/1/results/datepicker/"
-            f"?product=stryktipset&year=2020&month={month}",
-            timeout=30,
-        ).and_return(mock_response(empty_data))
-
-    june_data = json.loads((_FIXTURES / "datepicker_2020_06.json").read_text())
-    flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/results/datepicker/"
-        "?product=stryktipset&year=2020&month=6",
-        timeout=30,
-    ).and_return(mock_response(june_data))
-
-    draw_data = json.loads((_FIXTURES / "draw_4642.json").read_text())
-    flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/stryktipset/draws/4642",
-        timeout=30,
-    ).and_return(mock_response(draw_data))
-
     exit_code = main(["--week", "2020.15"])
     captured = capsys.readouterr()
 

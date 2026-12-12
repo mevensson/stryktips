@@ -29,6 +29,17 @@ pick up the change.
       such as displaying a Draw and rendering a Prediction Quality report. A
       lookup that scans past empty months and returns a Draw is a successful
       journey.
+    - Use the `svenska_spel` fixture for recorded Svenska Spel requests. It
+      replays checked-in responses offline and returns the list of requested
+      URLs for tests that need to assert request count or order.
+    - A missing recording fails with the requested URL. Query that exact URL
+      on the live Svenska Spel API and check in its actual HTTP status and
+      JSON body under `tests/fixtures/`. Use `draw_<number>.json` or
+      `datepicker_<year>_<month>.json` (two-digit month) for HTTP 200 bodies.
+      For other statuses, use the same stem with `.response.json` and keys
+      `status_code` and `body`. If the live response cannot be verified,
+      report the blocker instead of guessing. Use explicit test-local stubs
+      for deliberately synthetic scenarios.
     - Test validation failures, exhausted lookups, and recovery from failed
       Draw fetches at the public unit-test boundary that owns the behavior.
 - **Formatting & Linting**: Use `ruff` for both code formatting and static code analysis.
