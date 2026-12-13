@@ -11,9 +11,13 @@ import requests
 from flexmock import flexmock
 
 from stryktips.api import DrawNotFoundError, fetch_draw, fetch_draws_by_month
-from stryktips.models import DatepickerEntry, Odds, SvenskaFolket
+from stryktips.models import DatepickerEntry, Draw, Odds, SvenskaFolket
 
 _API_URL = "https://api.spela.svenskaspel.se/draw/1/stryktipset/draws/"
+_MAY_2025_DATEPICKER_URL = (
+    "https://api.spela.svenskaspel.se/draw/1/results/datepicker/"
+    "?product=stryktipset&year=2025&month=5"
+)
 _FIXTURES = Path(__file__).parent.parent / "fixtures"
 
 
@@ -279,6 +283,36 @@ def test_fetch_draw_raises_draw_not_found_on_null_draw(mock_response):
         fetch_draw(4971)
 
 
+@pytest.mark.parametrize("status_code", [403, 500])
+def test_fetch_draw_propagates_other_http_errors(status_code):
+    # Arrange
+    response = requests.Response()
+    response.status_code = status_code
+    flexmock(requests).should_receive("get").with_args(
+        f"{_API_URL}4900", timeout=30
+    ).and_return(response)
+
+    # Act
+    with pytest.raises(requests.HTTPError) as error:
+        fetch_draw(4900)
+
+    # Assert
+    assert error.value.response is response
+
+
+def test_fetch_draw_uses_defaults_when_draw_key_is_absent(mock_response):
+    # Arrange
+    flexmock(requests).should_receive("get").with_args(
+        f"{_API_URL}4900", timeout=30
+    ).and_return(mock_response({}))
+
+    # Act
+    draw = fetch_draw(4900)
+
+    # Assert
+    assert draw == Draw(draw_number=0, matches=[])
+
+
 def test_fetch_draws_by_month_returns_parsed_entries(mock_response):
     """fetch_draws_by_month returns DatepickerEntry list from the API."""
     # Arrange
@@ -289,8 +323,7 @@ def test_fetch_draws_by_month_returns_parsed_entries(mock_response):
         ]
     }
     flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/results/datepicker/"
-        "?product=stryktipset&year=2025&month=5",
+        _MAY_2025_DATEPICKER_URL,
         timeout=30,
     ).and_return(mock_response(api_response))
 
@@ -308,8 +341,7 @@ def test_fetch_draws_by_month_returns_empty_on_404(mock_response):
     """fetch_draws_by_month returns [] when the API answers 404."""
     # Arrange
     flexmock(requests).should_receive("get").with_args(
-        "https://api.spela.svenskaspel.se/draw/1/results/datepicker/"
-        "?product=stryktipset&year=2025&month=5",
+        _MAY_2025_DATEPICKER_URL,
         timeout=30,
     ).and_return(mock_response({}, status_code=404))
 
@@ -318,3 +350,50 @@ def test_fetch_draws_by_month_returns_empty_on_404(mock_response):
 
     # Assert
     assert entries == []
+
+
+@pytest.mark.parametrize("status_code", [403, 500])
+def test_fetch_draws_by_month_propagates_other_http_errors(status_code):
+    # Arrange
+    response = requests.Response()
+    response.status_code = status_code
+    flexmock(requests).should_receive("get").with_args(
+        _MAY_2025_DATEPICKER_URL, timeout=30
+    ).and_return(response)
+
+    # Act
+    with pytest.raises(requests.HTTPError) as error:
+        fetch_draws_by_month(2025, 5)
+
+    # Assert
+    assert error.value.response is response
+
+
+@pytest.mark.parametrize(
+    ("result_dates", "expected"),
+    [
+        (
+            [{"date": "2025-05-10", "drawNumber": 4900}],
+            DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
+        ),
+        ([], DatepickerEntry(date=date(2025, 5, 5), draw_number=4898)),
+    ],
+    ids=["prefer-result-dates", "fall-back-to-datepicker"],
+)
+def test_fetch_draws_by_month_selects_entry_source(
+    mock_response, result_dates, expected
+):
+    # Arrange
+    api_response = {
+        "resultDates": result_dates,
+        "datepicker": [{"date": "2025-05-05", "drawNumber": 4898}],
+    }
+    flexmock(requests).should_receive("get").with_args(
+        _MAY_2025_DATEPICKER_URL, timeout=30
+    ).and_return(mock_response(api_response))
+
+    # Act
+    entries = fetch_draws_by_month(2025, 5)
+
+    # Assert
+    assert entries == [expected]
