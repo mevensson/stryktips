@@ -102,6 +102,27 @@ def test_main_rejects_malformed_draw_or_week(argv, diagnostic, capsys):
 
 
 @pytest.mark.parametrize(
+    "argv",
+    [
+        ["--week", "abc"],
+        ["--start-week", "abc", "--end-draw", "4900"],
+        ["--start-draw", "4900", "--end-week", "abc"],
+    ],
+)
+def test_main_rejects_malformed_week_before_lookup(argv, capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
+    with pytest.raises(SystemExit) as exc:
+        run_main(dependencies, argv)
+    captured = capsys.readouterr()
+
+    assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
+    assert "Invalid week: abc" in captured.err
+
+
+@pytest.mark.parametrize(
     ("selector", "value"),
     [("--draw", "4900"), ("--date", "2025-05-10"), ("--week", "2025.19")],
 )

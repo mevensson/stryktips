@@ -7,9 +7,8 @@ API, clock, or output stream, and this module does not import the CLI.
 """
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import cast
 
 from stryktips.dependencies import Dependencies, Diagnostic
 from stryktips.models import DatepickerEntry
@@ -19,13 +18,10 @@ from stryktips.resolver import (
     ResolveResult,
     WeekDrawIndexError,
     entries_in_week,
-    parse_week,
     resolve_draw_by_date,
     resolve_draw_by_week,
-    week_monday,
 )
-
-_INDEXED_WEEK_DOTS = 2
+from stryktips.weeks import DrawByWeek as DrawByWeek
 
 
 @dataclass(frozen=True)
@@ -42,30 +38,6 @@ class DrawByDate:
     value: str
 
 
-@dataclass(frozen=True)
-class DrawByWeek:
-    """Selector for an ISO week (YYYY.WW[.N]).
-
-    ``value`` is the single constructor input and keeps the original spelling
-    for diagnostics; ``year``, ``week``, and ``index`` are derived from it.
-    ``index`` is ``None`` when the text omitted ``.N``, so the report end policy
-    can tell an unindexed week apart from an explicit ``.1``. An invalid value
-    raises ``ValueError`` before any resolution happens.
-    """
-
-    value: str
-    year: int = field(init=False)
-    week: int = field(init=False)
-    index: int | None = field(init=False)
-
-    def __post_init__(self) -> None:
-        year, week, index = parse_week(self.value)
-        has_index = self.value.count(".") == _INDEXED_WEEK_DOTS
-        object.__setattr__(self, "year", year)
-        object.__setattr__(self, "week", week)
-        object.__setattr__(self, "index", index if has_index else None)
-
-
 DrawSelector = DrawByNumber | DrawByDate | DrawByWeek
 
 
@@ -80,7 +52,7 @@ def resolve_draw(selector: DrawSelector, dependencies: Dependencies) -> int:
     if isinstance(selector, DrawByDate):
         result = _resolve_draw_by_date(selector.value, dependencies)
     else:
-        result = _resolve_draw_by_week(selector.value, dependencies)
+        result = _resolve_draw_by_week(selector, dependencies)
     return _require_draw_number(result)
 
 
@@ -134,7 +106,9 @@ def _parse_date(date_str: str) -> date:
         raise ValueError(f"Invalid date: {date_str}") from None
 
 
-def _resolve_draw_by_week(week_str: str, dependencies: Dependencies) -> ResolveResult:
+def _resolve_draw_by_week(
+    selector: DrawByWeek, dependencies: Dependencies
+) -> ResolveResult:
     """Resolve a draw from an ISO week string (YYYY.WW[.N]).
 
     Every month the week spans (Monday's through Sunday's) is gathered before
@@ -142,19 +116,18 @@ def _resolve_draw_by_week(week_str: str, dependencies: Dependencies) -> ResolveR
     still participates. An empty week still forward-scans for the next draw,
     and an index exceeding the gathered in-week draws raises.
     """
-    year, week, draw_index = parse_week(week_str)
-    monday = date.fromisocalendar(year, week, 1)
-    sunday = monday + timedelta(days=6)
+    monday = selector.monday
+    sunday = selector.sunday
     for entries, week_months_collected in _week_month_scan(
         monday, sunday, dependencies
     ):
         result = _resolve_week_scan_step(
-            monday, entries, draw_index, week_months_collected
+            monday, entries, selector.draw_index, week_months_collected
         )
         if result is not None:
-            _print_fallback_note(result, week_str, dependencies.diagnostic)
+            _print_fallback_note(result, selector.value, dependencies.diagnostic)
             return result
-    raise DrawNotFound(week_str)
+    raise DrawNotFound(selector.value)
 
 
 def _week_month_scan(
@@ -224,8 +197,7 @@ def _forward_scan(
 def _resolve_end_week(selector: DrawByWeek, dependencies: Dependencies) -> int:
     """Resolve an --end-week, indexed or not, to a draw number."""
     if selector.index is None:
-        sunday = week_monday(selector.value) + timedelta(days=6)
-        return resolve_default_end(dependencies, sunday)
+        return resolve_default_end(dependencies, selector.sunday)
     return _resolve_indexed_end_week(selector, dependencies)
 
 
@@ -245,13 +217,12 @@ def _resolve_indexed_end_week(selector: DrawByWeek, dependencies: Dependencies) 
     A week containing today uses the current-week policy; a wholly future week
     clamps to the latest draw on or before today without a lookup into the
     unpublished future; a wholly past week keeps the completed-week fallback
-    behaviour. The index is validated by ``parse_week`` before dispatch.
+    behaviour. The selector validates the index before dispatch.
     """
-    monday = date.fromisocalendar(selector.year, selector.week, 1)
     context = _WeekContext(
-        draw_index=cast(int, selector.index),
-        monday=monday,
-        sunday=monday + timedelta(days=6),
+        draw_index=selector.draw_index,
+        monday=selector.monday,
+        sunday=selector.sunday,
         today=dependencies.clock(),
     )
     if context.monday <= context.today <= context.sunday:

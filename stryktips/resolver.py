@@ -1,12 +1,10 @@
 """Draw number resolution from CLI arguments."""
 
-from datetime import date, timedelta
+from datetime import date
 from typing import NamedTuple
 
 from stryktips.models import DatepickerEntry
-
-_WEEK_PARTS = 2
-_WEEK_PARTS_WITH_INDEX = 3
+from stryktips.weeks import DrawByWeek, sunday_from_monday
 
 
 class ResolveResult(NamedTuple):
@@ -74,8 +72,7 @@ class WeekDrawIndexError(ValueError):
 
 def week_monday(week_str: str) -> date:
     """Return the Monday of the ISO week described by ``week_str`` (YYYY.WW)."""
-    year, week, _ = parse_week(week_str)
-    return date.fromisocalendar(year, week, 1)
+    return DrawByWeek(week_str).monday
 
 
 def entries_in_week(
@@ -89,7 +86,7 @@ def entries_in_week(
     carries conflicting dates the earliest date wins, which keeps the choice
     independent of the order the month responses happened to be gathered in.
     """
-    sunday = monday + timedelta(days=6)
+    sunday = sunday_from_monday(monday)
     in_week = sorted(
         (e for e in entries if monday <= e.date <= sunday),
         key=lambda e: (e.date, e.draw_number),
@@ -102,16 +99,8 @@ def entries_in_week(
 
 def parse_week(value: str) -> tuple[int, int, int]:
     """Parse an ISO week string ``YYYY.WW[.N]`` into ``(year, week, draw_index)``."""
-    parts = value.split(".")
-    if len(parts) not in (_WEEK_PARTS, _WEEK_PARTS_WITH_INDEX) or not all(
-        p.isdigit() for p in parts
-    ):
-        raise ValueError(f"Invalid week: {value}")
-    year, week, *draw = (int(p) for p in parts)
-    draw_index = draw[0] if draw else 1
-    if draw_index < 1 or not _valid_week_date(year, week):
-        raise ValueError(f"Invalid week: {value}")
-    return year, week, draw_index
+    selector = DrawByWeek(value)
+    return selector.year, selector.week, selector.draw_index
 
 
 def _first_on_or_after(
@@ -131,11 +120,3 @@ def _first_on_or_after(
 def _not_found() -> ResolveResult:
     """Return the ResolveResult shape used when no entry satisfies the query."""
     return ResolveResult(draw_number=None, exact_match=False, match_date=None)
-
-
-def _valid_week_date(year: int, week: int) -> bool:
-    try:
-        date.fromisocalendar(year, week, 1)
-    except ValueError:
-        return False
-    return True
