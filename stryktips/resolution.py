@@ -109,62 +109,59 @@ def _parse_date(date_str: str) -> date:
 def _resolve_draw_by_week(
     selector: DrawByWeek, dependencies: Dependencies
 ) -> ResolveResult:
-    """Resolve a draw from an ISO week string (YYYY.WW[.N]).
+    """Gather the whole week, then select its draw or search the remaining months."""
+    months = _forward_month_entries(selector.monday, dependencies)
+    entries = _gather_week_months(selector, months)
+    result = _select_forward_week_draw(selector, entries)
+    if result.draw_number is None:
+        result = _search_remaining_week_months(selector, entries, months)
+    _print_fallback_note(result, selector.value, dependencies.diagnostic)
+    return result
 
-    Every month the week spans (Monday's through Sunday's) is gathered before
-    the index is selected, so a draw listed only in the week's later month
-    still participates. An empty week still forward-scans for the next draw,
-    and an index exceeding the gathered in-week draws raises.
-    """
-    monday = selector.monday
+
+def _gather_week_months(
+    selector: DrawByWeek, months: Iterator[list[DatepickerEntry]]
+) -> list[DatepickerEntry]:
+    """Take the first one or two responses, spanning Monday through Sunday."""
     sunday = selector.sunday
-    for entries, week_months_collected in _week_month_scan(
-        monday, sunday, dependencies
-    ):
-        result = _resolve_week_scan_step(
-            monday, entries, selector.draw_index, week_months_collected
-        )
-        if result is not None:
-            _print_fallback_note(result, selector.value, dependencies.diagnostic)
+    entries = list(next(months))
+    if selector.monday.month != sunday.month:
+        entries.extend(next(months))
+    return entries
+
+
+def _select_forward_week_draw(
+    selector: DrawByWeek, entries: list[DatepickerEntry]
+) -> ResolveResult:
+    """Select the index or a fallback from the responses already fetched."""
+    try:
+        return resolve_draw_by_week(selector.monday, entries, selector.draw_index)
+    except WeekDrawIndexError as exc:
+        raise ValueError(_week_draw_index_message(exc)) from None
+
+
+def _search_remaining_week_months(
+    selector: DrawByWeek,
+    entries: list[DatepickerEntry],
+    months: Iterator[list[DatepickerEntry]],
+) -> ResolveResult:
+    for month_entries in months:
+        entries.extend(month_entries)
+        # A later response can still contain a Draw from the requested week.
+        result = _select_forward_week_draw(selector, entries)
+        if result.draw_number is not None:
             return result
     raise DrawNotFound(selector.value)
 
 
-def _week_month_scan(
-    monday: date, sunday: date, dependencies: Dependencies
-) -> Iterator[tuple[list[DatepickerEntry], bool]]:
-    """Yield accumulated entries month-by-month from Monday's month.
-
-    Each yield carries every entry gathered so far and whether the week's final
-    month (Sunday's) has been reached, so a caller can defer week selection
-    until both cross-month responses are present. Yields at most
-    ``MAX_SCAN_MONTHS`` times, letting an empty week keep scanning forward.
-    """
-    entries: list[DatepickerEntry] = []
-    year, month = monday.year, monday.month
+def _forward_month_entries(
+    start: date, dependencies: Dependencies
+) -> Iterator[list[DatepickerEntry]]:
+    """Fetch at most one scan window of month responses, oldest first."""
+    year, month = start.year, start.month
     for _ in range(MAX_SCAN_MONTHS):
-        entries.extend(dependencies.fetch_month_entries(year, month))
-        week_months_collected = (year, month) >= (sunday.year, sunday.month)
-        yield entries, week_months_collected
+        yield dependencies.fetch_month_entries(year, month)
         year, month = advance_month(year, month)
-
-
-def _resolve_week_scan_step(
-    monday: date,
-    entries: list[DatepickerEntry],
-    draw_index: int,
-    week_months_collected: bool,
-) -> ResolveResult | None:
-    """Try one forward-scan step, deferring until the whole week is gathered."""
-    try:
-        result = resolve_draw_by_week(monday, entries, draw_index)
-    except WeekDrawIndexError as exc:
-        if week_months_collected:
-            raise ValueError(_week_draw_index_message(exc)) from None
-        return None
-    if week_months_collected and result.draw_number is not None:
-        return result
-    return None
 
 
 def _week_draw_index_message(exc: WeekDrawIndexError) -> str:
@@ -266,13 +263,9 @@ def _resolve_completed_indexed_end_week(
     used and a warning is printed; a week holding no draws at all falls back to
     the latest draw before the week and warns.
     """
-    for entries, week_months_collected in _week_month_scan(
-        context.monday, context.sunday, dependencies
-    ):
-        if week_months_collected:
-            return _select_completed_end_week(selector, context, entries, dependencies)
-    # An ISO week spans at most two months, so the 12-month scan always reaches Sunday.
-    raise DrawNotFound(selector.value)  # pragma: no cover
+    months = _forward_month_entries(context.monday, dependencies)
+    entries = _gather_week_months(selector, months)
+    return _select_completed_end_week(selector, context, entries, dependencies)
 
 
 def _select_completed_end_week(
