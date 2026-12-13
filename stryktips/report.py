@@ -24,9 +24,37 @@ def bucket_index(probability: Decimal) -> int:
 class BucketStats:
     """Per-bucket accumulation of probability values and observed outcomes."""
 
-    count: int = 0
-    total: Decimal = Decimal("0")
-    observed: int = 0
+    _count: int = 0
+    _total: Decimal = Decimal("0")
+    _observed: int = 0
+
+    def record(self, probability: Decimal, occurred: bool) -> None:
+        self._count += 1
+        self._total += probability
+        if occurred:
+            self._observed += 1
+
+    def is_empty(self) -> bool:
+        return self._count == 0
+
+    def row_statistics(self) -> "_BucketRow":
+        """Return the count and rounded percentages for a non-empty bucket."""
+        mean_percent = round(self._total / self._count * 100)
+        observed_percent = round(self._observed / self._count * 100)
+        return _BucketRow(
+            count=self._count,
+            mean_percent=mean_percent,
+            observed_percent=observed_percent,
+            gap_percent=observed_percent - mean_percent,
+        )
+
+
+@dataclass(frozen=True)
+class _BucketRow:
+    count: int
+    mean_percent: int
+    observed_percent: int
+    gap_percent: int
 
 
 class _Tally(Enum):
@@ -74,16 +102,12 @@ def _accumulate_probabilities(
     outcome: MatchOutcome,
 ) -> None:
     """Bucket each of the three probabilities, counting observed outcomes."""
-    for probability, is_observed in (
+    for probability, occurred in (
         (probabilities.home, outcome is MatchOutcome.HOME),
         (probabilities.draw, outcome is MatchOutcome.DRAW),
         (probabilities.away, outcome is MatchOutcome.AWAY),
     ):
-        stats = buckets[bucket_index(probability)]
-        stats.count += 1
-        stats.total += probability
-        if is_observed:
-            stats.observed += 1
+        buckets[bucket_index(probability)].record(probability, occurred)
 
 
 def _format_bucket_report(
@@ -92,13 +116,11 @@ def _format_bucket_report(
     """Return a report string of the summary line and non-empty probability buckets."""
     lines = [f"eligible: {eligible}, excluded: {excluded}"]
     for index, stats in enumerate(buckets):
-        if not stats.count:
+        if stats.is_empty():
             continue
-        mean = round(stats.total / stats.count * 100)
-        observed = round(stats.observed / stats.count * 100)
-        gap = observed - mean
+        row = stats.row_statistics()
         lines.append(
-            f"{index * 10}-{(index + 1) * 10}: {stats.count} | "
-            f"{mean}% | {observed}% | {gap}%"
+            f"{index * 10}-{(index + 1) * 10}: {row.count} | "
+            f"{row.mean_percent}% | {row.observed_percent}% | {row.gap_percent}%"
         )
     return "\n".join(lines)
