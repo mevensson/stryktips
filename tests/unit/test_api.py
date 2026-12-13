@@ -218,13 +218,15 @@ def test_fetch_draw_raises_on_missing_participants(mock_response, participants):
         fetch_draw(5000)
 
 
-def test_fetch_draw_raises_draw_not_found_on_404(mock_response):
+def test_fetch_draw_raises_draw_not_found_on_404():
     """A 404 response raises DrawNotFoundError."""
     # Arrange
+    response = requests.Response()
+    response.status_code = 404
     flexmock(requests).should_receive("get").with_args(
         f"{_API_URL}4900",
         timeout=30,
-    ).and_return(mock_response({}, status_code=404))
+    ).and_return(response)
 
     # Act / Assert
     with pytest.raises(DrawNotFoundError):
@@ -237,7 +239,7 @@ def test_fetch_draw_raises_draw_not_found_on_null_draw(mock_response):
     flexmock(requests).should_receive("get").with_args(
         f"{_API_URL}4971",
         timeout=30,
-    ).and_return(mock_response({"draw": None}))
+    ).and_return(mock_response({"draw": None, "error": {"code": 404}}))
 
     # Act / Assert
     with pytest.raises(DrawNotFoundError):

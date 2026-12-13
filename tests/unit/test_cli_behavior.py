@@ -5,11 +5,13 @@ the public ``create_dependencies`` seam, so no private helper is called or
 mocked.
 """
 
-from datetime import date
+from dataclasses import replace
+from datetime import date, datetime
 
 import pytest
 from requests import RequestException
 
+from stryktips.api import DrawNotFoundError
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, Draw
 from tests.builders import make_dependencies, make_draw, make_match
@@ -158,6 +160,72 @@ def test_main_start_draw_end_draw_prints_single_aggregated_report(capsys):
     assert captured.out.splitlines()[0] == "eligible: 26, excluded: 0"
     assert captured.out.count("eligible:") == 1
     assert fetched == [4901, 4902]
+
+
+def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
+    month = {
+        (2025, 1): [
+            DatepickerEntry(date=date(2025, 1, 4), draw_number=4882),
+            DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
+            DatepickerEntry(date=date(2025, 1, 18), draw_number=4884),
+        ]
+    }
+    draws = {
+        4882: make_draw(draw_number=4882, reg_close_time=datetime(2025, 1, 4, 15, 59)),
+        4884: make_draw(
+            draw_number=4884,
+            matches=[
+                make_match(event_number=number, home_score=0, away_score=1)
+                for number in range(1, 14)
+            ],
+        ),
+    }
+    diagnostics: list[str] = []
+
+    def fetch_draw(number: int) -> Draw:
+        if number == 4883:
+            raise DrawNotFoundError("404 Client Error")
+        return draws[number]
+
+    dependencies = replace(
+        make_dependencies(month, today=date(2025, 1, 20), diagnostics=diagnostics),
+        fetch_draw=fetch_draw,
+    )
+
+    exit_code = run_main(dependencies, ["--start-draw", "4882", "--end-draw", "4884"])
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.out, captured.err, diagnostics) == (
+        0,
+        "eligible: 26, excluded: 0\n"
+        "20-30: 52 | 25% | 25% | 0%\n"
+        "50-60: 26 | 50% | 50% | 0%\n",
+        "",
+        ["Warning: could not fetch draw 4883, skipping."],
+    )
+
+
+@pytest.mark.parametrize("end", [4900, 4901], ids=["single-draw", "spanning"])
+def test_main_prints_empty_report_when_anchor_is_missing(end, capsys):
+    def fetch_draw(number: int) -> Draw:
+        raise DrawNotFoundError(f"Draw {number} not found")
+
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 17), draw_number=4901)]},
+            today=date(2025, 5, 20),
+        ),
+        fetch_draw=fetch_draw,
+    )
+
+    exit_code = run_main(dependencies, ["--start-draw", "4900", "--end-draw", str(end)])
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.out, captured.err) == (
+        0,
+        "eligible: 0, excluded: 0\n",
+        "",
+    )
 
 
 def test_main_start_draw_end_draw_reports_network_error_to_stderr(capsys):

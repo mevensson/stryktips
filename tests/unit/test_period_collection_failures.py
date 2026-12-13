@@ -7,6 +7,7 @@ anchors, close-time rejection, and warning ordering.
 """
 
 from datetime import date, datetime
+from unittest.mock import Mock, call
 
 import pytest
 from requests import RequestException
@@ -25,17 +26,17 @@ def test_collect_period_missing_interior_draw_is_skipped_and_reported():
             DatepickerEntry(date=date(2025, 1, 4), draw_number=4882),
             DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
             DatepickerEntry(date=date(2025, 1, 18), draw_number=4884),
+            DatepickerEntry(date=date(2025, 1, 19), draw_number=4885),
         ]
     }
     diagnostics: list[str] = []
-
-    def fetch_draw(number: int) -> Draw:
-        if number == 4883:
-            raise DrawNotFoundError("Draw 4883 not found")
-        return make_draw(
-            draw_number=number, reg_close_time=datetime(2025, 1, 4, 15, 59)
-        )
-
+    fetch_draw = Mock(
+        side_effect=[
+            make_draw(draw_number=4882, reg_close_time=datetime(2025, 1, 4, 15, 59)),
+            DrawNotFoundError("Draw 4883 not found"),
+            make_draw(draw_number=4884),
+        ]
+    )
     dependencies = Dependencies(
         fetch_draw=fetch_draw,
         fetch_month_entries=lambda year, month: list(months.get((year, month), [])),
@@ -47,6 +48,7 @@ def test_collect_period_missing_interior_draw_is_skipped_and_reported():
 
     assert [draw.draw_number for draw in draws] == [4882, 4884]
     assert diagnostics == ["Warning: could not fetch draw 4883, skipping."]
+    assert fetch_draw.call_args_list == [call(4882), call(4883), call(4884)]
 
 
 def test_collect_period_non_not_found_failure_propagates():
@@ -74,22 +76,28 @@ def test_collect_period_non_not_found_failure_propagates():
         collect_period(4882, 4884, dependencies)
 
 
-def test_collect_period_missing_anchor_returns_empty():
+@pytest.mark.parametrize("end", [4900, 4901], ids=["single-draw", "spanning"])
+def test_collect_period_missing_anchor_returns_empty(end):
     """An absent anchor draw yields an empty Period rather than an error."""
+    fetched: list[int] = []
+
+    def unexpected_month_lookup(year: int, month: int) -> list[DatepickerEntry]:
+        raise AssertionError("a missing anchor must end collection")
 
     def fetch_draw(number: int) -> Draw:
+        fetched.append(number)
         raise DrawNotFoundError(f"Draw {number} not found")
 
     dependencies = Dependencies(
         fetch_draw=fetch_draw,
-        fetch_month_entries=lambda year, month: [],
+        fetch_month_entries=unexpected_month_lookup,
         clock=lambda: date(2025, 1, 1),
         diagnostic=lambda message: None,
     )
 
-    draws = collect_period(4900, 4901, dependencies)
+    draws = collect_period(4900, end, dependencies)
 
-    assert draws == []
+    assert (draws, fetched) == ([], [4900])
 
 
 def test_collect_period_spanning_requires_anchor_close_time():
