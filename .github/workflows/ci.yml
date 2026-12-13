@@ -41,8 +41,18 @@ jobs:
             experimental-features = nix-command bindable-dlopen
             nix.settings.auto-optimise-store = true
 
-      - name: Run Unit Tests
-        run: nix develop --command pytest tests/unit
+      - name: Run Unit Tests with Coverage
+        run: >-
+          nix develop --command pytest tests/unit
+          --cov=stryktips --cov-branch --cov-report=term-missing
+          --cov-report=json:unit-coverage.json
+
+      - name: Upload Unit Coverage Report
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-coverage
+          path: unit-coverage.json
+          if-no-files-found: error
 
   e2e-tests:
     needs: lint-and-type-check
