@@ -39,18 +39,26 @@ def resolve_draw_by_week(
     """Resolve the N-th draw dated inside the ISO week, else the next after Monday."""
     if n < 1:
         raise ValueError("Draw number must be a positive integer")
-    in_week = entries_in_week(monday, entries)
-    if in_week:
-        if n > len(in_week):
-            raise WeekDrawIndexError(monday, in_week)
-        nth = in_week[n - 1]
-        return ResolveResult(
-            draw_number=nth.draw_number,
-            exact_match=True,
-            match_date=nth.date,
-        )
-    result = _first_on_or_after(monday, entries)
-    return result if result is not None else _not_found()
+    week_draws = entries_in_week(monday, entries)
+    if not week_draws:
+        return resolve_draw_by_date(monday, entries)
+    selected = indexed_week_draw(week_draws, n)
+    if selected is None:
+        raise WeekDrawIndexError(monday, week_draws)
+    return ResolveResult(
+        draw_number=selected.draw_number,
+        exact_match=True,
+        match_date=selected.date,
+    )
+
+
+def indexed_week_draw(
+    week_draws: list[DatepickerEntry], index: int
+) -> DatepickerEntry | None:
+    """Look up a one-based index in the distinct, chronological week draws."""
+    if 1 <= index <= len(week_draws):
+        return week_draws[index - 1]
+    return None
 
 
 class WeekDrawIndexError(ValueError):
