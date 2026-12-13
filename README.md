@@ -253,3 +253,13 @@ count are omitted.
 - **Tests:** `pytest`
 - **Linting/formatting:** `ruff`
 - **Type checking:** `mypy`
+
+To report missing lines and branches in the `stryktips` package using only the
+unit suite, run:
+
+```sh
+nix develop --command pytest tests/unit --cov=stryktips --cov-branch --cov-report=term-missing
+```
+
+CI prints the same report and publishes a `unit-coverage` JSON artifact without
+enforcing a minimum. End-to-end tests run separately.
