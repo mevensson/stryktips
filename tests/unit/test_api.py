@@ -152,11 +152,16 @@ def test_fetch_draw_handles_empty_response(mock_response):
     assert draw.matches == []
 
 
-@pytest.mark.parametrize("away_odds", ["0", None], ids=["zero", "null"])
-def test_fetch_draw_omits_outcome_probability_for_zero_odds(mock_response, away_odds):
-    """Zero and null odds are parsed as zero and yield no probability."""
+@pytest.mark.parametrize(
+    ("away_odds", "parsed_away_odds"),
+    [("0", Decimal("0")), (None, Decimal("0")), ("-1.25", Decimal("-1.25"))],
+    ids=["zero", "null", "negative"],
+)
+def test_fetch_draw_keeps_unusable_odds_without_deriving_probability(
+    mock_response, away_odds, parsed_away_odds
+):
     # Arrange
-    zero_odds_event: dict[str, Any] = {
+    response: dict[str, Any] = {
         "draw": {
             "drawEvents": [
                 {
@@ -176,7 +181,7 @@ def test_fetch_draw_omits_outcome_probability_for_zero_odds(mock_response, away_
     flexmock(requests).should_receive("get").with_args(
         f"{_API_URL}5001",
         timeout=30,
-    ).and_return(mock_response(zero_odds_event))
+    ).and_return(mock_response(response))
 
     # Act
     draw = fetch_draw(5001)
@@ -186,7 +191,7 @@ def test_fetch_draw_omits_outcome_probability_for_zero_odds(mock_response, away_
     assert match.odds == Odds(
         home=Decimal("2.50"),
         draw=Decimal("3.70"),
-        away=Decimal("0"),
+        away=parsed_away_odds,
     )
     assert match.outcome_probability is None
 

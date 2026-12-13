@@ -81,7 +81,12 @@ def test_make_match_explicit_none_probability_suppresses_derivation():
     assert match.outcome_probability is None
 
 
-def test_make_match_explicit_probability_is_preserved_without_normalising():
+@pytest.mark.parametrize(
+    "odds",
+    [Odds(home=Decimal("2.0"), draw=Decimal("4.0"), away=Decimal("4.0")), None],
+    ids=["with-odds", "without-odds"],
+)
+def test_make_match_explicit_probability_is_preserved_without_normalising(odds):
     """An explicit probability is used verbatim even when it does not sum to one."""
     # Arrange
     probabilities = OutcomeProbability(
@@ -89,13 +94,10 @@ def test_make_match_explicit_probability_is_preserved_without_normalising():
     )
 
     # Act
-    match = make_match(
-        odds=Odds(home=Decimal("2.0"), draw=Decimal("4.0"), away=Decimal("4.0")),
-        outcome_probability=probabilities,
-    )
+    match = make_match(odds=odds, outcome_probability=probabilities)
 
     # Assert
-    assert match.outcome_probability == probabilities
+    assert match.outcome_probability is probabilities
 
 
 def test_make_draw_default_is_a_full_field_numbered_one_to_thirteen():
