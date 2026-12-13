@@ -9,6 +9,8 @@ from unittest.mock import Mock
 import pytest
 
 import stryktips.core
+from tests.builders import make_dependencies
+from tests.cli_harness import run_main
 
 
 @pytest.mark.parametrize(
@@ -46,32 +48,118 @@ def test_main_rejects_abbreviated_bounds_without_api_calls(
 
 def test_main_start_draw_greater_than_end_draw_rejected(capsys):
     """An explicit start greater than the explicit end is a parser error."""
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main(["--start-draw", "4901", "--end-draw", "4900"])
+        run_main(dependencies, ["--start-draw", "4900", "--end-draw", "4884"])
+    captured = capsys.readouterr()
+
+    assert (exc.value.code, captured.out, captured.err.splitlines()[-1]) == (
+        2,
+        "",
+        "stryktips.py: error: --start-draw must not be greater than --end-draw",
+    )
+    assert fetched == month_calls == []
+
+
+def test_main_without_args_lists_required_selectors(capsys):
+    with pytest.raises(SystemExit) as exc:
+        stryktips.core.main([])
     captured = capsys.readouterr()
 
     assert exc.value.code == 2
-    assert "--start-draw must not be greater than --end-draw" in captured.err
+    assert all(
+        flag in captured.err for flag in ("--draw", "--start-draw", "--end-draw")
+    )
 
 
-def test_main_end_date_without_start_rejected(capsys):
-    """--end-date without any --start-* bound is a parser error."""
+@pytest.mark.parametrize(
+    ("argv", "diagnostic"),
+    [
+        (["--draw", "invalid"], "argument --draw: invalid int value: 'invalid'"),
+        (["--week", "abc"], "argument --week: Invalid week: abc"),
+        (["--start-draw", "abc"], "argument --start-draw: invalid int value: 'abc'"),
+        (
+            ["--start-draw", "abc", "--end-draw", "4900"],
+            "argument --start-draw: invalid int value: 'abc'",
+        ),
+        (
+            ["--start-draw", "4900", "--end-draw", "abc"],
+            "argument --end-draw: invalid int value: 'abc'",
+        ),
+    ],
+)
+def test_main_rejects_malformed_draw_or_week(argv, diagnostic, capsys):
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main(["--end-date", "2025-05-10"])
+        stryktips.core.main(argv)
     captured = capsys.readouterr()
 
     assert exc.value.code == 2
-    assert "--end-date requires --start" in captured.err
+    assert "usage:" in captured.err
+    assert diagnostic in captured.err
 
 
-def test_main_end_week_without_start_rejected(capsys):
-    """--end-week without any --start-* bound is a parser error."""
+@pytest.mark.parametrize(
+    ("selector", "value"),
+    [("--draw", "4900"), ("--date", "2025-05-10"), ("--week", "2025.19")],
+)
+@pytest.mark.parametrize("bound", ["--start-draw", "--end-draw"])
+def test_main_rejects_display_selector_with_report_bound(
+    selector, value, bound, capsys
+):
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main(["--end-week", "2025.19"])
+        stryktips.core.main([selector, value, bound, "4900"])
     captured = capsys.readouterr()
 
     assert exc.value.code == 2
-    assert "--end-week requires --start" in captured.err
+    assert bound in captured.err.splitlines()[-1]
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [("--end-draw", "4900"), ("--end-date", "2025-05-10"), ("--end-week", "2025.19")],
+)
+def test_main_end_without_start_rejected(flag, value, capsys):
+    with pytest.raises(SystemExit) as exc:
+        stryktips.core.main([flag, value])
+    captured = capsys.readouterr()
+
+    assert exc.value.code == 2
+    assert f"{flag} requires --start-draw" in captured.err
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2025-20",
+        "2025.xx",
+        "2025",
+        "2025.20.1.2",
+        "2025.0",
+        "2025.54",
+        "2025.53",
+        "2025.20.0",
+        "2025.20.-1",
+    ],
+)
+def test_main_rejects_invalid_end_week_before_resolution(value, capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
+    with pytest.raises(SystemExit) as exc:
+        run_main(dependencies, ["--start-draw", "4880", "--end-week", value])
+    captured = capsys.readouterr()
+
+    assert (exc.value.code, captured.out, captured.err.splitlines()[-1]) == (
+        2,
+        "",
+        f"stryktips.py: error: argument --end-week: Invalid week: {value}",
+    )
+    assert "Warning:" not in captured.err
+    assert fetched == month_calls == []
 
 
 def test_main_end_without_start_precedes_malformed_end_value(capsys):
