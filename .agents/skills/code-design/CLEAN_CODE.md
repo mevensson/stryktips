@@ -9,7 +9,7 @@ The gist, not the canon. Rules a review actually applies.
 ## Functions
 
 - **Small. Shorter than you think.** The linter may not push hard enough — an agent tends to suppress a length rule rather than shrink the function. So say it plainly and follow it.
-- **Do one thing.** One level of abstraction per function.
+- **Do one thing.** Keep one level of abstraction per function. Use [Composed Method](COMPOSED_METHOD.md) to turn a description of the steps into code.
 
 ## Structure
 
