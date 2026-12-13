@@ -254,12 +254,12 @@ count are omitted.
 - **Linting/formatting:** `ruff`
 - **Type checking:** `mypy`
 
-To report missing lines and branches in the `stryktips` package using only the
-unit suite, run:
+To run the CI coverage gate locally and report missing lines and branches in
+the `stryktips` package, run:
 
 ```sh
-nix develop --command pytest tests/unit --cov=stryktips --cov-branch --cov-report=term-missing
+nix develop --command pytest tests/unit --cov=stryktips --cov-branch --cov-report=term-missing --cov-fail-under=100
 ```
 
-CI prints the same report and publishes a `unit-coverage` JSON artifact without
-enforcing a minimum. End-to-end tests run separately.
+CI requires 100% unit line and branch coverage and publishes a `unit-coverage`
+JSON artifact. End-to-end tests run separately.
