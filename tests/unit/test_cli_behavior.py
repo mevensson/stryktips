@@ -7,6 +7,7 @@ mocked.
 
 from dataclasses import replace
 from datetime import date, datetime
+from unittest.mock import Mock
 
 import pytest
 from requests import RequestException
@@ -56,16 +57,17 @@ def test_main_draw_flag_fetches_only_the_requested_draw():
     assert fetched == [4900]
 
 
-def test_main_draw_flag_does_not_consult_datepicker(capsys):
-    """--draw resolves to the given number without a datepicker lookup."""
+def test_main_draw_flag_resolves_without_datepicker_or_clock(capsys):
+    """--draw resolves to the given number without looking up a date."""
 
     def unexpected_lookup(year: int, month: int) -> list[DatepickerEntry]:
         raise AssertionError("--draw must not consult the datepicker")
 
+    clock = Mock(return_value=_FIXED_TODAY)
     dependencies = Dependencies(
         fetch_draw=lambda number: make_draw(draw_number=number),
         fetch_month_entries=unexpected_lookup,
-        clock=lambda: _FIXED_TODAY,
+        clock=clock,
         diagnostic=lambda message: None,
     )
 
@@ -74,6 +76,7 @@ def test_main_draw_flag_does_not_consult_datepicker(capsys):
 
     assert exit_code == 0
     assert "Stryktipset Draw 4900" in captured.out
+    clock.assert_not_called()
 
 
 def test_main_date_flag_resolves_and_displays_the_draw(capsys):
@@ -274,18 +277,27 @@ def test_main_start_draw_without_end_draw_uses_default_end(capsys):
 def test_main_start_draw_after_default_end_prints_empty_report_without_fetch(capsys):
     """A start after the default end prints an empty report and never fetches."""
     fetched: list[int] = []
-    dependencies = make_dependencies(
-        {(2025, 1): [DatepickerEntry(date=date(2025, 1, 18), draw_number=4884)]},
-        today=date(2025, 1, 20),
-        fetched=fetched,
+    month_calls: list[tuple[int, int]] = []
+    clock = Mock(return_value=date(2025, 1, 20))
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 1): [DatepickerEntry(date=date(2025, 1, 18), draw_number=4884)]},
+            fetched=fetched,
+            month_calls=month_calls,
+        ),
+        clock=clock,
     )
 
     exit_code = run_main(dependencies, ["--start-draw", "4900"])
     captured = capsys.readouterr()
 
-    assert exit_code == 0
-    assert captured.out.strip() == "eligible: 0, excluded: 0"
-    assert fetched == []
+    assert (exit_code, captured.out, captured.err) == (
+        0,
+        "eligible: 0, excluded: 0\n",
+        "",
+    )
+    assert (month_calls, fetched) == ([(2025, 1)], [])
+    clock.assert_called_once_with()
 
 
 def test_main_start_date_end_draw_prints_report(capsys):
