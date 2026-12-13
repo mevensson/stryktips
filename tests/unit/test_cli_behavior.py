@@ -7,6 +7,7 @@ mocked.
 
 from datetime import date
 
+import pytest
 from requests import RequestException
 
 from stryktips.dependencies import Dependencies
@@ -236,24 +237,99 @@ def test_main_start_date_end_draw_prints_report(capsys):
     assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
 
 
-def test_main_start_date_resolved_after_end_draw_fails_without_fetching(capsys):
+@pytest.mark.parametrize(
+    ("argv", "today", "expected_bounds", "expected_months"),
+    [
+        (
+            ["--start-date", "2025-05-10", "--end-draw", "4884"],
+            date(2025, 5, 20),
+            (4900, 4884),
+            [(2025, 5)] * 2,
+        ),
+        (
+            ["--start-week", "2025.19", "--end-draw", "4884"],
+            date(2025, 5, 20),
+            (4900, 4884),
+            [(2025, 5)] * 2,
+        ),
+        (
+            ["--start-draw", "4901", "--end-date", "2025-05-11"],
+            date(2025, 6, 1),
+            (4901, 4900),
+            [(2025, 5)],
+        ),
+        (
+            ["--start-draw", "4902", "--end-week", "2025.20"],
+            date(2025, 6, 1),
+            (4902, 4900),
+            [(2025, 5)],
+        ),
+        (
+            ["--start-draw", "4902", "--end-date", "2025-06-01"],
+            date(2025, 5, 10),
+            (4902, 4900),
+            [(2025, 5)],
+        ),
+        (
+            ["--start-draw", "4902", "--end-week", "2025.23"],
+            date(2025, 5, 10),
+            (4902, 4900),
+            [(2025, 5)],
+        ),
+        (
+            ["--start-draw", "4902", "--end-week", "2025.20.1"],
+            date(2025, 6, 1),
+            (4902, 4900),
+            [(2025, 5)] * 2,
+        ),
+        (
+            ["--start-draw", "4900", "--end-draw", "4901"],
+            date(2025, 1, 20),
+            (4900, 4884),
+            [(2025, 1)],
+        ),
+        (
+            ["--start-draw", "4881", "--end-week", "2024.52.1"],
+            date(2025, 1, 20),
+            (4881, 4880),
+            [(2024, 12)],
+        ),
+    ],
+)
+def test_main_resolved_start_after_end_fails_without_fetching(
+    argv, today, expected_bounds, expected_months, capsys
+):
     """A resolved start after an explicit end errors before any draw is fetched."""
     fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
     dependencies = make_dependencies(
-        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
-        today=date(2025, 6, 1),
+        {
+            (2024, 12): [
+                DatepickerEntry(date=date(2024, 12, 26), draw_number=4880),
+                DatepickerEntry(date=date(2024, 12, 29), draw_number=4881),
+            ],
+            (2025, 1): [DatepickerEntry(date=date(2025, 1, 18), draw_number=4884)],
+            (2025, 5): [
+                DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
+                DatepickerEntry(date=date(2025, 5, 24), draw_number=4902),
+            ],
+        },
+        today=today,
         fetched=fetched,
+        month_calls=month_calls,
     )
 
-    exit_code = run_main(
-        dependencies, ["--start-date", "2025-05-10", "--end-draw", "4884"]
-    )
+    exit_code = run_main(dependencies, argv)
     captured = capsys.readouterr()
 
-    assert exit_code == 1
-    assert "must not be greater than" in captured.err
-    assert "4900" in captured.err
-    assert "4884" in captured.err
+    start, end = expected_bounds
+    assert (exit_code, captured.out, captured.err.splitlines()[-1]) == (
+        1,
+        "",
+        f"--start bound resolved to draw {start}, which must not be"
+        f" greater than --end bound (draw {end})",
+    )
+    assert month_calls == expected_months
     assert fetched == []
 
 
@@ -332,16 +408,83 @@ def test_main_start_draw_end_week_prints_report(capsys):
     )
 
 
-def test_main_reports_draw_not_found(capsys):
+@pytest.mark.parametrize("target", ["2000-01-01", "2099-01-01"])
+def test_main_reports_draw_not_found(target, capsys):
     """Exhausted forward resolution maps DrawNotFound to exit 1 and stderr."""
     dependencies = make_dependencies(today=_FIXED_TODAY)
 
-    exit_code = run_main(dependencies, ["--date", "2000-01-01"])
+    exit_code = run_main(dependencies, ["--date", target])
     captured = capsys.readouterr()
 
-    assert exit_code == 1
-    assert "No draw found within 12 months of 2000-01-01" in captured.err
-    assert captured.out == ""
+    assert (exit_code, captured.out, captured.err) == (
+        1,
+        "",
+        f"No draw found within 12 months of {target}\n",
+    )
+
+
+@pytest.mark.parametrize(
+    ("flag", "value", "limit"),
+    [
+        ("--end-date", "2025-05-15", "2025-05-15"),
+        ("--end-week", "2025.20", "2025-05-18"),
+        ("--end-week", "2025.20.1", "2025-05-11"),
+    ],
+)
+def test_main_reports_end_bound_without_preceding_draw(flag, value, limit, capsys):
+    fetched: list[int] = []
+    diagnostics: list[str] = []
+    dependencies = make_dependencies(
+        today=date(2025, 6, 1), diagnostics=diagnostics, fetched=fetched
+    )
+
+    exit_code = run_main(dependencies, ["--start-draw", "4884", flag, value])
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.out, captured.err) == (
+        1,
+        "",
+        f"No draw found within 12 months of {limit}\n",
+    )
+    assert diagnostics == fetched == []
+
+
+@pytest.mark.parametrize(
+    ("argv", "week", "dates"),
+    [
+        (["--week", "2024.52.3"], "2024.52", "2024-12-26, 2024-12-29"),
+        (["--week", "2025.01.3"], "2025.1", "2024-12-30, 2025-01-04"),
+        (
+            ["--start-week", "2025.01.3", "--end-draw", "4882"],
+            "2025.1",
+            "2024-12-30, 2025-01-04",
+        ),
+    ],
+)
+def test_main_reports_excessive_week_index(
+    argv, week, dates, cross_year_week_months, capsys
+):
+    months = {
+        **cross_year_week_months,
+        (2024, 12): [
+            *cross_year_week_months[(2024, 12)],
+            DatepickerEntry(date=date(2024, 12, 26), draw_number=4880),
+            DatepickerEntry(date=date(2024, 12, 29), draw_number=4881),
+        ],
+    }
+    fetched: list[int] = []
+    dependencies = make_dependencies(months, fetched=fetched)
+
+    exit_code = run_main(dependencies, argv)
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.out, captured.err) == (
+        1,
+        "",
+        f"Error: Week {week} has 2 draws (dates: {dates}). "
+        f"Use --week {week}.1 or --week {week}.2.\n",
+    )
+    assert fetched == []
 
 
 def test_main_returns_network_error_to_stderr(capsys):
