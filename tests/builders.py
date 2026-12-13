@@ -12,7 +12,7 @@ from stryktips.models import (
     OutcomeProbability,
     SvenskaFolket,
 )
-from stryktips.odds import remove_overround
+from stryktips.odds import derive_outcome_probability
 
 
 class _Unset:
@@ -55,7 +55,7 @@ def make_match(  # noqa: PLR0913 (mirrors every Match field as an override)
 
     resolved_probability: OutcomeProbability | None
     if isinstance(outcome_probability, _Unset):
-        resolved_probability = _derive_probability(resolved_odds)
+        resolved_probability = derive_outcome_probability(resolved_odds)
     else:
         resolved_probability = outcome_probability
 
@@ -145,14 +145,3 @@ def make_dependencies(  # noqa: PLR0913 (mirrors each overridable dependency sea
 def _default_odds() -> Odds:
     """Return fresh default odds that remove to (0.5, 0.25, 0.25)."""
     return Odds(home=Decimal("2.0"), draw=Decimal("4.0"), away=Decimal("4.0"))
-
-
-def _derive_probability(odds: Odds | None) -> OutcomeProbability | None:
-    """Derive outcome probabilities from odds, or None when unusable."""
-    if odds is None:
-        return None
-    try:
-        home, draw, away = remove_overround(odds.home, odds.draw, odds.away)
-    except ValueError:
-        return None
-    return OutcomeProbability(home=home, draw=draw, away=away)

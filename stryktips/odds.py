@@ -2,6 +2,19 @@
 
 from decimal import Decimal
 
+from stryktips.models import Odds, OutcomeProbability
+
+
+def derive_outcome_probability(odds: Odds | None) -> OutcomeProbability | None:
+    """Derive Outcome Probability from usable Odds."""
+    if odds is None:
+        return None
+    try:
+        home, draw, away = remove_overround(odds.home, odds.draw, odds.away)
+    except ValueError:
+        return None
+    return OutcomeProbability(home=home, draw=draw, away=away)
+
 
 def remove_overround(
     home_odds: Decimal,

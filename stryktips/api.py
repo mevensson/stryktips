@@ -12,10 +12,9 @@ from stryktips.models import (
     Draw,
     Match,
     Odds,
-    OutcomeProbability,
     SvenskaFolket,
 )
-from stryktips.odds import remove_overround
+from stryktips.odds import derive_outcome_probability
 
 _RESULT_TYPE_FULLTIME = 2
 _NOT_FOUND = 404
@@ -99,7 +98,7 @@ def _parse_match(event: dict[str, Any]) -> Match:
     home_score, away_score = _parse_scores(match)
     svenska_folket = _parse_svenska_folket(event)
     odds = _parse_odds(event)
-    outcome_probability = _compute_outcome_probability(odds)
+    outcome_probability = derive_outcome_probability(odds)
 
     return Match(
         event_number=event["eventNumber"],
@@ -142,16 +141,6 @@ def _parse_odds(event: dict[str, Any]) -> Odds | None:
         home, draw, away = _parse_three_decimal(start_odds)
         return Odds(home=home, draw=draw, away=away)
     return None
-
-
-def _compute_outcome_probability(odds: Odds | None) -> OutcomeProbability | None:
-    if odds is None:
-        return None
-    try:
-        home_p, draw_p, away_p = remove_overround(odds.home, odds.draw, odds.away)
-    except ValueError:
-        return None
-    return OutcomeProbability(home=home_p, draw=draw_p, away=away_p)
 
 
 def _parse_three_decimal(source: Mapping[str, Any]) -> tuple[Decimal, Decimal, Decimal]:

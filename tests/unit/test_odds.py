@@ -4,7 +4,22 @@ from decimal import Decimal
 
 import pytest
 
+from stryktips import odds
+from stryktips.models import Odds, OutcomeProbability
 from stryktips.odds import remove_overround
+
+
+def test_derive_outcome_probability_removes_overround_and_maps_outcomes():
+    # Arrange
+    match_odds = Odds(home=Decimal("1.25"), draw=Decimal("4"), away=Decimal("5"))
+
+    # Act
+    probability = odds.derive_outcome_probability(match_odds)
+
+    # Assert
+    assert probability == OutcomeProbability(
+        home=Decimal("0.64"), draw=Decimal("0.20"), away=Decimal("0.16")
+    )
 
 
 @pytest.mark.parametrize(
