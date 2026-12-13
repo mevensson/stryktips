@@ -7,7 +7,7 @@ You are an AI assistant helping develop and maintain the `stryktips` codebase.
 
 Dependencies and tooling are managed via Nix. Enter the dev shell with
 `nix develop` (or use `direnv` — `.envrc` handles it automatically).
-The shell provides Python 3.14, pytest, ruff, mypy, and gh.
+The shell provides Python 3.14, pytest, pytest-cov, ruff, mypy, and gh.
 All Python dependencies (including test libraries) must be added to
 `flake.nix` — do not use `pip install`.
 After adding a dependency, run `nix develop` (or restart `direnv`) to
@@ -29,6 +29,11 @@ pick up the change.
       and test-local HTTP stubs for API adapter behavior.
     - Test validation failures, exhausted lookups, and recovery from failed
       Draw fetches at the public unit-test boundary that owns the behavior.
+  - **Coverage**: Measure the `stryktips` package using only `tests/unit/`.
+    Target 100% line coverage and 100% branch coverage. Use
+    `# pragma: no cover` only for demonstrably unreachable code and
+    `# pragma: no branch` only for intentionally partial branches. Briefly
+    explain each exclusion next to the pragma. Test reachable defensive code.
   - **End-to-End Tests**: Located in `tests/e2e/` — run `pytest tests/e2e`
     - Keep CLI end-to-end tests focused on representative successful journeys,
       such as displaying a Draw and rendering a Prediction Quality report. A
