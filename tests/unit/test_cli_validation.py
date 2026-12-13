@@ -61,7 +61,7 @@ def test_main_start_draw_greater_than_end_draw_rejected(capsys):
         "",
         "stryktips.py: error: --start-draw must not be greater than --end-draw",
     )
-    assert fetched == month_calls == []
+    assert (fetched, month_calls) == ([], [])
 
 
 def test_main_without_args_lists_required_selectors(capsys):
@@ -147,7 +147,10 @@ def test_main_end_without_start_rejected(flag, value, capsys):
 def test_main_rejects_invalid_end_week_before_resolution(value, capsys):
     fetched: list[int] = []
     month_calls: list[tuple[int, int]] = []
-    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+    diagnostics: list[str] = []
+    dependencies = make_dependencies(
+        fetched=fetched, month_calls=month_calls, diagnostics=diagnostics
+    )
 
     with pytest.raises(SystemExit) as exc:
         run_main(dependencies, ["--start-draw", "4880", "--end-week", value])
@@ -159,7 +162,7 @@ def test_main_rejects_invalid_end_week_before_resolution(value, capsys):
         f"stryktips.py: error: argument --end-week: Invalid week: {value}",
     )
     assert "Warning:" not in captured.err
-    assert fetched == month_calls == []
+    assert (fetched, month_calls, diagnostics) == ([], [], [])
 
 
 def test_main_end_without_start_precedes_malformed_end_value(capsys):

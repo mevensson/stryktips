@@ -514,7 +514,7 @@ def test_main_reports_end_bound_without_preceding_draw(flag, value, limit, capsy
         "",
         f"No draw found within 12 months of {limit}\n",
     )
-    assert diagnostics == fetched == []
+    assert (diagnostics, fetched) == ([], [])
 
 
 @pytest.mark.parametrize(

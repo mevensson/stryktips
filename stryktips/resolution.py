@@ -300,7 +300,8 @@ def _resolve_completed_indexed_end_week(
     ):
         if week_months_collected:
             return _select_completed_end_week(selector, context, entries, dependencies)
-    raise DrawNotFound(selector.value)
+    # An ISO week spans at most two months, so the 12-month scan always reaches Sunday.
+    raise DrawNotFound(selector.value)  # pragma: no cover
 
 
 def _select_completed_end_week(

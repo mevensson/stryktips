@@ -259,7 +259,8 @@ def _required_selector(
     """Build a mandatory selector, raising if no bound in ``order`` is present."""
     selector = _optional_selector(args, prefix, order)
     if selector is None:
-        raise ValueError(f"No {prefix.rstrip('_')} bound given")
+        # Successful parsing requires a display or start selector, which picks the path.
+        raise ValueError(f"No {prefix.rstrip('_')} bound given")  # pragma: no cover
     return selector
 
 

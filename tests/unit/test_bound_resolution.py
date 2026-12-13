@@ -7,6 +7,7 @@ than CLI wiring.
 
 from collections.abc import Callable
 from datetime import date
+from typing import cast
 
 import pytest
 
@@ -612,6 +613,33 @@ def test_resolve_end_current_indexed_week_spans_months_and_clamps_to_today():
     assert set(calls) == {(2025, 1), (2024, 12)}
 
 
+def test_resolve_end_current_indexed_week_scans_back_when_only_future_draws_exist():
+    calls: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
+    dependencies = make_dependencies(
+        {
+            (2025, 5): [DatepickerEntry(date=date(2025, 5, 31), draw_number=4903)],
+            (2025, 6): [DatepickerEntry(date=date(2025, 6, 7), draw_number=4904)],
+        },
+        today=date(2025, 6, 4),
+        month_calls=calls,
+        diagnostics=diagnostics,
+    )
+
+    end = resolve_end(DrawByWeek("2025.23.1"), dependencies)
+
+    assert (end, calls, diagnostics) == (4903, [(2025, 6), (2025, 6), (2025, 5)], [])
+
+
+def test_resolve_end_rejects_an_indexed_draw_with_null_number():
+    # The API passes through an explicit null drawNumber despite the int annotation.
+    entry = DatepickerEntry(date=date(2025, 6, 3), draw_number=cast(int, None))
+    dependencies = make_dependencies({(2025, 6): [entry]}, today=date(2025, 6, 4))
+
+    with pytest.raises(ValueError, match="^Resolved draw has no draw number$"):
+        resolve_end(DrawByWeek("2025.23.1"), dependencies)
+
+
 def test_resolve_end_future_indexed_week_clamps_to_latest_draw():
     """A wholly future indexed week clamps to the latest draw on or before today."""
     entries = [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]
@@ -773,7 +801,7 @@ def test_resolve_end_without_preceding_draw_raises_after_scan_window(
         *((2025, month) for month in range(5, 0, -1)),
         *((2024, month) for month in range(12, 5, -1)),
     ]
-    assert diagnostics == fetched == []
+    assert (diagnostics, fetched) == ([], [])
 
 
 def _no_fetch_draw() -> Callable[[int], Draw]:
