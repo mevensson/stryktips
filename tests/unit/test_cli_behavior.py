@@ -12,6 +12,7 @@ import pytest
 from requests import RequestException
 
 from stryktips.api import DrawNotFoundError
+from stryktips.core import create_dependencies
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, Draw
 from tests.builders import make_dependencies, make_draw, make_match
@@ -180,28 +181,27 @@ def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
             ],
         ),
     }
-    diagnostics: list[str] = []
 
     def fetch_draw(number: int) -> Draw:
         if number == 4883:
             raise DrawNotFoundError("404 Client Error")
         return draws[number]
 
-    dependencies = replace(
-        make_dependencies(month, today=date(2025, 1, 20), diagnostics=diagnostics),
+    dependencies = create_dependencies(
         fetch_draw=fetch_draw,
+        fetch_month_entries=make_dependencies(month).fetch_month_entries,
+        clock=lambda: date(2025, 1, 20),
     )
 
     exit_code = run_main(dependencies, ["--start-draw", "4882", "--end-draw", "4884"])
     captured = capsys.readouterr()
 
-    assert (exit_code, captured.out, captured.err, diagnostics) == (
+    assert (exit_code, captured.out, captured.err) == (
         0,
         "eligible: 26, excluded: 0\n"
         "20-30: 52 | 25% | 25% | 0%\n"
         "50-60: 26 | 50% | 50% | 0%\n",
-        "",
-        ["Warning: could not fetch draw 4883, skipping."],
+        "Warning: could not fetch draw 4883, skipping.\n",
     )
 
 
