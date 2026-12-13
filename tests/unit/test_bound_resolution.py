@@ -61,6 +61,19 @@ def test_draw_by_week_rejects_invalid_value(value):
         DrawByWeek(value)
 
 
+@pytest.mark.parametrize(("value", "draw_index"), [("2025.01", 1), ("2025.01.02", 2)])
+def test_draw_by_week_exposes_the_forward_selection_window(value, draw_index):
+    # Act
+    selector = DrawByWeek(value)
+
+    # Assert
+    assert (selector.monday, selector.sunday, selector.draw_index) == (
+        date(2024, 12, 30),
+        date(2025, 1, 5),
+        draw_index,
+    )
+
+
 def test_resolve_draw_by_number_does_not_consult_datepicker():
     """A draw-number selector resolves directly without a month lookup."""
 

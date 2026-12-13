@@ -32,7 +32,7 @@ from stryktips.resolution import (
     resolve_draw,
     resolve_end,
 )
-from stryktips.resolver import DrawNotFound, week_monday
+from stryktips.resolver import DrawNotFound
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
@@ -162,7 +162,7 @@ def _add_end_arguments(parser: argparse.ArgumentParser) -> None:
 
 def _parse_week(value: str) -> str:
     try:
-        week_monday(value)
+        DrawByWeek(value)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from None
     return value
