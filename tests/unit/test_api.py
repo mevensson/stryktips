@@ -152,8 +152,9 @@ def test_fetch_draw_handles_empty_response(mock_response):
     assert draw.matches == []
 
 
-def test_fetch_draw_omits_outcome_probability_for_zero_odds(mock_response):
-    """A match whose startOdds carry a zero/missing field gets no probability."""
+@pytest.mark.parametrize("away_odds", ["0", None], ids=["zero", "null"])
+def test_fetch_draw_omits_outcome_probability_for_zero_odds(mock_response, away_odds):
+    """Zero and null odds are parsed as zero and yield no probability."""
     # Arrange
     zero_odds_event: dict[str, Any] = {
         "draw": {
@@ -167,7 +168,7 @@ def test_fetch_draw_omits_outcome_probability_for_zero_odds(mock_response):
                         ],
                         "result": [{"type": 2, "home": 1, "away": 0}],
                     },
-                    "startOdds": {"one": "2.50", "x": "3.70", "two": "0"},
+                    "startOdds": {"one": "2.50", "x": "3.70", "two": away_odds},
                 },
             ]
         }
@@ -188,6 +189,33 @@ def test_fetch_draw_omits_outcome_probability_for_zero_odds(mock_response):
         away=Decimal("0"),
     )
     assert match.outcome_probability is None
+
+
+def test_fetch_draw_leaves_scores_unset_without_full_time_result(
+    mock_api_response, mock_response
+):
+    event = mock_api_response["draw"]["drawEvents"][0]
+    event["match"]["result"] = [{"type": 1, "home": 1, "away": 0}]
+    flexmock(requests).should_receive("get").with_args(
+        f"{_API_URL}4900", timeout=30
+    ).and_return(mock_response(mock_api_response))
+
+    match = fetch_draw(4900).matches[0]
+
+    assert (match.home_score, match.away_score) == (None, None)
+
+
+def test_fetch_draw_leaves_odds_and_probability_unset_without_start_odds(
+    mock_api_response, mock_response
+):
+    mock_api_response["draw"]["drawEvents"][0].pop("startOdds")
+    flexmock(requests).should_receive("get").with_args(
+        f"{_API_URL}4900", timeout=30
+    ).and_return(mock_response(mock_api_response))
+
+    match = fetch_draw(4900).matches[0]
+
+    assert (match.odds, match.outcome_probability) == (None, None)
 
 
 @pytest.mark.parametrize(
@@ -218,13 +246,15 @@ def test_fetch_draw_raises_on_missing_participants(mock_response, participants):
         fetch_draw(5000)
 
 
-def test_fetch_draw_raises_draw_not_found_on_404(mock_response):
+def test_fetch_draw_raises_draw_not_found_on_404():
     """A 404 response raises DrawNotFoundError."""
     # Arrange
+    response = requests.Response()
+    response.status_code = 404
     flexmock(requests).should_receive("get").with_args(
         f"{_API_URL}4900",
         timeout=30,
-    ).and_return(mock_response({}, status_code=404))
+    ).and_return(response)
 
     # Act / Assert
     with pytest.raises(DrawNotFoundError):
@@ -237,7 +267,7 @@ def test_fetch_draw_raises_draw_not_found_on_null_draw(mock_response):
     flexmock(requests).should_receive("get").with_args(
         f"{_API_URL}4971",
         timeout=30,
-    ).and_return(mock_response({"draw": None}))
+    ).and_return(mock_response({"draw": None, "error": {"code": 404}}))
 
     # Act / Assert
     with pytest.raises(DrawNotFoundError):
@@ -250,7 +280,7 @@ def test_fetch_draws_by_month_returns_parsed_entries(mock_response):
     api_response = {
         "datepicker": [
             {"date": "2025-05-05", "drawNumber": 4898},
-            {"date": "2025-05-10", "drawNumber": 4900},
+            {"date": "2025-05-10T00:00:00+02:00", "drawNumber": 4900},
         ]
     }
     flexmock(requests).should_receive("get").with_args(
