@@ -35,17 +35,18 @@ def collect_period(start: int, end: int, dependencies: Dependencies) -> list[Dra
 def _interior_draws(
     start: int, end: int, anchor_month: tuple[int, int], dependencies: Dependencies
 ) -> list[Draw]:
-    """Fetch the non-anchor draws in [start, end], skipping draws that fail."""
-    draws: list[Draw] = []
-    seen = {start}
+    """Fetch non-anchor Draws, warning when missing and propagating other failures."""
+    collected: dict[int, Draw] = {}
     for number in _draw_numbers_in_period(start, end, anchor_month, dependencies):
-        if number not in seen:
-            try:
-                draws.append(dependencies.fetch_draw(number))
-                seen.add(number)
-            except DrawNotFoundError:
-                _warn_skipped_draw(number, dependencies.diagnostic)
-    return draws
+        if number == start or number in collected:
+            continue
+        try:
+            draw = dependencies.fetch_draw(number)
+        except DrawNotFoundError:
+            _warn_skipped_draw(number, dependencies.diagnostic)
+        else:
+            collected[number] = draw
+    return list(collected.values())
 
 
 def _draw_month(draw: Draw) -> tuple[int, int]:
