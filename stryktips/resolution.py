@@ -18,6 +18,7 @@ from stryktips.resolver import (
     ResolveResult,
     WeekDrawIndexError,
     entries_in_week,
+    indexed_week_draw,
     resolve_draw_by_date,
     resolve_draw_by_week,
 )
@@ -192,99 +193,44 @@ def _forward_scan(
 
 
 def _resolve_end_week(selector: DrawByWeek, dependencies: Dependencies) -> int:
-    """Resolve an --end-week, indexed or not, to a draw number."""
+    """Use the Sunday bound for an omitted index; otherwise choose by week status."""
     if selector.index is None:
         return resolve_default_end(dependencies, selector.sunday)
-    return _resolve_indexed_end_week(selector, dependencies)
+    sunday = selector.sunday
+    today = dependencies.clock()
+    if today < selector.monday:
+        return resolve_default_end(dependencies, today)
+    if today <= sunday:
+        return _resolve_current_week_end(selector, today, dependencies)
+    return _resolve_completed_week_end(selector, dependencies)
 
 
-@dataclass(frozen=True)
-class _WeekContext:
-    """Resolved ISO-week boundaries and index for the report end policy."""
-
-    draw_index: int
-    monday: date
-    sunday: date
-    today: date
-
-
-def _resolve_indexed_end_week(selector: DrawByWeek, dependencies: Dependencies) -> int:
-    """Resolve an indexed --end-week according to which part of the week it is.
-
-    A week containing today uses the current-week policy; a wholly future week
-    clamps to the latest draw on or before today without a lookup into the
-    unpublished future; a wholly past week keeps the completed-week fallback
-    behaviour. The selector validates the index before dispatch.
-    """
-    context = _WeekContext(
-        draw_index=selector.draw_index,
-        monday=selector.monday,
-        sunday=selector.sunday,
-        today=dependencies.clock(),
-    )
-    if context.monday <= context.today <= context.sunday:
-        return _resolve_current_week_indexed_end(context, dependencies)
-    if context.monday > context.today:
-        return resolve_default_end(dependencies, context.today)
-    return _resolve_completed_indexed_end_week(selector, context, dependencies)
-
-
-def _resolve_current_week_indexed_end(
-    context: _WeekContext, dependencies: Dependencies
+def _resolve_current_week_end(
+    selector: DrawByWeek, today: date, dependencies: Dependencies
 ) -> int:
-    """Resolve an indexed --end-week that falls within the current ISO week.
-
-    The index is honored only when its draw is dated on or before today, even
-    if a later draw in the same week is also available. A later or
-    unavailable index, or a week holding no draws yet, clamps to the latest
-    draw on or before today without an index warning.
-    """
-    entries = _entries_from_month_to_month(context.monday, context.today, dependencies)
-    try:
-        result = resolve_draw_by_week(context.monday, entries, context.draw_index)
-    except WeekDrawIndexError:
-        return _latest_draw_number_on_or_before(context.today, entries, dependencies)
-    if result.match_date is not None and result.match_date <= context.today:
-        return _require_draw_number(result)
-    return _latest_draw_number_on_or_before(context.today, entries, dependencies)
+    """Honor the index if its Draw is dated on or before today; otherwise clamp."""
+    entries = _entries_from_month_to_month(selector.monday, today, dependencies)
+    week_draws = entries_in_week(selector.monday, entries)
+    selected = indexed_week_draw(week_draws, selector.draw_index)
+    if selected is not None and selected.date <= today:
+        return _require_draw_number(selected)
+    return _latest_draw_number_on_or_before(today, entries, dependencies)
 
 
-def _resolve_completed_indexed_end_week(
-    selector: DrawByWeek,
-    context: _WeekContext,
-    dependencies: Dependencies,
+def _resolve_completed_week_end(
+    selector: DrawByWeek, dependencies: Dependencies
 ) -> int:
-    """Resolve an indexed --end-week for a week that has already completed.
-
-    Reached only when the week's Sunday is before today. Every month the week
-    spans (Monday's through Sunday's) is gathered before the index is selected,
-    so a draw listed only in the week's later month still participates. When the
-    requested index exceeds the draws held by the week, the week's final draw is
-    used and a warning is printed; a week holding no draws at all falls back to
-    the latest draw before the week and warns.
-    """
-    months = _forward_month_entries(context.monday, dependencies)
-    entries = _gather_week_months(selector, months)
-    return _select_completed_end_week(selector, context, entries, dependencies)
-
-
-def _select_completed_end_week(
-    selector: DrawByWeek,
-    context: _WeekContext,
-    entries: list[DatepickerEntry],
-    dependencies: Dependencies,
-) -> int:
-    """Select the index or fallback once the completed week's months are gathered."""
-    if not entries_in_week(context.monday, entries):
-        return _warn_empty_end_week(selector.value, context.monday, dependencies)
-    try:
-        result = resolve_draw_by_week(context.monday, entries, context.draw_index)
-    except WeekDrawIndexError:
+    """Select the index, or warn and use the final or preceding Draw."""
+    months = _forward_month_entries(selector.monday, dependencies)
+    week_draws = entries_in_week(selector.monday, _gather_week_months(selector, months))
+    if not week_draws:
+        return _warn_empty_end_week(selector.value, selector.monday, dependencies)
+    selected = indexed_week_draw(week_draws, selector.draw_index)
+    if selected is None:
         return _warn_excessive_end_week(
-            selector.value, context.monday, entries, dependencies
+            selector.value, week_draws[-1], dependencies.diagnostic
         )
-    _print_fallback_note(result, selector.value, dependencies.diagnostic)
-    return _require_draw_number(result)
+    return _require_draw_number(selected)
 
 
 def _entries_from_month_to_month(
@@ -327,27 +273,14 @@ def _warn_empty_end_week(
 
 
 def _warn_excessive_end_week(
-    week_str: str,
-    monday: date,
-    entries: list[DatepickerEntry],
-    dependencies: Dependencies,
+    week_str: str, final: DatepickerEntry, diagnostic: Diagnostic
 ) -> int:
     """Warn that an --end-week index overran and return the week's final draw."""
-    final = _final_week_draw(monday, entries)
-    dependencies.diagnostic(
+    diagnostic(
         f"Warning: --end-week {week_str} exceeds the draws in the week;"
         f" using final draw {final.draw_number} ({final.date.isoformat()})."
     )
     return final.draw_number
-
-
-def _final_week_draw(monday: date, entries: list[DatepickerEntry]) -> DatepickerEntry:
-    """Return the last distinct draw dated within the ISO week starting on ``monday``.
-
-    Shares ``entries_in_week`` so the fallback draw is exactly the last draw the
-    index counted, regardless of duplicate or unsorted datepicker responses.
-    """
-    return entries_in_week(monday, entries)[-1]
 
 
 def _latest_entry_on_or_before(
@@ -371,7 +304,7 @@ def _latest_entry_on_or_before(
     raise DrawNotFound(limit.isoformat())
 
 
-def _require_draw_number(result: ResolveResult) -> int:
+def _require_draw_number(result: ResolveResult | DatepickerEntry) -> int:
     """Return the resolved draw number, raising if resolution produced none."""
     if result.draw_number is None:
         raise ValueError("Resolved draw has no draw number")
