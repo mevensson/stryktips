@@ -24,24 +24,26 @@ pick up the change.
 - **Code organization**: Order functions top-down — public/high-level functions first, helpers they call below. This lets the reader trace the flow from top to bottom.
 - **Testing**: Use `pytest` for all tests.
   - **Unit Tests**: Located in `tests/unit/` — run `pytest tests/unit`
+    - Test synthetic API scenarios at the public unit-test boundary that owns
+      the behavior. Use injected dependencies for resolution and collection,
+      and test-local HTTP stubs for API adapter behavior.
+    - Test validation failures, exhausted lookups, and recovery from failed
+      Draw fetches at the public unit-test boundary that owns the behavior.
   - **End-to-End Tests**: Located in `tests/e2e/` — run `pytest tests/e2e`
     - Keep CLI end-to-end tests focused on representative successful journeys,
       such as displaying a Draw and rendering a Prediction Quality report. A
       lookup that scans past empty months and returns a Draw is a successful
       journey.
-    - Use the `svenska_spel` fixture for recorded Svenska Spel requests. It
-      replays checked-in responses offline and returns the list of requested
-      URLs for tests that need to assert request count or order.
+    - Every CLI end-to-end test that calls Svenska Spel must use the shared
+      `svenska_spel` fixture. It replays checked-in responses offline and
+      returns the requested URLs in order. Help tests need no fixture.
     - A missing recording fails with the requested URL. Query that exact URL
       on the live Svenska Spel API and check in its actual HTTP status and
       JSON body under `tests/fixtures/`. Use `draw_<number>.json` or
       `datepicker_<year>_<month>.json` (two-digit month) for HTTP 200 bodies.
       For other statuses, use the same stem with `.response.json` and keys
       `status_code` and `body`. If the live response cannot be verified,
-      report the blocker instead of guessing. Use explicit test-local stubs
-      for deliberately synthetic scenarios.
-    - Test validation failures, exhausted lookups, and recovery from failed
-      Draw fetches at the public unit-test boundary that owns the behavior.
+      report the blocker instead of guessing.
 - **Formatting & Linting**: Use `ruff` for both code formatting and static code analysis.
   - Format check: `ruff format --check .`
   - Lint: `ruff check .`

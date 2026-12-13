@@ -1,15 +1,8 @@
-"""End-to-end future and current end-week bound tests for the report CLI.
-
-Requests are mocked so the concrete API adapter and parser run for real against
-JSON fixtures. The clock is fixed through the public ``create_dependencies``
-composition seam instead of patching ``date``.
-"""
+"""End-to-end future and current end-week bound tests for the report CLI."""
 
 from datetime import date
 
 import pytest
-import requests
-from flexmock import flexmock
 
 from stryktips import main
 from tests.e2e.report_support import (
@@ -19,45 +12,7 @@ from tests.e2e.report_support import (
     DRAW_URL,
     DRAWS_4880_TO_4881_REPORT,
     inject_clock,
-    load_fixture,
-    mock_multi_year_requests,
 )
-
-
-@pytest.mark.parametrize("end_week", ["2025.02.1", "2025.02.2", "2025.02"])
-def test_multi_year_current_end_week_clamps_between_weekly_draws_without_warning(
-    mock_response, monkeypatch, capsys, end_week
-):
-    """Only Thursday's available Draw contributes when today precedes Sunday's Draw."""
-    inject_clock(date(2025, 1, 10))
-    mock_multi_year_requests(
-        monkeypatch,
-        mock_response,
-        {
-            5000: date(2023, 1, 7),
-            5002: date(2024, 1, 13),
-            5006: date(2025, 1, 9),
-            5008: date(2025, 1, 12),
-        },
-        {
-            (2023, 1): (5000,),
-            (2024, 1): (5002,),
-            (2025, 1): (5008, 5006),
-        },
-        (5000, 5002, 5006),
-    )
-
-    exit_code = main(["--start-draw", "5000", "--end-week", end_week])
-    captured = capsys.readouterr()
-
-    # Three Draws add 6 eligible Matches, 3 odds-less, 12 quarter/6 half samples.
-    assert (exit_code, captured.out, captured.err) == (
-        0,
-        "eligible: 6, excluded: 3\n"
-        "20-30: 12 | 25% | 25% | 0%\n"
-        "50-60: 6 | 50% | 50% | 0%\n",
-        "",
-    )
 
 
 @pytest.mark.parametrize("end_week", ["2025.23", "2025.23.1", "2025.23.3"])
@@ -179,29 +134,6 @@ def test_current_week_later_or_missing_index_clamps_to_latest_draw(
         DATEPICKER_URL.format(year=2025, month=5),
         DRAW_URL.format(n=4900),
     }
-
-
-def test_current_week_with_no_published_draw_clamps_to_latest_draw(
-    mock_response, capsys
-):
-    """An indexed current week with no published Draw ends at 4900 without warning."""
-    inject_clock(date(2025, 5, 12))
-    datepicker_data = load_fixture("datepicker_2025_05.json")
-    datepicker_data["resultDates"] = [
-        entry for entry in datepicker_data["resultDates"] if entry["drawNumber"] != 4901
-    ]
-    flexmock(requests).should_receive("get").with_args(
-        DATEPICKER_URL.format(year=2025, month=5), timeout=30
-    ).and_return(mock_response(datepicker_data))
-
-    flexmock(requests).should_receive("get").with_args(
-        DRAW_URL.format(n=4900), timeout=30
-    ).and_return(mock_response(load_fixture("draw_4900.json")))
-    exit_code = main(["--start-draw", "4900", "--end-week", "2025.20.1"])
-    captured = capsys.readouterr()
-
-    assert (exit_code, captured.err) == (0, "")
-    assert captured.out.splitlines() == DRAW_4900_REPORT
 
 
 def test_unindexed_current_end_week_clamps_to_latest_draw(svenska_spel, capsys):
