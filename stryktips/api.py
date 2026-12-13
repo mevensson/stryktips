@@ -51,15 +51,9 @@ def fetch_draws_by_month(year: int, month: int) -> list[DatepickerEntry]:
     Returns:
         A list of DatepickerEntry for draws in that month.
     """
-    url = f"{_API_DATEPICKER}/?product=stryktipset&year={year}&month={month}"
-    response = requests.get(url, timeout=30)
-    if response.status_code == _NOT_FOUND:
-        return []
-    response.raise_for_status()
-
-    data = response.json()
-    entries = data.get("resultDates") or data.get("datepicker") or []
-    return [_parse_datepicker_entry(e) for e in entries]
+    response = _request_datepicker_month(year, month)
+    entries = _extract_datepicker_data(response)
+    return [_parse_datepicker_entry(entry) for entry in entries]
 
 
 def _request_draw(draw_number: int) -> requests.Response:
@@ -86,6 +80,23 @@ def _parse_draw(draw_data: dict[str, Any]) -> Draw:
         draw_comment=draw_data.get("drawComment"),
         reg_close_time=_parse_datetime(draw_data.get("regCloseTime")),
     )
+
+
+def _request_datepicker_month(year: int, month: int) -> requests.Response:
+    url = f"{_API_DATEPICKER}/?product=stryktipset&year={year}&month={month}"
+    return requests.get(url, timeout=30)
+
+
+def _extract_datepicker_data(response: requests.Response) -> list[dict[str, Any]]:
+    if response.status_code == _NOT_FOUND:
+        return []
+    response.raise_for_status()
+
+    data = response.json()
+    entries: list[dict[str, Any]] = (
+        data.get("resultDates") or data.get("datepicker") or []
+    )
+    return entries
 
 
 def _parse_datepicker_entry(entry: dict[str, Any]) -> DatepickerEntry:
