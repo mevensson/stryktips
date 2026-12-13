@@ -1,8 +1,6 @@
 import argparse
 import sys
-from collections.abc import Callable
 from datetime import date
-from typing import cast
 
 from requests import RequestException
 
@@ -37,13 +35,17 @@ from stryktips.resolver import DrawNotFound
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
 
-_SELECTOR_FACTORIES: dict[str, Callable[[object], DrawSelector]] = {
-    "draw": lambda value: DrawByNumber(cast(int, value)),
-    "date": lambda value: DrawByDate(cast(str, value)),
-    "week": lambda value: DrawByWeek(cast(str, value)),
-}
-_FORWARD_SELECTOR_ORDER = ("draw", "date", "week")
-_END_SELECTOR_ORDER = ("date", "week", "draw")
+
+class _ParsedArgs(argparse.Namespace):
+    draw: int | None
+    date: str | None
+    week: str | None
+    start_draw: int | None
+    start_date: str | None
+    start_week: str | None
+    end_draw: int | None
+    end_date: str | None
+    end_week: str | None
 
 
 def create_dependencies(
@@ -78,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(
             f"{end_bound} requires --start-draw, --start-date, or --start-week"
         )
-    args = parser.parse_args(argv)
+    args = parser.parse_args(argv, namespace=_ParsedArgs())
     _validate_report_args(parser, args)
 
     try:
@@ -177,9 +179,7 @@ def _end_bound_without_start(argv: list[str] | None) -> str | None:
     return None
 
 
-def _validate_report_args(
-    parser: argparse.ArgumentParser, args: argparse.Namespace
-) -> None:
+def _validate_report_args(parser: argparse.ArgumentParser, args: _ParsedArgs) -> None:
     if (
         args.end_draw is not None
         and args.start_draw is not None
@@ -188,22 +188,22 @@ def _validate_report_args(
         parser.error("--start-draw must not be greater than --end-draw")
 
 
-def _run(args: argparse.Namespace, dependencies: Dependencies) -> int:
+def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
     if _display_report_if_start(args, dependencies):
         return 0
     draw = _fetch_draw_from_args(args, dependencies)
     return _display(draw)
 
 
-def _display_report_if_start(
-    args: argparse.Namespace, dependencies: Dependencies
-) -> bool:
-    if not _has_start_bound(args):
+def _display_report_if_start(args: _ParsedArgs, dependencies: Dependencies) -> bool:
+    start_selector = _start_selector(args)
+    if start_selector is None:
         return False
-    start = resolve_draw(_start_selector(args), dependencies)
-    end = resolve_end(_end_selector(args), dependencies)
+    start = resolve_draw(start_selector, dependencies)
+    end_selector = _end_selector(args)
+    end = resolve_end(end_selector, dependencies)
     if start > end:
-        if _has_end_bound(args):
+        if end_selector is not None:
             raise ValueError(
                 f"--start bound resolved to draw {start}, which must not be"
                 f" greater than --end bound (draw {end})"
@@ -214,64 +214,48 @@ def _display_report_if_start(
     return True
 
 
-def _has_start_bound(args: argparse.Namespace) -> bool:
-    return (
-        args.start_draw is not None
-        or args.start_date is not None
-        or args.start_week is not None
-    )
-
-
-def _has_end_bound(args: argparse.Namespace) -> bool:
-    return (
-        args.end_draw is not None
-        or args.end_date is not None
-        or args.end_week is not None
-    )
-
-
-def _start_selector(args: argparse.Namespace) -> DrawSelector:
+def _start_selector(args: _ParsedArgs) -> DrawSelector | None:
     """Build the report start selector from parsed arguments."""
-    return _required_selector(args, "start_", _FORWARD_SELECTOR_ORDER)
+    return _forward_selector(args.start_draw, args.start_date, args.start_week)
 
 
-def _end_selector(args: argparse.Namespace) -> DrawSelector | None:
+def _end_selector(args: _ParsedArgs) -> DrawSelector | None:
     """Build the report end selector, honouring date, week, then draw order."""
-    return _optional_selector(args, "end_", _END_SELECTOR_ORDER)
+    if args.end_date is not None:
+        return DrawByDate(args.end_date)
+    if args.end_week is not None:
+        return DrawByWeek(args.end_week)
+    if args.end_draw is not None:
+        return DrawByNumber(args.end_draw)
+    return None
 
 
 def _display_report(draws: list[Draw]) -> None:
     print(format_aggregate_report(draws))  # noqa: T201
 
 
-def _fetch_draw_from_args(args: argparse.Namespace, dependencies: Dependencies) -> Draw:
+def _fetch_draw_from_args(args: _ParsedArgs, dependencies: Dependencies) -> Draw:
     return dependencies.fetch_draw(resolve_draw(_display_selector(args), dependencies))
 
 
-def _display_selector(args: argparse.Namespace) -> DrawSelector:
+def _display_selector(args: _ParsedArgs) -> DrawSelector:
     """Build the single-Draw selector from parsed arguments."""
-    return _required_selector(args, "", _FORWARD_SELECTOR_ORDER)
-
-
-def _required_selector(
-    args: argparse.Namespace, prefix: str, order: tuple[str, ...]
-) -> DrawSelector:
-    """Build a mandatory selector, raising if no bound in ``order`` is present."""
-    selector = _optional_selector(args, prefix, order)
+    selector = _forward_selector(args.draw, args.date, args.week)
     if selector is None:
-        # Successful parsing requires a display or start selector, which picks the path.
-        raise ValueError(f"No {prefix.rstrip('_')} bound given")  # pragma: no cover
+        # The exclusive group requires a display selector when there is no start.
+        raise ValueError("No display selector given")  # pragma: no cover
     return selector
 
 
-def _optional_selector(
-    args: argparse.Namespace, prefix: str, order: tuple[str, ...]
+def _forward_selector(
+    draw_number: int | None, date_text: str | None, week_text: str | None
 ) -> DrawSelector | None:
-    """Return the selector for the first bound present in ``order``, else None."""
-    for kind in order:
-        value = getattr(args, f"{prefix}{kind}")
-        if value is not None:
-            return _SELECTOR_FACTORIES[kind](value)
+    if draw_number is not None:
+        return DrawByNumber(draw_number)
+    if date_text is not None:
+        return DrawByDate(date_text)
+    if week_text is not None:
+        return DrawByWeek(week_text)
     return None
 
 
