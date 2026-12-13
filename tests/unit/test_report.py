@@ -139,6 +139,50 @@ def test_single_draw_aggregate_report_with_only_unplayed_matches_is_empty():
     assert result == "eligible: 0, excluded: 0"
 
 
+def test_format_aggregate_report_with_no_draws_prints_zero_summary_only():
+    # Act
+    result = format_aggregate_report([])
+
+    # Assert
+    assert result == "eligible: 0, excluded: 0"
+
+
+def test_format_aggregate_report_with_only_excluded_matches_prints_summary_only():
+    # Arrange
+    draw = make_draw(matches=[make_match(odds=None)])
+
+    # Act
+    result = format_aggregate_report([draw])
+
+    # Assert
+    assert result == "eligible: 0, excluded: 1"
+
+
+def test_format_aggregate_report_subtracts_the_rounded_percentages_for_gap():
+    # Arrange
+    probabilities = OutcomeProbability(
+        home=Decimal("0.258"), draw=Decimal("0.342"), away=Decimal("0.4")
+    )
+    draw = make_draw(
+        matches=[
+            make_match(home_score=1, away_score=0, outcome_probability=probabilities),
+            make_match(home_score=1, away_score=1, outcome_probability=probabilities),
+            make_match(home_score=0, away_score=1, outcome_probability=probabilities),
+        ]
+    )
+
+    # Act
+    result = format_aggregate_report([draw])
+
+    # Assert
+    assert result == (
+        "eligible: 3, excluded: 0\n"
+        "20-30: 3 | 26% | 33% | 7%\n"
+        "30-40: 3 | 34% | 33% | -1%\n"
+        "40-50: 3 | 40% | 33% | -7%"
+    )
+
+
 def test_format_aggregate_report_sums_buckets_and_counts_across_draws():
     """Aggregate sums eligible/excluded and merges probability buckets across draws."""
     # Arrange
