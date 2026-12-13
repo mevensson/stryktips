@@ -36,23 +36,9 @@ def fetch_draw(draw_number: int) -> Draw:
     Returns:
         A Draw containing parsed match data.
     """
-    url = f"{_API_DRAWS}/{draw_number}"
-    response = requests.get(url, timeout=30)
-    if response.status_code == _NOT_FOUND:
-        raise DrawNotFoundError(f"Draw {draw_number} not found")
-    response.raise_for_status()
-
-    draw_data = response.json().get("draw", {})
-    if draw_data is None:
-        raise DrawNotFoundError(f"Draw {draw_number} not found")
-    matches = [_parse_match(event) for event in draw_data.get("drawEvents", [])]
-
-    return Draw(
-        draw_number=draw_data.get("drawNumber", 0),
-        matches=matches,
-        draw_comment=draw_data.get("drawComment"),
-        reg_close_time=_parse_datetime(draw_data.get("regCloseTime")),
-    )
+    response = _request_draw(draw_number)
+    draw_data = _extract_draw_data(response, draw_number)
+    return _parse_draw(draw_data)
 
 
 def fetch_draws_by_month(year: int, month: int) -> list[DatepickerEntry]:
@@ -74,6 +60,32 @@ def fetch_draws_by_month(year: int, month: int) -> list[DatepickerEntry]:
     data = response.json()
     entries = data.get("resultDates") or data.get("datepicker") or []
     return [_parse_datepicker_entry(e) for e in entries]
+
+
+def _request_draw(draw_number: int) -> requests.Response:
+    url = f"{_API_DRAWS}/{draw_number}"
+    return requests.get(url, timeout=30)
+
+
+def _extract_draw_data(response: requests.Response, draw_number: int) -> dict[str, Any]:
+    if response.status_code == _NOT_FOUND:
+        raise DrawNotFoundError(f"Draw {draw_number} not found")
+    response.raise_for_status()
+
+    draw_data: dict[str, Any] | None = response.json().get("draw", {})
+    if draw_data is None:
+        raise DrawNotFoundError(f"Draw {draw_number} not found")
+    return draw_data
+
+
+def _parse_draw(draw_data: dict[str, Any]) -> Draw:
+    matches = [_parse_match(event) for event in draw_data.get("drawEvents", [])]
+    return Draw(
+        draw_number=draw_data.get("drawNumber", 0),
+        matches=matches,
+        draw_comment=draw_data.get("drawComment"),
+        reg_close_time=_parse_datetime(draw_data.get("regCloseTime")),
+    )
 
 
 def _parse_datepicker_entry(entry: dict[str, Any]) -> DatepickerEntry:
