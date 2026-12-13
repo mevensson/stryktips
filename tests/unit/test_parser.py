@@ -93,6 +93,31 @@ def test_create_parser_has_week_argument():
 
 
 @pytest.mark.parametrize(
+    ("argv", "attribute"),
+    [
+        (["--week", "02025.001.002"], "week"),
+        (["--start-week", "02025.001.002", "--end-draw", "4900"], "start_week"),
+        (["--start-draw", "4900", "--end-week", "02025.001.002"], "end_week"),
+    ],
+)
+def test_create_parser_preserves_raw_week_as_plain_string(argv, attribute):
+    parser = create_parser()
+
+    args = parser.parse_args(argv)
+
+    value = getattr(args, attribute)
+    assert type(value) is str and value == "02025.001.002"
+
+
+def test_create_parser_accepts_last_iso_week_even_when_sunday_overflows():
+    parser = create_parser()
+
+    args = parser.parse_args(["--week", "9999.52"])
+
+    assert args.week == "9999.52"
+
+
+@pytest.mark.parametrize(
     "argv",
     [
         ["--week", "abc"],
@@ -117,8 +142,10 @@ def test_create_parser_rejects_invalid_week(argv):
     parser = create_parser()
 
     # Act / Assert
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         parser.parse_args(argv)
+
+    assert exc.value.code == 2
 
 
 @pytest.mark.parametrize(

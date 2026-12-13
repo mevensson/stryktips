@@ -738,10 +738,10 @@ def test_resolve_end_empty_completed_week_returns_predecessor(
         ("2025.01.1", 4881, []),
         ("2025.01.2", 4882, []),
         (
-            "2025.01.3",
+            "2025.001.003",
             4882,
             [
-                "Warning: --end-week 2025.01.3 exceeds the draws in the week;"
+                "Warning: --end-week 2025.001.003 exceeds the draws in the week;"
                 " using final draw 4882 (2025-01-04)."
             ],
         ),
@@ -767,6 +767,14 @@ def test_resolve_end_indexed_week_gathers_both_months_before_selecting(
         [(2024, 12), (2025, 1)],
         expected_diagnostics,
     )
+
+
+def test_resolve_end_unindexed_week_selects_last_draw(cross_year_week_months):
+    dependencies = make_dependencies(cross_year_week_months, today=date(2025, 3, 1))
+
+    result = resolve_end(DrawByWeek("2025.01"), dependencies)
+
+    assert result == 4882
 
 
 @pytest.mark.parametrize(

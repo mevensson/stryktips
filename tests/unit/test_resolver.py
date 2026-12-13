@@ -8,6 +8,7 @@ from stryktips.models import DatepickerEntry
 from stryktips.resolver import (
     ResolveResult,
     WeekDrawIndexError,
+    parse_week,
     resolve_draw_by_date,
     resolve_draw_by_week,
     week_monday,
@@ -169,3 +170,28 @@ def test_week_monday_returns_iso_monday():
 
     # Assert
     assert result == date(2025, 5, 5)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2025.01", (2025, 1, 1)),
+        ("02025.001.001", (2025, 1, 1)),
+        ("2025.01.2", (2025, 1, 2)),
+        ("9999.52", (9999, 52, 1)),
+    ],
+)
+def test_parse_week_returns_numeric_components(value, expected):
+    result = parse_week(value)
+
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("2025.01.2", date(2024, 12, 30)), ("9999.52", date(9999, 12, 27))],
+)
+def test_week_monday_uses_iso_calendar_at_year_boundaries(value, expected):
+    result = week_monday(value)
+
+    assert result == expected
