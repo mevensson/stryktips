@@ -13,6 +13,12 @@ from datetime import date, timedelta
 from stryktips.dependencies import Dependencies, Diagnostic
 from stryktips.models import DatepickerEntry
 from stryktips.months import MAX_SCAN_MONTHS, advance_month, previous_month
+from stryktips.resolution_messages import (
+    format_empty_end_week_warning,
+    format_excessive_end_week_warning,
+    format_forward_fallback_note,
+    format_week_draw_index_error,
+)
 from stryktips.resolver import (
     DrawNotFound,
     ResolveResult,
@@ -116,7 +122,7 @@ def _resolve_draw_by_week(
     result = _select_forward_week_draw(selector, entries)
     if result.draw_number is None:
         result = _search_remaining_week_months(selector, entries, months)
-    _print_fallback_note(result, selector.value, dependencies.diagnostic)
+    _emit_fallback_note(result, selector.value, dependencies.diagnostic)
     return result
 
 
@@ -138,7 +144,7 @@ def _select_forward_week_draw(
     try:
         return resolve_draw_by_week(selector.monday, entries, selector.draw_index)
     except WeekDrawIndexError as exc:
-        raise ValueError(_week_draw_index_message(exc)) from None
+        raise ValueError(format_week_draw_index_error(exc)) from None
 
 
 def _search_remaining_week_months(
@@ -165,13 +171,6 @@ def _forward_month_entries(
         year, month = advance_month(year, month)
 
 
-def _week_draw_index_message(exc: WeekDrawIndexError) -> str:
-    options = " or ".join(
-        f"--week {exc.week_label}.{i}" for i in range(1, exc.count + 1)
-    )
-    return f"Error: {exc} Use {options}."
-
-
 def _forward_scan(
     anchor: date,
     resolve: Callable[[list[DatepickerEntry]], ResolveResult],
@@ -185,7 +184,7 @@ def _forward_scan(
         all_entries.extend(dependencies.fetch_month_entries(year, month))
         result = resolve(all_entries)
         if result.draw_number is not None:
-            _print_fallback_note(result, display_str, dependencies.diagnostic)
+            _emit_fallback_note(result, display_str, dependencies.diagnostic)
             return result
         year, month = advance_month(year, month)
 
@@ -224,12 +223,20 @@ def _resolve_completed_week_end(
     months = _forward_month_entries(selector.monday, dependencies)
     week_draws = entries_in_week(selector.monday, _gather_week_months(selector, months))
     if not week_draws:
-        return _warn_empty_end_week(selector.value, selector.monday, dependencies)
+        preceding = _latest_entry_on_or_before(
+            selector.monday - timedelta(days=1), dependencies
+        )
+        dependencies.diagnostic(
+            format_empty_end_week_warning(selector.value, preceding)
+        )
+        return preceding.draw_number
     selected = indexed_week_draw(week_draws, selector.draw_index)
     if selected is None:
-        return _warn_excessive_end_week(
-            selector.value, week_draws[-1], dependencies.diagnostic
+        final = week_draws[-1]
+        dependencies.diagnostic(
+            format_excessive_end_week_warning(selector.value, final)
         )
+        return final.draw_number
     return _require_draw_number(selected)
 
 
@@ -257,30 +264,6 @@ def _latest_draw_number_on_or_before(
     if latest is not None:
         return latest.draw_number
     return resolve_default_end(dependencies, today)
-
-
-def _warn_empty_end_week(
-    week_str: str, monday: date, dependencies: Dependencies
-) -> int:
-    """Warn that an indexed --end-week holds no draws and return the preceding draw."""
-    preceding = _latest_entry_on_or_before(monday - timedelta(days=1), dependencies)
-    dependencies.diagnostic(
-        f"Warning: --end-week {week_str} has no draws;"
-        f" using preceding draw {preceding.draw_number}"
-        f" ({preceding.date.isoformat()})."
-    )
-    return preceding.draw_number
-
-
-def _warn_excessive_end_week(
-    week_str: str, final: DatepickerEntry, diagnostic: Diagnostic
-) -> int:
-    """Warn that an --end-week index overran and return the week's final draw."""
-    diagnostic(
-        f"Warning: --end-week {week_str} exceeds the draws in the week;"
-        f" using final draw {final.draw_number} ({final.date.isoformat()})."
-    )
-    return final.draw_number
 
 
 def _latest_entry_on_or_before(
@@ -311,13 +294,9 @@ def _require_draw_number(result: ResolveResult | DatepickerEntry) -> int:
     return result.draw_number
 
 
-def _print_fallback_note(
+def _emit_fallback_note(
     result: ResolveResult, display_str: str, diagnostic: Diagnostic
 ) -> None:
     """Report that resolution fell back to the next draw."""
-    if result.exact_match:
-        return
-    diagnostic(
-        f"Note: No draw found for {display_str},"
-        f" using {result.match_date} (draw {result.draw_number})"
-    )
+    if not result.exact_match:
+        diagnostic(format_forward_fallback_note(display_str, result))

@@ -166,6 +166,28 @@ def test_main_start_draw_end_draw_prints_single_aggregated_report(capsys):
     assert fetched == [4901, 4902]
 
 
+def test_main_reports_week_bound_fallbacks_in_order(capsys):
+    dependencies = create_dependencies(
+        fetch_draw=lambda number: make_draw(draw_number=number),
+        fetch_month_entries=make_dependencies(
+            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 17), draw_number=4901)]}
+        ).fetch_month_entries,
+        clock=lambda: date(2025, 5, 27),
+    )
+
+    exit_code = run_main(
+        dependencies, ["--start-week", "2025.19", "--end-week", "2025.021.001"]
+    )
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.err) == (
+        0,
+        "Note: No draw found for 2025.19, using 2025-05-17 (draw 4901)\n"
+        "Warning: --end-week 2025.021.001 has no draws;"
+        " using preceding draw 4901 (2025-05-17).\n",
+    )
+
+
 def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
     month = {
         (2025, 1): [
