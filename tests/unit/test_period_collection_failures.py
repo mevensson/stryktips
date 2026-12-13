@@ -148,6 +148,48 @@ def test_collect_period_retries_and_rewarns_a_missing_interior_draw():
     ]
 
 
+def test_collect_period_collects_a_recovered_interior_draw_once_in_fetch_order():
+    months = {
+        (2025, 5): [
+            DatepickerEntry(date=date(2025, 5, 10), draw_number=4883),
+            DatepickerEntry(date=date(2025, 5, 17), draw_number=4884),
+        ],
+        (2025, 6): [
+            DatepickerEntry(date=date(2025, 5, 10), draw_number=4883),
+            DatepickerEntry(date=date(2025, 5, 10), draw_number=4883),
+            DatepickerEntry(date=date(2025, 6, 7), draw_number=4885),
+        ],
+    }
+    events: list[str] = []
+
+    def fetch_draw(number: int) -> Draw:
+        events.append(f"fetch {number}")
+        if number == 4883 and events.count("fetch 4883") == 1:
+            raise DrawNotFoundError(f"Draw {number} not found")
+        return make_draw(draw_number=number)
+
+    dependencies = Dependencies(
+        fetch_draw=fetch_draw,
+        fetch_month_entries=lambda year, month: months[(year, month)],
+        clock=lambda: date(2025, 5, 10),
+        diagnostic=events.append,
+    )
+
+    draws = collect_period(4882, 4885, dependencies)
+
+    assert ([draw.draw_number for draw in draws], events) == (
+        [4882, 4884, 4883, 4885],
+        [
+            "fetch 4882",
+            "fetch 4883",
+            "Warning: could not fetch draw 4883, skipping.",
+            "fetch 4884",
+            "fetch 4883",
+            "fetch 4885",
+        ],
+    )
+
+
 def test_collect_period_month_lookup_failure_propagates_before_interior_fetch():
     """A later datepicker failure aborts the walk before any interior fetch."""
     fetched: list[int] = []
