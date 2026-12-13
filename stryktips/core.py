@@ -189,29 +189,47 @@ def _validate_report_args(parser: argparse.ArgumentParser, args: _ParsedArgs) ->
 
 
 def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
-    if _display_report_if_start(args, dependencies):
-        return 0
-    draw = _fetch_draw_from_args(args, dependencies)
-    return _display(draw)
-
-
-def _display_report_if_start(args: _ParsedArgs, dependencies: Dependencies) -> bool:
     start_selector = _start_selector(args)
     if start_selector is None:
-        return False
+        _display_draw(_display_selector(args), dependencies)
+    else:
+        _run_report(start_selector, _end_selector(args), dependencies)
+    return 0
+
+
+def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
+    draw_number = resolve_draw(selector, dependencies)
+    draw = dependencies.fetch_draw(draw_number)
+    header = format_header(draw)
+    lines = format_matches(draw.matches)
+    joined = "\n".join([header, *lines])
+    print(joined)  # noqa: T201
+
+
+def _run_report(
+    start_selector: DrawSelector,
+    end_selector: DrawSelector | None,
+    dependencies: Dependencies,
+) -> None:
+    draws = _prepare_report(start_selector, end_selector, dependencies)
+    print(format_aggregate_report(draws))  # noqa: T201
+
+
+def _prepare_report(
+    start_selector: DrawSelector,
+    end_selector: DrawSelector | None,
+    dependencies: Dependencies,
+) -> list[Draw]:
     start = resolve_draw(start_selector, dependencies)
-    end_selector = _end_selector(args)
     end = resolve_end(end_selector, dependencies)
-    if start > end:
-        if end_selector is not None:
-            raise ValueError(
-                f"--start bound resolved to draw {start}, which must not be"
-                f" greater than --end bound (draw {end})"
-            )
-        _display_report([])
-        return True
-    _display_report(collect_period(start, end, dependencies))
-    return True
+    if start <= end:
+        return collect_period(start, end, dependencies)
+    if end_selector is not None:
+        raise ValueError(
+            f"--start bound resolved to draw {start}, which must not be"
+            f" greater than --end bound (draw {end})"
+        )
+    return []
 
 
 def _start_selector(args: _ParsedArgs) -> DrawSelector | None:
@@ -228,14 +246,6 @@ def _end_selector(args: _ParsedArgs) -> DrawSelector | None:
     if args.end_draw is not None:
         return DrawByNumber(args.end_draw)
     return None
-
-
-def _display_report(draws: list[Draw]) -> None:
-    print(format_aggregate_report(draws))  # noqa: T201
-
-
-def _fetch_draw_from_args(args: _ParsedArgs, dependencies: Dependencies) -> Draw:
-    return dependencies.fetch_draw(resolve_draw(_display_selector(args), dependencies))
 
 
 def _display_selector(args: _ParsedArgs) -> DrawSelector:
@@ -257,14 +267,6 @@ def _forward_selector(
     if week_text is not None:
         return DrawByWeek(week_text)
     return None
-
-
-def _display(draw: Draw) -> int:
-    header = format_header(draw)
-    lines = format_matches(draw.matches)
-    joined = "\n".join([header, *lines])
-    print(joined)  # noqa: T201
-    return 0
 
 
 def _diagnostic_to_stderr(message: str) -> None:
