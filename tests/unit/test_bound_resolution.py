@@ -261,6 +261,55 @@ def test_resolve_draw_by_week_scan_window_is_twelve_months():
     assert calls == [(2000, month) for month in range(1, 13)]
 
 
+def test_resolve_draw_by_week_finds_fallback_in_twelfth_month_of_cross_year_scan():
+    calls: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
+    months = {(2025, 11): [DatepickerEntry(date=date(2025, 11, 29), draw_number=4910)]}
+    dependencies = make_dependencies(months, month_calls=calls, diagnostics=diagnostics)
+
+    result = resolve_draw(DrawByWeek("2025.01.2"), dependencies)
+
+    assert (result, calls, diagnostics) == (
+        4910,
+        [(2024, 12), *((2025, month) for month in range(1, 12))],
+        ["Note: No draw found for 2025.01.2, using 2025-11-29 (draw 4910)"],
+    )
+
+
+def test_resolve_draw_by_week_does_not_extend_cross_year_scan_to_month_thirteen():
+    calls: list[tuple[int, int]] = []
+    months = {(2025, 12): [DatepickerEntry(date=date(2025, 12, 6), draw_number=4911)]}
+    dependencies = make_dependencies(months, month_calls=calls)
+
+    with pytest.raises(DrawNotFound) as exc:
+        resolve_draw(DrawByWeek("2025.01"), dependencies)
+
+    assert (exc.value.value, calls) == (
+        "2025.01",
+        [(2024, 12), *((2025, month) for month in range(1, 12))],
+    )
+
+
+def test_resolve_draw_by_week_prefers_in_week_overlap_in_later_month_to_fallback():
+    calls: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
+    months = {
+        (2025, 2): [
+            DatepickerEntry(date=date(2025, 2, 8), draw_number=4884),
+            DatepickerEntry(date=date(2025, 1, 4), draw_number=4882),
+        ]
+    }
+    dependencies = make_dependencies(months, month_calls=calls, diagnostics=diagnostics)
+
+    result = resolve_draw(DrawByWeek("2025.01"), dependencies)
+
+    assert (result, calls, diagnostics) == (
+        4882,
+        [(2024, 12), (2025, 1), (2025, 2)],
+        [],
+    )
+
+
 @pytest.mark.parametrize(
     "selector",
     [
@@ -622,8 +671,7 @@ def test_resolve_end_current_indexed_week_spans_months_and_clamps_to_today():
 
     result = resolve_end(DrawByWeek("2025.01.2"), dependencies)
 
-    assert result == 4880
-    assert set(calls) == {(2025, 1), (2024, 12)}
+    assert (result, calls) == (4880, [(2025, 1), (2024, 12)])
 
 
 def test_resolve_end_current_indexed_week_scans_back_when_only_future_draws_exist():
