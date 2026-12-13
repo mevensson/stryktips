@@ -46,14 +46,21 @@ def test_main_rejects_abbreviated_bounds_without_api_calls(
     fetch_month_entries.assert_not_called()
 
 
-def test_main_start_draw_greater_than_end_draw_rejected(capsys):
+@pytest.mark.parametrize(
+    "extra_args",
+    [[], ["--end-date", "2025-05-10"]],
+    ids=["numeric-end", "numeric-end-shadowed-by-date"],
+)
+def test_main_start_draw_greater_than_end_draw_rejected(extra_args, capsys):
     """An explicit start greater than the explicit end is a parser error."""
     fetched: list[int] = []
     month_calls: list[tuple[int, int]] = []
     dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
 
     with pytest.raises(SystemExit) as exc:
-        run_main(dependencies, ["--start-draw", "4900", "--end-draw", "4884"])
+        run_main(
+            dependencies, ["--start-draw", "4900", "--end-draw", "4884", *extra_args]
+        )
     captured = capsys.readouterr()
 
     assert (exc.value.code, captured.out, captured.err.splitlines()[-1]) == (

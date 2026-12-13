@@ -236,6 +236,14 @@ def test_create_parser_accepts_start_draw_and_end_week_together():
     assert args.end_week == "2025.19"
 
 
+def test_create_parser_preserves_bound_values_in_equals_form():
+    parser = create_parser()
+
+    args = parser.parse_args(["--start-draw=4900", "--end-week=02025.001.002"])
+
+    assert (args.start_draw, args.end_week) == (4900, "02025.001.002")
+
+
 @pytest.mark.parametrize(
     ("first_flag", "second_flag"),
     [
