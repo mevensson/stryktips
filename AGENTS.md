@@ -30,7 +30,7 @@ pick up the change.
     - Test validation failures, exhausted lookups, and recovery from failed
       Draw fetches at the public unit-test boundary that owns the behavior.
   - **Coverage**: Measure the `stryktips` package using only `tests/unit/`.
-    Target 100% line coverage and 100% branch coverage. Use
+    CI requires 100% line coverage and 100% branch coverage. Use
     `# pragma: no cover` only for demonstrably unreachable code and
     `# pragma: no branch` only for intentionally partial branches. Briefly
     explain each exclusion next to the pragma. Test reachable defensive code.
