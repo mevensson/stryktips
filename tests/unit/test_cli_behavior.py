@@ -220,8 +220,9 @@ def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
     assert (exit_code, captured.out, captured.err) == (
         0,
         "eligible: 26, excluded: 0, predictions: 78\n"
-        "20-30: 52 | 25% | 25% | 0%\n"
-        "50-60: 26 | 50% | 50% | 0%\n",
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "20-30%  |          52 |          25.0% |    25.0% |  +0.0 pp\n"
+        "50-60%  |          26 |          50.0% |    50.0% |  +0.0 pp\n",
         "Warning: could not fetch draw 4883, skipping.\n",
     )
 
@@ -461,8 +462,10 @@ def test_main_start_week_end_draw_prints_report(capsys):
 
     assert (exit_code, captured.out, captured.err, fetched) == (
         0,
-        "eligible: 13, excluded: 0, predictions: 39\n20-30: 26 | 25% | 0% | -25%\n"
-        "50-60: 13 | 50% | 100% | 50%\n",
+        "eligible: 13, excluded: 0, predictions: 39\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "20-30%  |          26 |          25.0% |     0.0% | -25.0 pp\n"
+        "50-60%  |          13 |          50.0% |   100.0% | +50.0 pp\n",
         "",
         [4900],
     )
@@ -490,8 +493,10 @@ def test_main_start_draw_end_week_prints_report(capsys):
 
     assert (exit_code, captured.out, captured.err, fetched) == (
         0,
-        "eligible: 13, excluded: 0, predictions: 39\n20-30: 26 | 25% | 0% | -25%\n"
-        "50-60: 13 | 50% | 100% | 50%\n",
+        "eligible: 13, excluded: 0, predictions: 39\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "20-30%  |          26 |          25.0% |     0.0% | -25.0 pp\n"
+        "50-60%  |          13 |          50.0% |   100.0% | +50.0 pp\n",
         "",
         [4900],
     )
