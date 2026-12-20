@@ -38,23 +38,27 @@ class BucketStats:
         return self._count == 0
 
     def row_statistics(self) -> "_BucketRow":
-        """Return the count and rounded percentages for a non-empty bucket."""
-        mean_percent = round(self._total / self._count * 100)
-        observed_percent = round(self._observed / self._count * 100)
-        return _BucketRow(
-            count=self._count,
-            mean_percent=mean_percent,
-            observed_percent=observed_percent,
-            gap_percent=observed_percent - mean_percent,
-        )
+        """Return raw statistics for a non-empty bucket."""
+        return _BucketRow(self._count, self._total, self._observed)
 
 
 @dataclass(frozen=True)
 class _BucketRow:
     count: int
-    mean_percent: int
-    observed_percent: int
-    gap_percent: int
+    total: Decimal
+    observed: int
+
+    @property
+    def mean_percent(self) -> Decimal:
+        return self.total * 100 / self.count
+
+    @property
+    def observed_percent(self) -> Decimal:
+        return Decimal(self.observed) * 100 / self.count
+
+    @property
+    def gap_percent(self) -> Decimal:
+        return (self.observed - self.total) * 100 / self.count
 
 
 class _Tally(Enum):
@@ -117,15 +121,19 @@ def _format_bucket_report(
     lines = []
     predictions = 0
     for index, stats in enumerate(buckets):
-        if stats.is_empty():
-            continue
-        row = stats.row_statistics()
-        predictions += row.count
-        lines.append(
-            f"{index * 10}-{(index + 1) * 10}: {row.count} | "
-            f"{row.mean_percent}% | {row.observed_percent}% | {row.gap_percent}%"
-        )
-    lines.insert(
-        0, f"eligible: {eligible}, excluded: {excluded}, predictions: {predictions}"
+        if not stats.is_empty():
+            row = stats.row_statistics()
+            predictions += row.count
+            lines.append(_format_bucket_row(index, row))
+    if lines:
+        lines.insert(0, "\nRange   | Predictions | Mean predicted | Observed | Gap")
+    summary = f"eligible: {eligible}, excluded: {excluded}, predictions: {predictions}"
+    return "\n".join([summary, *lines])
+
+
+def _format_bucket_row(index: int, row: _BucketRow) -> str:
+    label = f"{index * 10}-{(index + 1) * 10}%"
+    return (
+        f"{label:<7} | {row.count:>11} | {row.mean_percent:>13.1f}% | "
+        f"{row.observed_percent:>7.1f}% | {row.gap_percent:>+5.1f} pp"
     )
-    return "\n".join(lines)
