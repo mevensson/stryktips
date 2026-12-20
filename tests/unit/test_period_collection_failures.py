@@ -1,11 +1,12 @@
 """Failure and diagnostic contract tests for Period collection.
 
-Collection is exercised through ``collect_period`` with directly constructed
-``Dependencies``, so failures point at the collector rather than CLI wiring.
+Collection is exercised through ``collect_period`` with injected dependencies,
+so failures point at the collector rather than CLI wiring.
 These tests cover skipped/missing draws, propagated request failures, empty
 anchors, close-time rejection, and warning ordering.
 """
 
+from dataclasses import replace
 from datetime import date, datetime
 from unittest.mock import Mock, call
 
@@ -16,7 +17,7 @@ from stryktips.api import DrawNotFoundError
 from stryktips.collection import collect_period
 from stryktips.dependencies import Dependencies, FetchDraw, FetchMonthEntries
 from stryktips.models import DatepickerEntry, Draw
-from tests.builders import make_draw
+from tests.builders import make_dependencies, make_draw
 
 
 def test_collect_period_missing_interior_draw_is_skipped_and_reported():
@@ -37,11 +38,9 @@ def test_collect_period_missing_interior_draw_is_skipped_and_reported():
             make_draw(draw_number=4884),
         ]
     )
-    dependencies = Dependencies(
+    dependencies = replace(
+        make_dependencies(months, today=date(2025, 1, 4), diagnostics=diagnostics),
         fetch_draw=fetch_draw,
-        fetch_month_entries=lambda year, month: list(months.get((year, month), [])),
-        clock=lambda: date(2025, 1, 4),
-        diagnostic=diagnostics.append,
     )
 
     draws = collect_period(4882, 4884, dependencies)
@@ -61,15 +60,16 @@ def test_collect_period_non_not_found_failure_propagates():
             draw_number=number, reg_close_time=datetime(2025, 1, 4, 15, 59)
         )
 
-    dependencies = Dependencies(
-        fetch_draw=fetch_draw,
-        fetch_month_entries=lambda year, month: [
+    months = {
+        (2025, 1): [
             DatepickerEntry(date=date(2025, 1, 4), draw_number=4882),
             DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
             DatepickerEntry(date=date(2025, 1, 18), draw_number=4884),
-        ],
-        clock=lambda: date(2025, 1, 4),
-        diagnostic=lambda message: None,
+        ]
+    }
+    dependencies = replace(
+        make_dependencies(months, today=date(2025, 1, 4)),
+        fetch_draw=fetch_draw,
     )
 
     with pytest.raises(RequestException, match="connection refused"):
@@ -102,11 +102,8 @@ def test_collect_period_missing_anchor_returns_empty(end):
 
 def test_collect_period_spanning_requires_anchor_close_time():
     """A spanning Period without an anchor close time fails before walking months."""
-    dependencies = Dependencies(
-        fetch_draw=lambda number: make_draw(draw_number=number, reg_close_time=None),
-        fetch_month_entries=lambda year, month: [],
-        clock=lambda: date(2025, 1, 1),
-        diagnostic=lambda message: None,
+    dependencies = make_dependencies(
+        draws={4900: make_draw(draw_number=4900, reg_close_time=None)}
     )
 
     with pytest.raises(ValueError, match="Draw 4900 has no close time"):
@@ -127,15 +124,13 @@ def test_collect_period_retries_and_rewarns_a_missing_interior_draw():
     }
     diagnostics: list[str] = []
     fetched: list[int] = []
-    dependencies = Dependencies(
+    dependencies = replace(
+        make_dependencies(months, today=date(2025, 5, 3), diagnostics=diagnostics),
         fetch_draw=_draw_fetcher(
             {4882: make_draw(draw_number=4882), 4885: make_draw(draw_number=4885)},
             fetched,
             missing={4883},
         ),
-        fetch_month_entries=lambda year, month: list(months.get((year, month), [])),
-        clock=lambda: date(2025, 5, 3),
-        diagnostic=diagnostics.append,
     )
 
     draws = collect_period(4882, 4885, dependencies)
@@ -200,11 +195,13 @@ def test_collect_period_month_lookup_failure_propagates_before_interior_fetch():
             DatepickerEntry(date=date(2025, 5, 10), draw_number=4883),
         ]
     }
-    dependencies = Dependencies(
-        fetch_draw=_draw_fetcher({4882: make_draw(draw_number=4882)}, fetched),
+    dependencies = replace(
+        make_dependencies(
+            draws={4882: make_draw(draw_number=4882)},
+            today=date(2025, 5, 3),
+            fetched=fetched,
+        ),
         fetch_month_entries=_month_fetcher(months, month_lookups),
-        clock=lambda: date(2025, 5, 3),
-        diagnostic=lambda message: None,
     )
 
     with pytest.raises(RequestException, match="datepicker unavailable"):
@@ -221,15 +218,9 @@ def test_collect_period_anchor_request_failure_propagates():
     def fetch_draw(number: int) -> Draw:
         raise RequestException("connection refused")
 
-    def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
-        month_lookups.append((year, month))
-        return []
-
-    dependencies = Dependencies(
+    dependencies = replace(
+        make_dependencies(today=date(2025, 5, 3), month_calls=month_lookups),
         fetch_draw=fetch_draw,
-        fetch_month_entries=fetch_month_entries,
-        clock=lambda: date(2025, 5, 3),
-        diagnostic=lambda message: None,
     )
 
     with pytest.raises(RequestException, match="connection refused"):
@@ -282,14 +273,13 @@ def _draw_fetcher(
     draws: dict[int, Draw],
     fetched: list[int],
     *,
-    missing: set[int] | None = None,
+    missing: set[int],
 ) -> FetchDraw:
     """Return a fetcher that records draw numbers and 404s the missing ones."""
-    missing_numbers = missing or set()
 
     def fetch(number: int) -> Draw:
         fetched.append(number)
-        if number in missing_numbers:
+        if number in missing:
             raise DrawNotFoundError(f"Draw {number} not found")
         return draws[number]
 

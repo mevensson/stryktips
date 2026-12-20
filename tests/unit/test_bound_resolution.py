@@ -1,11 +1,11 @@
 """Public contract tests for bound resolution in stryktips.resolution.
 
 Resolution is exercised through ``resolve_draw`` and ``resolve_end`` with
-directly constructed ``Dependencies``, so failures point at the resolver rather
-than CLI wiring.
+injected dependencies, so failures point at the resolver rather than CLI wiring.
 """
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from typing import cast
 
@@ -80,11 +80,10 @@ def test_resolve_draw_by_number_does_not_consult_datepicker():
     def unexpected_lookup(year: int, month: int) -> list[DatepickerEntry]:
         raise AssertionError("draw number must not consult the datepicker")
 
-    dependencies = Dependencies(
+    dependencies = replace(
+        make_dependencies(),
         fetch_draw=_no_fetch_draw(),
         fetch_month_entries=unexpected_lookup,
-        clock=lambda: date(2025, 1, 1),
-        diagnostic=lambda message: None,
     )
 
     result = resolve_draw(DrawByNumber(4900), dependencies)
@@ -93,27 +92,19 @@ def test_resolve_draw_by_number_does_not_consult_datepicker():
 
 
 @pytest.mark.parametrize(
-    ("selector", "months"),
+    "selector",
     [
-        pytest.param(
-            DrawByDate("2025-05-10"),
-            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
-            id="date",
-        ),
-        pytest.param(
-            DrawByWeek("2025.19"),
-            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
-            id="week",
-        ),
+        pytest.param(DrawByDate("2025-05-10"), id="date"),
+        pytest.param(DrawByWeek("2025.19"), id="week"),
     ],
 )
-def test_resolve_draw_does_not_fetch_the_draw(selector, months):
+def test_resolve_draw_does_not_fetch_the_draw(selector):
     """Resolution consults the datepicker only and never fetches a draw."""
-    dependencies = Dependencies(
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]}
+        ),
         fetch_draw=_no_fetch_draw(),
-        fetch_month_entries=lambda year, month: list(months.get((year, month), [])),
-        clock=lambda: date(2025, 1, 1),
-        diagnostic=lambda message: None,
     )
 
     result = resolve_draw(selector, dependencies)
@@ -153,12 +144,8 @@ def test_resolve_draw_by_date_forward_scans_empty_months():
 
 def test_resolve_draw_by_week_selects_explicit_index():
     """An explicit ``.N`` suffix selects the N-th distinct draw without a note."""
-    entries = [
-        DatepickerEntry(date=date(2024, 12, 26), draw_number=4880),
-        DatepickerEntry(date=date(2024, 12, 29), draw_number=4881),
-    ]
     diagnostics: list[str] = []
-    dependencies = make_dependencies({(2024, 12): entries}, diagnostics=diagnostics)
+    dependencies = make_dependencies(_december_week_month(), diagnostics=diagnostics)
 
     result = resolve_draw(DrawByWeek("2024.52.2"), dependencies)
 
@@ -210,11 +197,7 @@ def test_resolve_draw_by_week_excessive_index_reports_options(
     cross_year_week_months, week, dates, expected_months
 ):
     """An index beyond the week's distinct draws names the available indices."""
-    entries = [
-        DatepickerEntry(date=date(2024, 12, 26), draw_number=4880),
-        DatepickerEntry(date=date(2024, 12, 29), draw_number=4881),
-    ]
-    months = {(2024, 12): entries} if week == "2024.52" else cross_year_week_months
+    months = _december_week_month() if week == "2024.52" else cross_year_week_months
     calls: list[tuple[int, int]] = []
     fetched: list[int] = []
     dependencies = make_dependencies(months, month_calls=calls, fetched=fetched)
@@ -393,12 +376,9 @@ def test_resolve_end_future_draw_clamps_to_latest_draw_on_or_before_today():
 
 def test_resolve_end_date_returns_latest_draw_on_or_before_bound():
     """An end date resolves to the latest draw on or before the bound."""
-    entries = [
-        DatepickerEntry(date=date(2025, 5, 3), draw_number=4899),
-        DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
-        DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
-    ]
-    dependencies = make_dependencies({(2025, 5): entries}, today=date(2025, 6, 1))
+    dependencies = make_dependencies(
+        _may_month_with_three_draws(), today=date(2025, 6, 1)
+    )
 
     result = resolve_end(DrawByDate("2025-05-11"), dependencies)
 
@@ -443,13 +423,8 @@ def test_resolve_default_end_searches_from_earlier_of_today_and_limit(
     """The implicit end searches from min(today, limit), or today when omitted."""
     # Arrange
     calls: list[tuple[int, int]] = []
-    entries = [
-        DatepickerEntry(date=date(2025, 5, 3), draw_number=4899),
-        DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
-        DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
-    ]
     dependencies = make_dependencies(
-        {(2025, 5): entries}, today=date(2025, 6, 1), month_calls=calls
+        _may_month_with_three_draws(), today=date(2025, 6, 1), month_calls=calls
     )
 
     # Act
@@ -483,11 +458,10 @@ def test_resolve_end_default_stops_scanning_once_entry_found():
         calls.append((year, month))
         return [DatepickerEntry(date=date(year, month, 10), draw_number=1000)]
 
-    dependencies = Dependencies(
+    dependencies = replace(
+        make_dependencies(today=date(2025, 1, 20)),
         fetch_draw=_no_fetch_draw(),
         fetch_month_entries=fetch_month_entries,
-        clock=lambda: date(2025, 1, 20),
-        diagnostic=lambda message: None,
     )
 
     result = resolve_end(None, dependencies)
@@ -521,11 +495,7 @@ def test_resolve_end_unindexed_week_clamps_future_sunday_to_today():
 
 def test_resolve_end_unindexed_week_uses_latest_draw_on_or_before_sunday():
     """A completed unindexed week resolves to the latest draw on or before Sunday."""
-    entries = [
-        DatepickerEntry(date=date(2024, 12, 26), draw_number=4880),
-        DatepickerEntry(date=date(2024, 12, 29), draw_number=4881),
-    ]
-    dependencies = make_dependencies({(2024, 12): entries}, today=date(2025, 1, 20))
+    dependencies = make_dependencies(_december_week_month(), today=date(2025, 1, 20))
 
     result = resolve_end(DrawByWeek("2024.52"), dependencies)
 
@@ -548,11 +518,7 @@ def test_resolve_end_unindexed_week_scans_back_from_sunday_month():
 
 def test_resolve_end_explicit_index_selects_first_draw_in_current_week():
     """An explicit ``.1`` on the current week selects only the first draw."""
-    entries = [
-        DatepickerEntry(date=date(2024, 12, 26), draw_number=4880),
-        DatepickerEntry(date=date(2024, 12, 29), draw_number=4881),
-    ]
-    dependencies = make_dependencies({(2024, 12): entries}, today=date(2024, 12, 29))
+    dependencies = make_dependencies(_december_week_month(), today=date(2024, 12, 29))
 
     result = resolve_end(DrawByWeek("2024.52.1"), dependencies)
 
@@ -685,13 +651,9 @@ def test_resolve_end_future_indexed_week_clamps_to_latest_draw():
 
 def test_resolve_end_completed_excessive_index_warns_and_returns_final_draw():
     """A completed week's excessive index falls back to its final draw and warns."""
-    entries = [
-        DatepickerEntry(date=date(2024, 12, 26), draw_number=4880),
-        DatepickerEntry(date=date(2024, 12, 29), draw_number=4881),
-    ]
     diagnostics: list[str] = []
     dependencies = make_dependencies(
-        {(2024, 12): entries}, today=date(2025, 1, 20), diagnostics=diagnostics
+        _december_week_month(), today=date(2025, 1, 20), diagnostics=diagnostics
     )
 
     result = resolve_end(DrawByWeek("2024.52.3"), dependencies)
@@ -843,6 +805,26 @@ def test_resolve_end_without_preceding_draw_raises_after_scan_window(
         *((2024, month) for month in range(12, 5, -1)),
     ]
     assert (diagnostics, fetched) == ([], [])
+
+
+def _december_week_month() -> dict[tuple[int, int], list[DatepickerEntry]]:
+    """Two draws in the same ISO week (2024.52)."""
+    return {
+        (2024, 12): [
+            DatepickerEntry(date=date(2024, 12, 26), draw_number=4880),
+            DatepickerEntry(date=date(2024, 12, 29), draw_number=4881),
+        ]
+    }
+
+
+def _may_month_with_three_draws() -> dict[tuple[int, int], list[DatepickerEntry]]:
+    return {
+        (2025, 5): [
+            DatepickerEntry(date=date(2025, 5, 3), draw_number=4899),
+            DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
+            DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
+        ]
+    }
 
 
 def _strict_month_lookup(
