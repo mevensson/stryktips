@@ -3,29 +3,15 @@
 from decimal import Decimal
 
 from stryktips.display import format_header, format_matches
-from stryktips.models import Draw, Match, Odds, OutcomeProbability, SvenskaFolket
-
-
-def sample_match() -> Match:
-    """Sample match for testing."""
-    return Match(
-        event_number=1,
-        home_team="Bournemou",
-        away_team="Aston V",
-        home_score=0,
-        away_score=1,
-        svenska_folket=SvenskaFolket(
-            one=Decimal("35"), x=Decimal("24"), two=Decimal("41")
-        ),
-    )
+from stryktips.models import Odds, OutcomeProbability, SvenskaFolket
+from tests.builders import make_draw, make_match
 
 
 def test_format_header_with_draw_comment():
     """Header includes draw_comment and draw_number."""
     # Arrange
-    draw = Draw(
+    draw = make_draw(
         draw_number=4900,
-        matches=[],
         draw_comment="Stryktipset v. 2025-19",
     )
 
@@ -39,7 +25,7 @@ def test_format_header_with_draw_comment():
 def test_format_header_without_draw_comment():
     """Header falls back when draw_comment is None."""
     # Arrange
-    draw = Draw(draw_number=4900, matches=[])
+    draw = make_draw(draw_number=4900)
 
     # Act
     header = format_header(draw)
@@ -51,7 +37,7 @@ def test_format_header_without_draw_comment():
 def test_format_matches_returns_correct_count():
     """Formatting one match yields one output line."""
     # Act
-    lines = format_matches([sample_match()])
+    lines = format_matches([make_match()])
 
     # Assert
     assert len(lines) == 1
@@ -59,8 +45,11 @@ def test_format_matches_returns_correct_count():
 
 def test_format_matches_contains_team_names():
     """Both team names appear in the output."""
+    # Arrange
+    match = make_match(home_team="Bournemou", away_team="Aston V")
+
     # Act
-    lines = format_matches([sample_match()])
+    lines = format_matches([match])
 
     # Assert
     assert "Bournemou" in lines[0]
@@ -69,8 +58,11 @@ def test_format_matches_contains_team_names():
 
 def test_format_matches_extracts_result():
     """Away win shows as '2'."""
+    # Arrange
+    match = make_match(home_score=0, away_score=1)
+
     # Act
-    lines = format_matches([sample_match()])
+    lines = format_matches([match])
 
     # Assert
     assert "| 2 |" in lines[0]
@@ -78,8 +70,15 @@ def test_format_matches_extracts_result():
 
 def test_format_matches_extracts_percentages():
     """Svenska folket percentages are formatted."""
+    # Arrange
+    match = make_match(
+        svenska_folket=SvenskaFolket(
+            one=Decimal("35"), x=Decimal("24"), two=Decimal("41")
+        )
+    )
+
     # Act
-    lines = format_matches([sample_match()])
+    lines = format_matches([match])
 
     # Assert
     assert "35% - 24% - 41%" in lines[0]
@@ -87,17 +86,16 @@ def test_format_matches_extracts_percentages():
 
 def test_format_matches_omits_svenska_folket_when_absent():
     """No fabricated 0% - 0% - 0% segment when the match has no svenska folket."""
-    match = Match(
-        event_number=1,
-        home_team="Home",
-        away_team="Away",
-        home_score=1,
-        away_score=0,
+    # Arrange
+    match = make_match(
+        svenska_folket=None,
         odds=Odds(home=Decimal("2.50"), draw=Decimal("3.70"), away=Decimal("2.80")),
     )
 
+    # Act
     lines = format_matches([match])
 
+    # Assert
     assert "0% - 0% - 0%" not in lines[0]
     assert lines[0].startswith("1. Home - Away | 1 | 2.50 - 3.70 - 2.80")
 
@@ -114,16 +112,7 @@ def test_format_matches_empty_list_returns_empty():
 def test_format_matches_shows_home_win():
     """Home win result shows as '1'."""
     # Arrange
-    match = Match(
-        event_number=1,
-        home_team="Home",
-        away_team="Away",
-        home_score=2,
-        away_score=1,
-        svenska_folket=SvenskaFolket(
-            one=Decimal("50"), x=Decimal("20"), two=Decimal("30")
-        ),
-    )
+    match = make_match(home_score=2, away_score=1)
 
     # Act
     lines = format_matches([match])
@@ -135,16 +124,7 @@ def test_format_matches_shows_home_win():
 def test_format_matches_shows_draw():
     """Draw result shows as 'X'."""
     # Arrange
-    match = Match(
-        event_number=1,
-        home_team="Home",
-        away_team="Away",
-        home_score=1,
-        away_score=1,
-        svenska_folket=SvenskaFolket(
-            one=Decimal("30"), x=Decimal("40"), two=Decimal("30")
-        ),
-    )
+    match = make_match(home_score=1, away_score=1)
 
     # Act
     lines = format_matches([match])
@@ -157,17 +137,7 @@ def test_format_matches_shows_odds_when_present():
     """Odds are included in the output when the match carries them."""
     # Arrange
     odds = Odds(home=Decimal("2.50"), draw=Decimal("3.70"), away=Decimal("2.80"))
-    match = Match(
-        event_number=1,
-        home_team="Home",
-        away_team="Away",
-        home_score=1,
-        away_score=0,
-        svenska_folket=SvenskaFolket(
-            one=Decimal("50"), x=Decimal("20"), two=Decimal("30")
-        ),
-        odds=odds,
-    )
+    match = make_match(odds=odds)
 
     # Act
     lines = format_matches([match])
@@ -179,15 +149,12 @@ def test_format_matches_shows_odds_when_present():
 def test_format_matches_omits_odds_and_probabilities_when_both_absent():
     """Only match details and svenska folket are shown when both are absent."""
     # Arrange
-    match = Match(
-        event_number=1,
-        home_team="Home",
-        away_team="Away",
-        home_score=1,
-        away_score=0,
+    match = make_match(
         svenska_folket=SvenskaFolket(
             one=Decimal("50"), x=Decimal("20"), two=Decimal("30")
         ),
+        odds=None,
+        outcome_probability=None,
     )
 
     # Act
@@ -205,15 +172,7 @@ def test_format_matches_shows_outcome_probabilities_when_odds_present():
         draw=Decimal("0.2631"),
         away=Decimal("0.3476"),
     )
-    match = Match(
-        event_number=1,
-        home_team="Home",
-        away_team="Away",
-        home_score=1,
-        away_score=0,
-        svenska_folket=SvenskaFolket(
-            one=Decimal("50"), x=Decimal("20"), two=Decimal("30")
-        ),
+    match = make_match(
         odds=Odds(home=Decimal("2.50"), draw=Decimal("3.70"), away=Decimal("2.80")),
         outcome_probability=probs,
     )
@@ -233,15 +192,8 @@ def test_format_matches_shows_outcome_probabilities_without_odds():
         draw=Decimal("0.2631"),
         away=Decimal("0.3476"),
     )
-    match = Match(
-        event_number=1,
-        home_team="Home",
-        away_team="Away",
-        home_score=1,
-        away_score=0,
-        svenska_folket=SvenskaFolket(
-            one=Decimal("50"), x=Decimal("20"), two=Decimal("30")
-        ),
+    match = make_match(
+        odds=None,
         outcome_probability=probs,
     )
 
