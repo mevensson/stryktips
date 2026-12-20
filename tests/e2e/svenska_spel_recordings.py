@@ -3,7 +3,7 @@ import re
 from http import HTTPStatus
 from io import BytesIO
 from pathlib import Path
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import SplitResult, parse_qsl, urlsplit
 
 import requests
 
@@ -34,17 +34,8 @@ def _read_recording(stem: str, url: str) -> tuple[int, bytes]:
     ).encode("utf-8")
 
 
-def _recording_stem(url: str) -> str:  # noqa: PLR0915
-    try:
-        parts = urlsplit(url)
-    except ValueError as error:
-        raise AssertionError(f"Unsupported Svenska Spel URL: {url}") from error
-    if (
-        parts.scheme != "https"
-        or parts.netloc != "api.spela.svenskaspel.se"
-        or "#" in url
-    ):
-        raise AssertionError(f"Unsupported Svenska Spel URL: {url}")
+def _recording_stem(url: str) -> str:
+    parts = _validate_svenska_spel_url(url)
 
     draw = re.fullmatch(r"/draw/1/stryktipset/draws/([0-9]+)", parts.path)
     if draw and "?" not in url and draw[1].strip("0"):
@@ -56,6 +47,21 @@ def _recording_stem(url: str) -> str:  # noqa: PLR0915
             return stem
 
     raise AssertionError(f"Unsupported Svenska Spel URL: {url}")
+
+
+def _validate_svenska_spel_url(url: str) -> SplitResult:
+    try:
+        parts = urlsplit(url)
+    except ValueError as error:
+        raise AssertionError(f"Unsupported Svenska Spel URL: {url}") from error
+    if (
+        parts.scheme != "https"
+        or parts.netloc != "api.spela.svenskaspel.se"
+        or "#" in url
+    ):
+        raise AssertionError(f"Unsupported Svenska Spel URL: {url}")
+
+    return parts
 
 
 def _datepicker_stem(query_string: str) -> str | None:
