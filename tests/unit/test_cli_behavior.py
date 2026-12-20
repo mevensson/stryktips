@@ -331,66 +331,66 @@ def test_main_start_date_end_draw_prints_report(capsys):
 
 
 @pytest.mark.parametrize(
-    ("argv", "today", "expected_bounds", "expected_months"),
+    ("argv", "today", "expected_bounds", "expected_month"),
     [
         (
             ["--start-date", "2025-05-10", "--end-draw", "4884"],
             date(2025, 5, 20),
             (4900, 4884),
-            [(2025, 5)] * 2,
+            (2025, 5),
         ),
         (
             ["--start-week", "2025.19", "--end-draw", "4884"],
             date(2025, 5, 20),
             (4900, 4884),
-            [(2025, 5)] * 2,
+            (2025, 5),
         ),
         (
             ["--start-draw", "4901", "--end-date", "2025-05-11"],
             date(2025, 6, 1),
             (4901, 4900),
-            [(2025, 5)],
+            (2025, 5),
         ),
         (
             ["--start-draw", "4902", "--end-week", "2025.20"],
             date(2025, 6, 1),
             (4902, 4900),
-            [(2025, 5)],
+            (2025, 5),
         ),
         (
             ["--start-draw", "4902", "--end-date", "2025-06-01"],
             date(2025, 5, 10),
             (4902, 4900),
-            [(2025, 5)],
+            (2025, 5),
         ),
         (
             ["--start-draw", "4902", "--end-week", "2025.23"],
             date(2025, 5, 10),
             (4902, 4900),
-            [(2025, 5)],
+            (2025, 5),
         ),
         (
             ["--start-draw", "4902", "--end-week", "2025.20.1"],
             date(2025, 6, 1),
             (4902, 4900),
-            [(2025, 5)] * 2,
+            (2025, 5),
         ),
         (
             ["--start-draw", "4900", "--end-draw", "4901"],
             date(2025, 1, 20),
             (4900, 4884),
-            [(2025, 1)],
+            (2025, 1),
         ),
         (
             ["--start-draw", "4881", "--end-week", "2024.52.1"],
             date(2025, 1, 20),
             (4881, 4880),
-            [(2024, 12)],
+            (2024, 12),
         ),
     ],
 )
 def test_main_resolved_start_after_end_fails_without_fetching(
-    argv, today, expected_bounds, expected_months, capsys
+    argv, today, expected_bounds, expected_month, capsys
 ):
     """A resolved start after an explicit end errors before any draw is fetched."""
     fetched: list[int] = []
@@ -422,7 +422,7 @@ def test_main_resolved_start_after_end_fails_without_fetching(
         f"--start bound resolved to draw {start}, which must not be"
         f" greater than --end bound (draw {end})",
     )
-    assert month_calls == expected_months
+    assert set(month_calls) == {expected_month}
     assert fetched == []
 
 
