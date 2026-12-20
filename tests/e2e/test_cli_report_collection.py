@@ -20,9 +20,7 @@ def test_start_draw_end_draw_4900_reports_buckets(svenska_spel, capsys):
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    lines = captured.out.strip().split("\n")
-    assert "eligible: 13, excluded: 0" in lines[0]
-    assert lines[1:] == DRAW_4900_REPORT[1:]
+    assert captured.out.splitlines() == DRAW_4900_REPORT
 
 
 def test_start_draw_end_draw_excludes_played_without_odds(svenska_spel, capsys):
