@@ -1,20 +1,16 @@
 from stryktips import main
 
 
-def test_draw_4900_displays_13_matches(svenska_spel, capsys):  # noqa: PLR0915
+def test_draw_4900_displays_13_matches(svenska_spel, capsys):
     """--draw 4900 displays the header and all 13 matches."""
     exit_code = main(["--draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    lines = captured.out.strip().split("\n")
-    assert "Stryktipset v. 2025-19 (draw 4900)" in lines[0]
-    assert len(lines) == 14, (
-        f"Expected 14 lines (header + 13 matches), got {len(lines)}"
+    header, *matches = captured.out.splitlines()
+    assert header == "Stryktipset v. 2025-19 (draw 4900)"
+    assert len(matches) == 13
+    assert matches[0] == (
+        "1. Bournemou - Aston V | 2 | 35% - 24% - 41%"
+        " | 2.50 - 3.70 - 2.80 | 39% - 26% - 35%"
     )
-    assert "Bournemou" in captured.out
-    assert "Aston V" in captured.out
-    assert "2.50" in captured.out
-    assert "3.70" in captured.out
-    assert "2.80" in captured.out
-    assert "39% - 26% - 35%" in captured.out

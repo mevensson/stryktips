@@ -65,14 +65,19 @@ def test_current_week_indexed_end_selects_first_draw(svenska_spel, capsys):
 
 
 @pytest.mark.parametrize(
-    ("today", "expects_warning"),
+    ("today", "expected_stderr"),
     [
-        pytest.param(date(2024, 12, 29), False, id="sunday-current-week"),
-        pytest.param(date(2024, 12, 30), True, id="monday-completed-week"),
+        pytest.param(date(2024, 12, 29), "", id="sunday-current-week"),
+        pytest.param(
+            date(2024, 12, 30),
+            "Warning: --end-week 2024.52.3 exceeds the draws in the week;"
+            " using final draw 4881 (2024-12-29).\n",
+            id="monday-completed-week",
+        ),
     ],
 )
-def test_excessive_end_week_index_clamps_silently_only_while_week_is_current(  # noqa: PLR0915
-    svenska_spel, capsys, today, expects_warning
+def test_excessive_end_week_index_clamps_silently_only_while_week_is_current(
+    svenska_spel, capsys, today, expected_stderr
 ):
     """--end-week 2024.52.3 falls back to Draw 4881 on the Sunday and Monday.
 
@@ -91,13 +96,7 @@ def test_excessive_end_week_index_clamps_silently_only_while_week_is_current(  #
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    if not expects_warning:
-        assert captured.err == ""
-    else:
-        assert "Warning" in captured.err
-        assert "2024.52.3" in captured.err
-        assert "4881" in captured.err
-        assert "2024-12-29" in captured.err
+    assert captured.err == expected_stderr
     assert captured.out.splitlines() == DRAWS_4880_TO_4881_REPORT
     assert set(svenska_spel) == {
         DATEPICKER_URL.format(year=2024, month=12),
