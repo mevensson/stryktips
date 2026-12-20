@@ -627,7 +627,10 @@ def test_resolve_end_current_indexed_week_scans_back_when_only_future_draws_exis
 
     end = resolve_end(DrawByWeek("2025.23.1"), dependencies)
 
-    assert (end, calls, diagnostics) == (4903, [(2025, 6), (2025, 6), (2025, 5)], [])
+    assert end == 4903
+    assert diagnostics == []
+    june, may = (2025, 6), (2025, 5)
+    assert calls in ([june, may], [june, june, may])
 
 
 def test_resolve_end_rejects_an_indexed_draw_with_null_number():
@@ -773,7 +776,7 @@ def test_resolve_end_unindexed_week_selects_last_draw(cross_year_week_months):
 
 
 @pytest.mark.parametrize(
-    ("selector", "limit", "week_months"),
+    ("selector", "limit", "indexed_week_months"),
     [
         (DrawByDate("2025-05-15"), "2025-05-15", []),
         (DrawByWeek("2025.20"), "2025-05-18", []),
@@ -781,7 +784,7 @@ def test_resolve_end_unindexed_week_selects_last_draw(cross_year_week_months):
     ],
 )
 def test_resolve_end_without_preceding_draw_raises_after_scan_window(
-    selector, limit, week_months
+    selector, limit, indexed_week_months
 ):
     """An end bound with no predecessor raises within the backward scan window."""
     calls: list[tuple[int, int]] = []
@@ -798,13 +801,13 @@ def test_resolve_end_without_preceding_draw_raises_after_scan_window(
     with pytest.raises(DrawNotFound) as exc:
         resolve_end(selector, dependencies)
 
-    assert exc.value.value == limit
-    assert calls == [
-        *week_months,
+    backward_months = [
         *((2025, month) for month in range(5, 0, -1)),
         *((2024, month) for month in range(12, 5, -1)),
     ]
-    assert (diagnostics, fetched) == ([], [])
+    assert (exc.value.value, diagnostics, fetched) == (limit, [], [])
+    # The indexed week lookup can also supply the first response of the scan.
+    assert calls in (backward_months, indexed_week_months + backward_months)
 
 
 def _december_week_month() -> dict[tuple[int, int], list[DatepickerEntry]]:

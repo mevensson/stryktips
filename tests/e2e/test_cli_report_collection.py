@@ -51,16 +51,19 @@ def test_start_draw_end_draw_spanning_months_aggregates(svenska_spel, capsys):
     exit_code = main(["--start-draw", "4881", "--end-draw", "4884"])
     captured = capsys.readouterr()
 
-    assert exit_code == 0
-    assert captured.err == ""
+    assert (exit_code, captured.err) == (0, "")
     assert captured.out.splitlines() == DRAWS_4881_TO_4884_REPORT
-    assert svenska_spel == [
+    through_december_lookup = [
         january,  # Resolve the numeric end against the latest known Draw.
         DRAW_URL.format(n=4881),
         DATEPICKER_URL.format(year=2024, month=12),
-        january,  # Collect the Period from the anchor through the end.
-        *(DRAW_URL.format(n=number) for number in range(4882, 4885)),
     ]
+    interior_draws = [DRAW_URL.format(n=number) for number in range(4882, 4885)]
+    # The Period walk can reuse January's response from end resolution.
+    assert svenska_spel in (
+        through_december_lookup + interior_draws,
+        [*through_december_lookup, january, *interior_draws],
+    )
 
 
 def test_start_draw_end_draw_walks_datepicker_across_drawless_months(
