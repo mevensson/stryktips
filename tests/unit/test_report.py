@@ -81,7 +81,7 @@ def test_single_draw_aggregate_report_marks_eligible_and_excluded():
 
     # Assert
     assert result == (
-        "eligible: 3, excluded: 1\n"
+        "eligible: 3, excluded: 1, predictions: 9\n"
         "0-10: 1 | 5% | 0% | -5%\n"
         "10-20: 1 | 15% | 100% | 85%\n"
         "20-30: 4 | 21% | 0% | -21%\n"
@@ -116,7 +116,7 @@ def test_single_draw_aggregate_report_prints_count_mean_observed_gap():
 
     # Assert
     assert result == (
-        "eligible: 2, excluded: 0\n"
+        "eligible: 2, excluded: 0, predictions: 6\n"
         "10-20: 1 | 15% | 100% | 85%\n"
         "20-30: 1 | 25% | 0% | -25%\n"
         "30-40: 2 | 30% | 50% | 20%\n"
@@ -136,7 +136,7 @@ def test_single_draw_aggregate_report_with_only_unplayed_matches_is_empty():
     result = format_aggregate_report([make_draw(matches=[unplayed])])
 
     # Assert
-    assert result == "eligible: 0, excluded: 0"
+    assert result == "eligible: 0, excluded: 0, predictions: 0"
 
 
 def test_format_aggregate_report_with_no_draws_prints_zero_summary_only():
@@ -144,7 +144,7 @@ def test_format_aggregate_report_with_no_draws_prints_zero_summary_only():
     result = format_aggregate_report([])
 
     # Assert
-    assert result == "eligible: 0, excluded: 0"
+    assert result == "eligible: 0, excluded: 0, predictions: 0"
 
 
 def test_format_aggregate_report_with_only_excluded_matches_prints_summary_only():
@@ -155,7 +155,7 @@ def test_format_aggregate_report_with_only_excluded_matches_prints_summary_only(
     result = format_aggregate_report([draw])
 
     # Assert
-    assert result == "eligible: 0, excluded: 1"
+    assert result == "eligible: 0, excluded: 1, predictions: 0"
 
 
 def test_format_aggregate_report_subtracts_the_rounded_percentages_for_gap():
@@ -176,7 +176,7 @@ def test_format_aggregate_report_subtracts_the_rounded_percentages_for_gap():
 
     # Assert
     assert result == (
-        "eligible: 3, excluded: 0\n"
+        "eligible: 3, excluded: 0, predictions: 9\n"
         "20-30: 3 | 26% | 33% | 7%\n"
         "30-40: 3 | 34% | 33% | -1%\n"
         "40-50: 3 | 40% | 33% | -7%"
@@ -242,7 +242,7 @@ def test_format_aggregate_report_sums_buckets_and_counts_across_draws():
 
     # Assert
     assert result == (
-        "eligible: 5, excluded: 2\n"
+        "eligible: 5, excluded: 2, predictions: 15\n"
         "0-10: 2 | 5% | 0% | -5%\n"
         "10-20: 1 | 15% | 100% | 85%\n"
         "20-30: 6 | 22% | 0% | -22%\n"
@@ -272,7 +272,7 @@ def test_format_aggregate_report_merges_normalized_odds_across_draws():
     result = format_aggregate_report(draws)
 
     assert result == (
-        "eligible: 3, excluded: 3\n"
+        "eligible: 3, excluded: 3, predictions: 9\n"
         "10-20: 2 | 10% | 0% | -10%\n"
         "20-30: 2 | 25% | 0% | -25%\n"
         "30-40: 3 | 33% | 33% | 0%\n"
