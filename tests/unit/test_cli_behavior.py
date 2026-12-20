@@ -222,7 +222,9 @@ def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
         "eligible: 26, excluded: 0, predictions: 78\n"
         "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
         "20-30%  |          52 |          25.0% |    25.0% |  +0.0 pp\n"
-        "50-60%  |          26 |          50.0% |    50.0% |  +0.0 pp\n",
+        "50-60%  |          26 |          50.0% |    50.0% |  +0.0 pp\n"
+        "\nWeighted mean absolute gap: 0.0 pp\n"
+        "Largest absolute gap: 0.0 pp\n",
         "Warning: could not fetch draw 4883, skipping.\n",
     )
 
@@ -465,7 +467,9 @@ def test_main_start_week_end_draw_prints_report(capsys):
         "eligible: 13, excluded: 0, predictions: 39\n"
         "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
         "20-30%  |          26 |          25.0% |     0.0% | -25.0 pp\n"
-        "50-60%  |          13 |          50.0% |   100.0% | +50.0 pp\n",
+        "50-60%  |          13 |          50.0% |   100.0% | +50.0 pp\n"
+        "\nWeighted mean absolute gap: 33.3 pp\n"
+        "Largest absolute gap: 50.0 pp\n",
         "",
         [4900],
     )
@@ -496,7 +500,9 @@ def test_main_start_draw_end_week_prints_report(capsys):
         "eligible: 13, excluded: 0, predictions: 39\n"
         "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
         "20-30%  |          26 |          25.0% |     0.0% | -25.0 pp\n"
-        "50-60%  |          13 |          50.0% |   100.0% | +50.0 pp\n",
+        "50-60%  |          13 |          50.0% |   100.0% | +50.0 pp\n"
+        "\nWeighted mean absolute gap: 33.3 pp\n"
+        "Largest absolute gap: 50.0 pp\n",
         "",
         [4900],
     )
