@@ -114,13 +114,18 @@ def _format_bucket_report(
     buckets: list[BucketStats], eligible: int, excluded: int
 ) -> str:
     """Return a report string of the summary line and non-empty probability buckets."""
-    lines = [f"eligible: {eligible}, excluded: {excluded}"]
+    lines = []
+    predictions = 0
     for index, stats in enumerate(buckets):
         if stats.is_empty():
             continue
         row = stats.row_statistics()
+        predictions += row.count
         lines.append(
             f"{index * 10}-{(index + 1) * 10}: {row.count} | "
             f"{row.mean_percent}% | {row.observed_percent}% | {row.gap_percent}%"
         )
+    lines.insert(
+        0, f"eligible: {eligible}, excluded: {excluded}, predictions: {predictions}"
+    )
     return "\n".join(lines)
