@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 
@@ -39,6 +40,7 @@ def test_cli_help_lists_options_in_exact_declared_order():
         capture_output=True,
         text=True,
         check=True,
+        env={**os.environ, "COLUMNS": "80"},
     )
 
     options_section = result.stdout.split("options:\n", 1)[1]
