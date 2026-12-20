@@ -317,26 +317,12 @@ def test_resolve_draw_by_week_prefers_in_week_overlap_in_later_month_to_fallback
         pytest.param(DrawByWeek("2000.01"), id="week"),
     ],
 )
-def test_resolve_draw_candidate_only_in_thirteenth_month_remains_not_found(selector):  # noqa: PLR0915 (keeps strict IO callback with its fixture)
+def test_resolve_draw_candidate_only_in_thirteenth_month_remains_not_found(selector):
     """A forward candidate just outside the twelve-month window is not fetched."""
-    calls: list[tuple[int, int]] = []
     expected_months = [(2000, month) for month in range(1, 13)]
-    months: dict[tuple[int, int], list[DatepickerEntry]] = dict.fromkeys(
-        expected_months, []
-    )
-    months[(2001, 1)] = [DatepickerEntry(date=date(2001, 1, 6), draw_number=4800)]
-
-    def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
-        assert len(calls) < len(expected_months), "month thirteen must not be requested"
-        assert (year, month) == expected_months[len(calls)]
-        calls.append((year, month))
-        return list(months[(year, month)])
-
-    dependencies = Dependencies(
-        fetch_draw=_no_fetch_draw(),
-        fetch_month_entries=fetch_month_entries,
-        clock=lambda: date(2001, 1, 6),
-        diagnostic=lambda message: None,
+    months = {(2001, 1): [DatepickerEntry(date=date(2001, 1, 6), draw_number=4800)]}
+    dependencies, calls = _strict_month_lookup(
+        expected_months, months, today=date(2001, 1, 6)
     )
 
     with pytest.raises(DrawNotFound):
@@ -353,26 +339,12 @@ def test_resolve_draw_candidate_only_in_thirteenth_month_remains_not_found(selec
         pytest.param(DrawByWeek("2001.01"), id="unindexed-week-end"),
     ],
 )
-def test_resolve_end_candidate_only_in_thirteenth_month_remains_not_found(selector):  # noqa: PLR0915 (keeps strict IO callback with its fixture)
+def test_resolve_end_candidate_only_in_thirteenth_month_remains_not_found(selector):
     """Backward end policies exclude a predecessor in month thirteen alike."""
-    calls: list[tuple[int, int]] = []
     expected_months = [(2001, 1), *[(2000, month) for month in range(12, 1, -1)]]
-    months: dict[tuple[int, int], list[DatepickerEntry]] = dict.fromkeys(
-        expected_months, []
-    )
-    months[(2000, 1)] = [DatepickerEntry(date=date(2000, 1, 8), draw_number=4800)]
-
-    def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
-        assert len(calls) < len(expected_months), "month thirteen must not be requested"
-        assert (year, month) == expected_months[len(calls)]
-        calls.append((year, month))
-        return list(months[(year, month)])
-
-    dependencies = Dependencies(
-        fetch_draw=_no_fetch_draw(),
-        fetch_month_entries=fetch_month_entries,
-        clock=lambda: date(2001, 1, 7),
-        diagnostic=lambda message: None,
+    months = {(2000, 1): [DatepickerEntry(date=date(2000, 1, 8), draw_number=4800)]}
+    dependencies, calls = _strict_month_lookup(
+        expected_months, months, today=date(2001, 1, 7)
     )
 
     with pytest.raises(DrawNotFound):
@@ -871,6 +843,29 @@ def test_resolve_end_without_preceding_draw_raises_after_scan_window(
         *((2024, month) for month in range(12, 5, -1)),
     ]
     assert (diagnostics, fetched) == ([], [])
+
+
+def _strict_month_lookup(
+    expected_months: list[tuple[int, int]],
+    months: dict[tuple[int, int], list[DatepickerEntry]],
+    *,
+    today: date,
+) -> tuple[Dependencies, list[tuple[int, int]]]:
+    calls: list[tuple[int, int]] = []
+
+    def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
+        assert len(calls) < len(expected_months), "month thirteen must not be requested"
+        assert (year, month) == expected_months[len(calls)]
+        calls.append((year, month))
+        return list(months.get((year, month), []))
+
+    dependencies = Dependencies(
+        fetch_draw=_no_fetch_draw(),
+        fetch_month_entries=fetch_month_entries,
+        clock=lambda: today,
+        diagnostic=lambda message: None,
+    )
+    return dependencies, calls
 
 
 def _no_fetch_draw() -> Callable[[int], Draw]:
