@@ -1,7 +1,7 @@
 """Public contract tests for Period collection in stryktips.collection.
 
-Collection is exercised through ``collect_period`` with directly constructed
-``Dependencies``, so failures point at the collector rather than CLI wiring.
+Collection is exercised through ``collect_period`` with injected dependencies,
+so failures point at the collector rather than CLI wiring.
 These tests cover successful collection and traversal only; failure and
 diagnostic behavior lives in ``test_period_collection_failures.py``.
 """
@@ -22,14 +22,9 @@ _MULTI_YEAR_MONTHS = [
 def test_collect_period_single_draw_skips_datepicker():
     """A single-draw Period fetches only that draw, never walking the datepicker."""
 
-    def unexpected_lookup(year: int, month: int) -> list[DatepickerEntry]:
-        raise AssertionError("a single-draw Period must not walk the datepicker")
-
-    dependencies = Dependencies(
-        fetch_draw=lambda number: make_draw(draw_number=number),
-        fetch_month_entries=unexpected_lookup,
-        clock=lambda: date(2025, 1, 1),
-        diagnostic=lambda message: None,
+    dependencies = replace(
+        make_dependencies(draws={4900: make_draw(draw_number=4900)}),
+        fetch_month_entries=_unexpected_single_draw_lookup,
     )
 
     draws = collect_period(4900, 4900, dependencies)
@@ -67,17 +62,16 @@ def test_collect_period_walks_across_drawless_months():
         (2020, 6): [DatepickerEntry(date=date(2020, 6, 20), draw_number=4642)],
     }
 
-    def fetch_month_entries(year: int, month: int) -> list[DatepickerEntry]:
-        calls.append((year, month))
-        return list(months.get((year, month), []))
-
-    dependencies = Dependencies(
-        fetch_draw=lambda number: make_draw(
-            draw_number=number, reg_close_time=datetime(2020, 3, 14, 15, 59)
-        ),
-        fetch_month_entries=fetch_month_entries,
-        clock=lambda: date(2020, 3, 14),
-        diagnostic=lambda message: None,
+    dependencies = make_dependencies(
+        months,
+        draws={
+            4641: make_draw(
+                draw_number=4641, reg_close_time=datetime(2020, 3, 14, 15, 59)
+            ),
+            4642: make_draw(draw_number=4642),
+        },
+        today=date(2020, 3, 14),
+        month_calls=calls,
     )
 
     draws = collect_period(4641, 4642, dependencies)
@@ -202,28 +196,7 @@ def test_collect_period_multi_year_overlapping_entries_fetches_each_draw_once():
 
 def test_collect_period_deduplicates_repeated_month_entries():
     """A draw repeated within and across month responses is reported once."""
-    months = {
-        (2025, 1): [
-            DatepickerEntry(date=date(2025, 1, 4), draw_number=4882),
-            DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
-            DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
-        ],
-        (2025, 2): [
-            DatepickerEntry(date=date(2025, 2, 1), draw_number=4884),
-            DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
-        ],
-    }
-
-    dependencies = make_dependencies(
-        months=months,
-        draws={
-            number: make_draw(
-                draw_number=number, reg_close_time=datetime(2025, 1, 4, 15, 59)
-            )
-            for number in (4882, 4883, 4884)
-        },
-        today=date(2025, 1, 4),
-    )
+    dependencies = _overlapping_month_dependencies(today=date(2025, 1, 4))
 
     draws = collect_period(4882, 4884, dependencies)
 
@@ -233,27 +206,8 @@ def test_collect_period_deduplicates_repeated_month_entries():
 def test_collect_period_fetches_repeated_month_entries_once():
     """A draw repeated within and across month responses is fetched once."""
     fetched: list[int] = []
-    months = {
-        (2025, 1): [
-            DatepickerEntry(date=date(2025, 1, 4), draw_number=4882),
-            DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
-            DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
-        ],
-        (2025, 2): [
-            DatepickerEntry(date=date(2025, 2, 1), draw_number=4884),
-            DatepickerEntry(date=date(2025, 1, 11), draw_number=4883),
-        ],
-    }
-    dependencies = make_dependencies(
-        months=months,
-        draws={
-            number: make_draw(
-                draw_number=number, reg_close_time=datetime(2025, 1, 4, 15, 59)
-            )
-            for number in (4882, 4883, 4884)
-        },
-        today=date(2025, 1, 4),
-        fetched=fetched,
+    dependencies = _overlapping_month_dependencies(
+        today=date(2025, 1, 4), fetched=fetched
     )
 
     collect_period(4882, 4884, dependencies)
@@ -263,15 +217,11 @@ def test_collect_period_fetches_repeated_month_entries_once():
 
 def test_collect_period_single_draw_without_close_time_skips_datepicker():
     """A single-draw Period needs no close time and never walks the datepicker."""
-
-    def unexpected_lookup(year: int, month: int) -> list[DatepickerEntry]:
-        raise AssertionError("a single-draw Period must not walk the datepicker")
-
-    dependencies = Dependencies(
-        fetch_draw=lambda number: make_draw(draw_number=number, reg_close_time=None),
-        fetch_month_entries=unexpected_lookup,
-        clock=lambda: date(2025, 1, 1),
-        diagnostic=lambda message: None,
+    dependencies = replace(
+        make_dependencies(
+            draws={4900: make_draw(draw_number=4900, reg_close_time=None)}
+        ),
+        fetch_month_entries=_unexpected_single_draw_lookup,
     )
 
     draws = collect_period(4900, 4900, dependencies)
@@ -333,6 +283,40 @@ def test_collect_period_stops_when_an_entry_exceeds_end_without_warning():
 
     assert [draw.draw_number for draw in draws] == fetched == [4882]
     assert (calls, diagnostics) == ([(2025, 5)], [])
+
+
+def _overlapping_month_dependencies(
+    *, today: date, fetched: list[int] | None = None
+) -> Dependencies:
+    """Draw 4883 appears twice in January and again in February."""
+    repeated = DatepickerEntry(date=date(2025, 1, 11), draw_number=4883)
+    months = {
+        (2025, 1): [
+            DatepickerEntry(date=date(2025, 1, 4), draw_number=4882),
+            repeated,
+            replace(repeated),
+        ],
+        (2025, 2): [
+            DatepickerEntry(date=date(2025, 2, 1), draw_number=4884),
+            replace(repeated),
+        ],
+    }
+    return make_dependencies(
+        months,
+        draws={
+            4882: make_draw(
+                draw_number=4882, reg_close_time=datetime(2025, 1, 4, 15, 59)
+            ),
+            4883: make_draw(draw_number=4883),
+            4884: make_draw(draw_number=4884),
+        },
+        today=today,
+        fetched=fetched,
+    )
+
+
+def _unexpected_single_draw_lookup(year: int, month: int) -> list[DatepickerEntry]:
+    raise AssertionError("a single-draw Period must not walk the datepicker")
 
 
 def _strict_month_fetcher(
