@@ -77,19 +77,14 @@ into one report.
   to stderr: `Note: No draw found for 2025-01-01, using 2025-01-04 (draw 4882)`.
 - When no draw is found within 12 months, the program exits with code 1 and
   prints a message to stderr.
-- `--start-draw`/`--end-draw` print a prediction-quality report to stdout: a
-  summary line with the eligible/excluded match counts, then one row per 10%-wide
-  probability
-  bucket. Each eligible match contributes three probabilities (home, draw, away),
-  each bucketed into its own `[low, high)` decade; a bucket row shows the count,
-  the mean predicted %, the observed outcome frequency %, and the gap
-  (observed − mean). A match is eligible iff it has a final score and
-  `startOdds`; played-but-odds-less matches count toward the excluded total, and
-  unplayed matches are ignored.
+- `--start-draw`/`--end-draw` print one [prediction-quality report](#prediction-quality-report)
+  for the Period. Played matches with usable `startOdds` are eligible. Played
+  matches without probabilities count as excluded. Unplayed matches are ignored.
+  With no eligible matches, only the counts are shown.
 - `--start-draw`/`--start-date`/`--start-week` without an `--end-*` runs the report
   up to the most recent draw dated on or before today. If that defaulted end is
   before the resolved start (the start is after the most recent draw), the tool
-  prints an empty report (`eligible: 0, excluded: 0`) and exits 0 without fetching
+  prints an empty report (`eligible: 0, excluded: 0, predictions: 0`) and exits 0 without fetching
   the start draw.
   Successful implicit-end resolution itself emits no stderr message, including
   when a start after that end produces an empty report.
@@ -200,7 +195,7 @@ into one report.
   the bound without requiring an exact match. The 12-month limits for resolving
   single-draw/start date or week selectors and backward end searches remain.
 - When the start draw is absent (the API answers 404), the range is empty and
-  the program prints an empty report (`eligible: 0, excluded: 0`) and exits 0.
+  the program prints an empty report (`eligible: 0, excluded: 0, predictions: 0`) and exits 0.
 
 ## Output
 
@@ -230,23 +225,39 @@ The pipe-separated fields are:
 aggregated report. For a single draw, e.g. `--start-draw 4900 --end-draw 4900`:
 
 ```
-eligible: 13, excluded: 0
-0-10: 1 | 8% | 0% | -8%
-10-20: 4 | 17% | 25% | 8%
-20-30: 15 | 25% | 33% | 8%
-30-40: 10 | 36% | 30% | -6%
-40-50: 3 | 42% | 33% | -9%
-50-60: 5 | 56% | 60% | 4%
-70-80: 1 | 79% | 0% | -79%
+eligible: 13, excluded: 0, predictions: 39
+
+Range   | Predictions | Mean predicted | Observed | Gap
+0-10%   |           1 |           7.8% |     0.0% |  -7.8 pp
+10-20%  |           4 |          16.8% |    25.0% |  +8.2 pp
+20-30%  |          15 |          25.5% |    33.3% |  +7.8 pp
+30-40%  |          10 |          35.6% |    30.0% |  -5.6 pp
+40-50%  |           3 |          42.3% |    33.3% |  -8.9 pp
+50-60%  |           5 |          56.0% |    60.0% |  +4.0 pp
+70-80%  |           1 |          79.2% |     0.0% | -79.2 pp
+
+Weighted mean absolute gap: 8.7 pp
+Largest absolute gap: 79.2 pp
 ```
 
-Each eligible match contributes three probabilities — `P(home)`, `P(draw)`,
-`P(away)` — each placed into its own `[low, high)` decade bucket. The **count**
-is the number of probability values in the bucket, the **mean predicted** is the
-average of those probabilities, the **observed** is the share of those values
-whose outcome actually occurred, and the **gap** is observed − mean predicted.
-The summary line counts matches, not probability values. Buckets with a zero
-count are omitted.
+Each eligible match contributes three predictions (home win, draw, away win)
+and one observed occurrence. Predictions are grouped into 10-percentage-point
+bins. Each bin includes its lower bound and excludes its upper bound, except
+that the last bin includes 100%. Empty bins are omitted.
+
+**Mean predicted** averages the probabilities in a bin. **Observed** divides
+the number of outcomes that occurred by the number of predictions in that bin.
+For example, 5 of the 15 predictions in the 20–30% bin came true (33.3%).
+
+**Gap** is observed minus mean predicted, in percentage points (pp). Positive
+gaps mean outcomes occurred more often than predicted. The report rounds only
+for display, so the 40–50% bin shows −8.9 pp even though subtracting the
+displayed percentages gives −9.0 pp.
+
+The **weighted mean absolute gap** averages the size of each bin's gap,
+weighting it by the number of predictions. The **largest absolute gap** shows
+the biggest discrepancy in either direction. Here it comes from the single
+prediction in the 70–80% bin.
 
 ## Development
 

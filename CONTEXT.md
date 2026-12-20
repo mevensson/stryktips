@@ -47,12 +47,24 @@ How well a set of predicted probabilities matches the observed outcome frequenci
 _Avoid_: Calibration, accuracy, reliability
 
 **Eligible Match**:
-A played Match with `startOdds` (hence an `OutcomeProbability`) that contributes its realized-outcome probability to a report bucket.
+A played Match with Outcome Probabilities. It contributes three predictions (home win, draw and away win) and exactly one observed occurrence to the Prediction Quality report.
 _Avoid_: Qualifying match, included match
 
 **Excluded Match**:
-A played Match without `startOdds`, so no `OutcomeProbability` exists; counted in the prediction-quality report's excluded summary line rather than contributing a probability. Unplayed matches are silently ignored, not counted.
+A played Match without Outcome Probabilities. It counts toward the excluded total and contributes no predictions. Unplayed Matches are ignored.
 _Avoid_: Dropped match, odds-less match
+
+**Prediction**:
+One Outcome Probability for one possible Match result. Several predictions from the same Match can fall in the same bin.
+
+**Signed Gap**:
+The observed frequency in a bin minus its mean predicted probability, in percentage points. A positive gap means the outcomes occurred more often than predicted.
+
+**Weighted Mean Absolute Gap**:
+The average magnitude of the Signed Gaps across the Period, weighting each bin by its prediction count.
+
+**Largest Absolute Gap**:
+The greatest magnitude of any bin's Signed Gap in the Period.
 
 **Period**:
 Draws within inclusive numeric bounds, from a start Draw through an upper draw-number bound, treated as a single statistical sample. A Period may span any duration. Gaps are allowed; the upper bound need not identify an existing Draw.
