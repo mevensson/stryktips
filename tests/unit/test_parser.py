@@ -1,19 +1,8 @@
 """Unit tests for the stryktips argument parser."""
 
-import argparse
-
 import pytest
 
 from stryktips import create_parser
-
-
-def test_create_parser_returns_argparse_parser():
-    """create_parser exposes the argparse parser interface."""
-    # Act
-    parser = create_parser()
-
-    # Assert
-    assert isinstance(parser, argparse.ArgumentParser)
 
 
 def test_create_parser_uses_program_name():
@@ -25,25 +14,12 @@ def test_create_parser_uses_program_name():
     assert parser.prog == "stryktips.py"
 
 
-def test_create_parser_provides_description():
-    """The parser provides a description for CLI help."""
-    # Act
+def test_create_parser_help_includes_description():
     parser = create_parser()
 
-    # Assert
-    assert parser.description is not None
+    help_text = parser.format_help()
 
-
-def test_create_parser_has_draw_argument():
-    """--draw parses to an integer draw number."""
-    # Arrange
-    parser = create_parser()
-
-    # Act
-    args = parser.parse_args(["--draw", "1"])
-
-    # Assert
-    assert args.draw == 1
+    assert "Stryktips command line interface." in help_text
 
 
 def test_create_parser_accepts_integer_draw():
@@ -58,14 +34,13 @@ def test_create_parser_accepts_integer_draw():
     assert args.draw == 4900
 
 
-def test_create_parser_draw_is_required():
-    """Invoking the parser with no arguments exits with an error."""
-    # Arrange
+def test_create_parser_requires_display_or_start_selector():
     parser = create_parser()
 
-    # Act / Assert
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         parser.parse_args([])
+
+    assert exc.value.code == 2
 
 
 def test_create_parser_has_date_argument():
