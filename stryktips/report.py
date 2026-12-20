@@ -57,7 +57,7 @@ class _BucketRow:
         return Decimal(self.observed) * 100 / self.count
 
     @property
-    def gap_percent(self) -> Decimal:
+    def gap_points(self) -> Decimal:
         return (self.observed - self.total) * 100 / self.count
 
 
@@ -118,22 +118,33 @@ def _format_bucket_report(
     buckets: list[BucketStats], eligible: int, excluded: int
 ) -> str:
     """Return a report string of the summary line and non-empty probability buckets."""
-    lines = []
-    predictions = 0
-    for index, stats in enumerate(buckets):
-        if not stats.is_empty():
-            row = stats.row_statistics()
-            predictions += row.count
-            lines.append(_format_bucket_row(index, row))
-    if lines:
-        lines.insert(0, "\nRange   | Predictions | Mean predicted | Observed | Gap")
+    rows = [
+        (index, stats.row_statistics())
+        for index, stats in enumerate(buckets)
+        if not stats.is_empty()
+    ]
+    predictions = sum(row.count for _, row in rows)
     summary = f"eligible: {eligible}, excluded: {excluded}, predictions: {predictions}"
-    return "\n".join([summary, *lines])
+    if not rows:
+        return summary
+    weighted = sum(abs(row.observed - row.total) for _, row in rows) * 100 / predictions
+    largest = max(abs(row.gap_points) for _, row in rows)
+    return "\n".join(
+        [
+            summary,
+            "",
+            "Range   | Predictions | Mean predicted | Observed | Gap",
+            *(_format_bucket_row(index, row) for index, row in rows),
+            "",
+            f"Weighted mean absolute gap: {weighted:.1f} pp",
+            f"Largest absolute gap: {largest:.1f} pp",
+        ]
+    )
 
 
 def _format_bucket_row(index: int, row: _BucketRow) -> str:
     label = f"{index * 10}-{(index + 1) * 10}%"
     return (
         f"{label:<7} | {row.count:>11} | {row.mean_percent:>13.1f}% | "
-        f"{row.observed_percent:>7.1f}% | {row.gap_percent:>+5.1f} pp"
+        f"{row.observed_percent:>7.1f}% | {row.gap_points:>+5.1f} pp"
     )
