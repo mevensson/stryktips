@@ -64,11 +64,10 @@ def test_main_draw_flag_resolves_without_datepicker_or_clock(capsys):
         raise AssertionError("--draw must not consult the datepicker")
 
     clock = Mock(return_value=_FIXED_TODAY)
-    dependencies = Dependencies(
-        fetch_draw=lambda number: make_draw(draw_number=number),
+    dependencies = replace(
+        make_dependencies(draws={4900: make_draw(draw_number=4900)}),
         fetch_month_entries=unexpected_lookup,
         clock=clock,
-        diagnostic=lambda message: None,
     )
 
     exit_code = run_main(dependencies, ["--draw", "4900"])
@@ -126,11 +125,7 @@ def test_main_week_flag_resolves_and_displays_the_draw(capsys):
 
 def test_main_start_draw_end_draw_prints_bucket_report(capsys):
     """--start-draw/--end-draw prints the bucket report for the single draw."""
-    dependencies = make_dependencies(
-        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
-        draws={4900: make_draw(draw_number=4900)},
-        today=date(2025, 5, 20),
-    )
+    dependencies = _may_10_draw_dependencies(today=date(2025, 5, 20))
 
     exit_code = run_main(dependencies, ["--start-draw", "4900", "--end-draw", "4900"])
     captured = capsys.readouterr()
@@ -167,12 +162,13 @@ def test_main_start_draw_end_draw_prints_single_aggregated_report(capsys):
 
 
 def test_main_reports_week_bound_fallbacks_in_order(capsys):
-    dependencies = create_dependencies(
-        fetch_draw=lambda number: make_draw(draw_number=number),
-        fetch_month_entries=make_dependencies(
-            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 17), draw_number=4901)]}
-        ).fetch_month_entries,
-        clock=lambda: date(2025, 5, 27),
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 17), draw_number=4901)]},
+            draws={4901: make_draw(draw_number=4901)},
+            today=date(2025, 5, 27),
+        ),
+        diagnostic=create_dependencies().diagnostic,
     )
 
     exit_code = run_main(
@@ -212,10 +208,10 @@ def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
             raise DrawNotFoundError("404 Client Error")
         return draws[number]
 
-    dependencies = create_dependencies(
+    dependencies = replace(
+        make_dependencies(month, today=date(2025, 1, 20)),
         fetch_draw=fetch_draw,
-        fetch_month_entries=make_dependencies(month).fetch_month_entries,
-        clock=lambda: date(2025, 1, 20),
+        diagnostic=create_dependencies().diagnostic,
     )
 
     exit_code = run_main(dependencies, ["--start-draw", "4882", "--end-draw", "4884"])
@@ -259,13 +255,12 @@ def test_main_start_draw_end_draw_reports_network_error_to_stderr(capsys):
     def raise_network(number: int) -> Draw:
         raise RequestException("connection refused")
 
-    dependencies = Dependencies(
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
+            today=date(2025, 5, 20),
+        ),
         fetch_draw=raise_network,
-        fetch_month_entries=make_dependencies(
-            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]}
-        ).fetch_month_entries,
-        clock=lambda: date(2025, 5, 20),
-        diagnostic=lambda message: None,
     )
 
     exit_code = run_main(dependencies, ["--start-draw", "4900", "--end-draw", "4900"])
@@ -324,11 +319,7 @@ def test_main_start_draw_after_default_end_prints_empty_report_without_fetch(cap
 
 def test_main_start_date_end_draw_prints_report(capsys):
     """--start-date/--end-draw prints the report for the resolved start draw."""
-    dependencies = make_dependencies(
-        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
-        draws={4900: make_draw(draw_number=4900)},
-        today=date(2025, 6, 1),
-    )
+    dependencies = _may_10_draw_dependencies(today=date(2025, 6, 1))
 
     exit_code = run_main(
         dependencies, ["--start-date", "2025-05-10", "--end-draw", "4900"]
@@ -437,11 +428,7 @@ def test_main_resolved_start_after_end_fails_without_fetching(
 
 def test_main_start_draw_end_date_prints_report(capsys):
     """--start-draw/--end-date prints the report for the resolved end draw."""
-    dependencies = make_dependencies(
-        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
-        draws={4900: make_draw(draw_number=4900)},
-        today=date(2025, 6, 1),
-    )
+    dependencies = _may_10_draw_dependencies(today=date(2025, 6, 1))
 
     exit_code = run_main(
         dependencies, ["--start-draw", "4900", "--end-date", "2025-05-10"]
@@ -595,11 +582,9 @@ def test_main_returns_network_error_to_stderr(capsys):
     def raise_network(number: int) -> Draw:
         raise RequestException("connection refused")
 
-    dependencies = Dependencies(
+    dependencies = replace(
+        make_dependencies(today=_FIXED_TODAY),
         fetch_draw=raise_network,
-        fetch_month_entries=lambda year, month: [],
-        clock=lambda: _FIXED_TODAY,
-        diagnostic=lambda message: None,
     )
 
     exit_code = run_main(dependencies, ["--draw", "4900"])
@@ -708,3 +693,11 @@ def test_main_end_week_takes_precedence_over_end_draw(capsys):
     assert exit_code == 0
     assert fetched == [4900]
     assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
+
+
+def _may_10_draw_dependencies(*, today: date) -> Dependencies:
+    return make_dependencies(
+        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
+        draws={4900: make_draw(draw_number=4900)},
+        today=today,
+    )
