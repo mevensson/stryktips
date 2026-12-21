@@ -125,8 +125,15 @@ def test_main_week_flag_resolves_and_displays_the_draw(capsys):
 
 
 @pytest.mark.parametrize("suffix", ["", ".1"], ids=["unindexed", "indexed"])
-@pytest.mark.parametrize("flag", ["--week", "--start-week", "--end-week"])
-def test_main_last_representable_week_handles_calendar_limit(flag, suffix, capsys):
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["fetch", "--week"],
+        ["check-odds", "--start-week"],
+        ["check-odds", "--start-draw", "4900", "--end-week"],
+    ],
+)
+def test_main_last_representable_week_handles_calendar_limit(args, suffix, capsys):
     week = f"9999.52{suffix}"
     month_calls: list[tuple[int, int]] = []
     fetched: list[int] = []
@@ -137,18 +144,13 @@ def test_main_last_representable_week_handles_calendar_limit(flag, suffix, capsy
         month_calls=month_calls,
         fetched=fetched,
     )
-    argv = (
-        ["check-odds", "--start-draw", "4900", flag, week]
-        if flag == "--end-week"
-        else ["fetch" if flag == "--week" else "check-odds", flag, week]
-    )
 
-    exit_code = run_main(dependencies, argv)
+    exit_code = run_main(dependencies, [*args, week])
     captured = capsys.readouterr()
 
     expected = (
         (0, _DEFAULT_DRAW_REPORT, "", [(2025, 5)], [4900])
-        if flag == "--end-week"
+        if args[-1] == "--end-week"
         else (
             1,
             "",
@@ -161,7 +163,7 @@ def test_main_last_representable_week_handles_calendar_limit(flag, suffix, capsy
 
 
 def test_main_start_draw_end_draw_prints_bucket_report(capsys):
-    """check-odds --start-draw/--end-draw prints the bucket report for the single draw."""
+    """Equal draw bounds produce a single-draw report."""
     dependencies = _may_10_draw_dependencies(today=date(2025, 5, 20))
 
     exit_code = run_main(
@@ -334,7 +336,7 @@ def test_main_start_draw_end_draw_reports_network_error_to_stderr(capsys):
 
 
 def test_main_start_draw_without_end_draw_uses_default_end(capsys):
-    """check-odds --start-draw without an end defaults to the latest draw on or before today."""
+    """An omitted end defaults to the latest draw on or before today."""
     dependencies = make_dependencies(
         {
             (2025, 5): [
@@ -380,7 +382,7 @@ def test_main_start_draw_after_default_end_prints_empty_report_without_fetch(cap
 
 
 def test_main_start_date_end_draw_prints_report(capsys):
-    """check-odds --start-date/--end-draw prints the report for the resolved start draw."""
+    """The report includes the draw resolved from the start date."""
     dependencies = _may_10_draw_dependencies(today=date(2025, 6, 1))
 
     exit_code = run_main(
@@ -489,7 +491,7 @@ def test_main_resolved_start_after_end_fails_without_fetching(
 
 
 def test_main_start_draw_end_date_prints_report(capsys):
-    """check-odds --start-draw/--end-date prints the report for the resolved end draw."""
+    """The report includes the draw resolved from the end date."""
     dependencies = _may_10_draw_dependencies(today=date(2025, 6, 1))
 
     exit_code = run_main(

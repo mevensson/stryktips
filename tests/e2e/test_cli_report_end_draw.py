@@ -16,7 +16,7 @@ def test_end_draw_below_latest_stops_spanning_report_inclusively(svenska_spel, c
     """An explicit end at 4883 includes it but excludes eligible draw 4884."""
     inject_clock(date(2025, 1, 20))
 
-    exit_code = main(["--start-draw", "4881", "--end-draw", "4883"])
+    exit_code = main(["check-odds", "--start-draw", "4881", "--end-draw", "4883"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -33,7 +33,7 @@ def test_future_end_draw_clamps_to_latest_available_draw(svenska_spel, capsys):
     """A future numeric end silently aggregates through draw 4884 on January 20."""
     inject_clock(date(2025, 1, 20))
 
-    exit_code = main(["--start-draw", "4881", "--end-draw", "4999"])
+    exit_code = main(["check-odds", "--start-draw", "4881", "--end-draw", "4999"])
     captured = capsys.readouterr()
 
     assert exit_code == 0

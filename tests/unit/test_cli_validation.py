@@ -11,6 +11,20 @@ from tests.builders import make_dependencies
 from tests.cli_harness import run_main
 
 
+@pytest.mark.parametrize("command", [[], ["fetch"], ["check-odds"]])
+def test_main_help_exits_successfully_before_lookup(command, capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
+    with pytest.raises(SystemExit) as exc:
+        run_main(dependencies, [*command, "--help"])
+    captured = capsys.readouterr()
+
+    assert (exc.value.code, captured.err, fetched, month_calls) == (0, "", [], [])
+    assert "usage:" in captured.out
+
+
 @pytest.mark.parametrize(
     "argv",
     [
@@ -193,7 +207,9 @@ def test_main_requires_known_command_before_lookup(argv, capsys):
     captured = capsys.readouterr()
 
     assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
-    assert "usage: stryktips.py [-h] {fetch,check-odds}" in captured.err
+    assert "usage: stryktips.py [-h] {fetch,check-odds}" in " ".join(
+        captured.err.split()
+    )
 
 
 @pytest.mark.parametrize(

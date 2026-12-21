@@ -2,8 +2,8 @@ from stryktips import main
 
 
 def test_draw_4900_displays_13_matches(svenska_spel, capsys):
-    """--draw 4900 displays the header and all 13 matches."""
-    exit_code = main(["--draw", "4900"])
+    """fetch --draw 4900 displays the header and all 13 matches."""
+    exit_code = main(["fetch", "--draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 0

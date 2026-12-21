@@ -20,7 +20,7 @@ from tests.e2e.report_support import (
 
 
 def test_start_draw_without_end_draw_defaults_to_most_recent_draw(svenska_spel, capsys):
-    """--start-draw 4881 (no --end-draw) runs up to the most recent draw before today.
+    """check-odds --start-draw 4881 runs through the latest draw on or before today.
 
     With "today" pinned to 2025-01-20, the defaulted end resolves to draw 4884
     (the latest datepicker entry on or before that date; the Feb 1 entry 4886 is
@@ -29,7 +29,7 @@ def test_start_draw_without_end_draw_defaults_to_most_recent_draw(svenska_spel, 
     """
     inject_clock(date(2025, 1, 20))
 
-    exit_code = main(["--start-draw", "4881"])
+    exit_code = main(["check-odds", "--start-draw", "4881"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -43,7 +43,7 @@ def test_start_draw_without_end_draw_defaults_to_most_recent_draw(svenska_spel, 
 
 
 def test_start_draw_after_most_recent_draw_prints_empty_report(svenska_spel, capsys):
-    """--start-draw 4900 (no --end-draw) after the latest draw prints an empty report.
+    """Starting after the latest draw with no end bound prints an empty report.
 
     With "today" pinned to 2025-01-20, the defaulted end resolves to draw 4884
     (the latest datepicker entry on or before that date). The start 4900 is
@@ -52,7 +52,7 @@ def test_start_draw_after_most_recent_draw_prints_empty_report(svenska_spel, cap
     """
     inject_clock(date(2025, 1, 20))
 
-    exit_code = main(["--start-draw", "4900"])
+    exit_code = main(["check-odds", "--start-draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -62,10 +62,10 @@ def test_start_draw_after_most_recent_draw_prints_empty_report(svenska_spel, cap
 
 
 def test_start_date_resolves_to_draw(svenska_spel, capsys):
-    """--start-date 2025-05-10 --end-draw 4900 reuses the date resolver."""
+    """check-odds --start-date 2025-05-10 --end-draw 4900 reuses the date resolver."""
     inject_clock(date(2025, 5, 20))
 
-    exit_code = main(["--start-date", "2025-05-10", "--end-draw", "4900"])
+    exit_code = main(["check-odds", "--start-date", "2025-05-10", "--end-draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -75,7 +75,7 @@ def test_start_date_resolves_to_draw(svenska_spel, capsys):
 
 @pytest.mark.parametrize("end_date", ["2025-05-10", "2025-05-11"])
 def test_end_date_resolves_to_draw(svenska_spel, capsys, end_date):
-    """--start-draw 4900 --end-date resolves to the latest draw on or before the bound.
+    """The end date resolves to the latest draw on or before the bound.
 
     With "today" pinned to 2025-06-01, both an exact-date bound (2025-05-10) and
     a non-draw bound (2025-05-11) resolve to draw 4900. The later draw 4901 is
@@ -84,7 +84,7 @@ def test_end_date_resolves_to_draw(svenska_spel, capsys, end_date):
     """
     inject_clock(date(2025, 6, 1))
 
-    exit_code = main(["--start-draw", "4900", "--end-date", end_date])
+    exit_code = main(["check-odds", "--start-draw", "4900", "--end-date", end_date])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -97,7 +97,7 @@ def test_end_date_resolves_to_draw(svenska_spel, capsys, end_date):
 
 
 def test_future_end_date_clamps_to_today(svenska_spel, capsys):
-    """--start-draw 4900 --end-date 2025-06-01 clamps a future bound to today.
+    """A future end date is capped at today.
 
     With "today" pinned to 2025-05-10, the June bound is capped at today and
     resolves to draw 4900, the draw dated exactly today. The later draws already
@@ -106,7 +106,7 @@ def test_future_end_date_clamps_to_today(svenska_spel, capsys):
     """
     inject_clock(date(2025, 5, 10))
 
-    exit_code = main(["--start-draw", "4900", "--end-date", "2025-06-01"])
+    exit_code = main(["check-odds", "--start-draw", "4900", "--end-date", "2025-06-01"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -119,10 +119,10 @@ def test_future_end_date_clamps_to_today(svenska_spel, capsys):
 
 
 def test_start_week_resolves_to_draw(svenska_spel, capsys):
-    """--start-week 2025.19 --end-draw 4900 reuses the week resolver."""
+    """check-odds --start-week 2025.19 --end-draw 4900 reuses the week resolver."""
     inject_clock(date(2025, 5, 20))
 
-    exit_code = main(["--start-week", "2025.19", "--end-draw", "4900"])
+    exit_code = main(["check-odds", "--start-week", "2025.19", "--end-draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -141,7 +141,7 @@ def test_historical_end_date_searches_back_across_empty_months(svenska_spel, cap
     """
     inject_clock(date(2020, 6, 1))
 
-    exit_code = main(["--start-draw", "4641", "--end-date", "2020-05-15"])
+    exit_code = main(["check-odds", "--start-draw", "4641", "--end-date", "2020-05-15"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -156,7 +156,7 @@ def test_historical_end_date_searches_back_across_empty_months(svenska_spel, cap
 
 
 def test_start_date_forward_scans_across_empty_months(svenska_spel, capsys):
-    """--start-date 2020-04-01 --end-draw 4642 forward-scans empty months.
+    """check-odds --start-date 2020-04-01 --end-draw 4642 forward-scans empty months.
 
     April and May 2020 have no draws, so the date resolver forward-scans to
     June, resolving draw 4642 (dated 2020-06-20). A fallback note is printed on
@@ -164,7 +164,7 @@ def test_start_date_forward_scans_across_empty_months(svenska_spel, capsys):
     after the resolved end.
     """
     inject_clock(date(2020, 6, 20))
-    exit_code = main(["--start-date", "2020-04-01", "--end-draw", "4642"])
+    exit_code = main(["check-odds", "--start-date", "2020-04-01", "--end-draw", "4642"])
     captured = capsys.readouterr()
 
     assert exit_code == 0

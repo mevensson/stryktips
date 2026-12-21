@@ -1,50 +1,66 @@
 import os
+import re
 import subprocess
 import sys
 
-_EXPECTED_OPTIONS = """\
-  -h, --help            show this help message and exit
-  --draw DRAW           Draw number for Stryktipset data
-  --date DATE           Calendar date (YYYY-MM-DD) of the draw
-  --week WEEK           ISO week (YYYY.WW[.N]) of the draw
-  --start-draw START_DRAW
-                        Start draw number for the prediction-quality report
-  --start-date START_DATE
-                        Calendar date (YYYY-MM-DD) of the report start draw
-  --start-week START_WEEK
-                        ISO week (YYYY.WW[.N]) of the report start draw
-  --end-draw END_DRAW   End draw number for the prediction-quality report
-  --end-date END_DATE   Calendar date (YYYY-MM-DD) of the report end draw
-  --end-week END_WEEK   ISO week (YYYY.WW[.N]) of the report end draw
-  --sigma SIGMA         Report bin precision in standard deviations (default:
-                        2.0)
-"""
+
+def test_top_level_help_describes_both_commands():
+    help_text = _help()
+
+    assert "{fetch,check-odds}" in help_text
+    assert re.search(r"fetch\s+Display a single Draw", help_text)
+    assert re.search(r"check-odds\s+Report Prediction Quality", help_text)
+    assert _options(help_text) == ["--help"]
 
 
-def test_cli_help_shows_usage_and_exits_zero():
-    result = subprocess.run(
-        [sys.executable, "stryktips.py", "--help"],
-        capture_output=True,
-        text=True,
-        check=True,
+def test_fetch_help_lists_only_draw_selectors_in_order():
+    help_text = _help("fetch")
+
+    assert _options(help_text) == ["--help", "--draw", "--date", "--week"]
+    assert "(--draw DRAW | --date DATE | --week WEEK)" in " ".join(help_text.split())
+    assert "YYYY-MM-DD" in help_text
+    assert "YYYY.WW[.N]" in help_text
+    assert "on or after" in " ".join(help_text.split())
+
+
+def test_check_odds_help_lists_bounds_then_precision_target():
+    help_text = _help("check-odds")
+
+    assert _options(help_text) == [
+        "--help",
+        "--start-draw",
+        "--start-date",
+        "--start-week",
+        "--end-draw",
+        "--end-date",
+        "--end-week",
+        "--sigma",
+    ]
+    text = " ".join(help_text.split())
+    assert (
+        "(--start-draw START_DRAW | --start-date START_DATE | --start-week START_WEEK)"
+        in text
     )
+    assert "[--end-draw END_DRAW | --end-date END_DATE | --end-week END_WEEK]" in text
+    assert "YYYY-MM-DD" in text
+    assert "YYYY.WW[.N]" in text
+    assert "on or before today" in text
+    assert "positive finite decimal" in text.lower()
+    assert "default: 2.0" in text
 
-    assert result.returncode == 0, (
-        f"Expected CLI help to exit with code 0; got {result.returncode}."
-    )
-    assert "usage:" in result.stdout.lower(), "Help output should include usage text."
-    assert "--help" in result.stdout, "Help output should mention the --help option."
 
-
-def test_cli_help_lists_options_in_exact_declared_order():
+def _help(*command: str) -> str:
     result = subprocess.run(
-        [sys.executable, "stryktips.py", "--help"],
+        [sys.executable, "stryktips.py", *command, "--help"],
         capture_output=True,
         text=True,
         check=True,
         env={**os.environ, "COLUMNS": "80"},
     )
+    assert result.stderr == ""
+    assert result.stdout.startswith("usage: stryktips.py")
+    return result.stdout
 
-    options_section = result.stdout.split("options:\n", 1)[1]
 
-    assert options_section == _EXPECTED_OPTIONS
+def _options(help_text: str) -> list[str]:
+    return re.findall(r"^  (?:-h, )?(--[\w-]+)", help_text, re.MULTILINE)
