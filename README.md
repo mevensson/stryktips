@@ -87,6 +87,12 @@ The command explains why it cannot build a system if odds or public shares
 are missing, a match was unplayed or decided by lottery, or too few rows
 qualify. It keeps both the requested size and the profit threshold fixed.
 
+An asterisk beside a selected row means it would fail qualification if
+payments above the available tier pool were omitted. The forecast includes
+those payments in full. A zero public hit fraction makes that payment
+unknown. If it affects 10–12 correct, the row cannot qualify. If it affects
+only 13 correct, the row can qualify and its RowValuation reads `N/A`.
+
 ### `check-odds`
 
 Choose exactly one start bound and at most one end bound. Both are inclusive.
