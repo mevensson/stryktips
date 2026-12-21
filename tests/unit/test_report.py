@@ -396,8 +396,8 @@ def test_all_three_normalized_predictions_in_one_cell_guarantee_one_hit():
 
     report = format_aggregate_report([draw])
 
-    assert [row[:7] for row in _rows(report)] == [
-        ("0-100%", "3", "33.3%", "33.3%", "+0.0 pp", "N/A", "N/A")
+    assert _rows(report) == [
+        ("0-100%", "3", "33.3%", "33.3%", "+0.0 pp", "N/A", "N/A", "33.3%–33.3%")
     ]
 
 
@@ -445,6 +445,55 @@ def test_aggregate_report_prints_corrected_intervals_for_shared_match_prediction
         .strip(),
         [row[-1] for row in _rows(report)],
     ) == ("Corrected 95% PI", ["0.0%–25.0%", "50.0%–100.0%"])
+
+
+def test_interval_uses_unequal_match_probabilities_in_the_same_bin():
+    matches = [
+        make_match(
+            home_score=0,
+            away_score=1,
+            outcome_probability=OutcomeProbability(p, p, 1 - 2 * p),
+        )
+        for p in (Decimal("0.0424"), Decimal("0.049"))
+    ]
+
+    report = format_aggregate_report([make_draw(matches=matches)])
+
+    # Both low outcomes occur in different Matches with probability
+    # .0848 × .098 = .0083104, below 1/120. Averaging gives .0914² > 1/120.
+    assert _rows(report)[0][-1] == "0.0%–25.0%"
+
+
+def test_interval_includes_the_first_count_reaching_each_exact_tail_threshold():
+    p = Decimal("0.00625")
+    match = make_match(
+        home_score=0,
+        away_score=1,
+        outcome_probability=OutcomeProbability(p, p, 1 - 2 * p),
+    )
+
+    report = format_aggregate_report([make_draw(matches=[match])])
+
+    # P(0 hits) equals the upper threshold .9875 in the first bin and
+    # the lower threshold .0125 in the second. Both quantiles select zero.
+    assert [row[-1] for row in _rows(report)] == ["0.0%–0.0%", "0.0%–100.0%"]
+
+
+def test_extra_displayed_bins_change_the_correction_for_the_same_predictions():
+    matches = [
+        make_match(
+            home_score=0,
+            away_score=1,
+            outcome_probability=OutcomeProbability(p, p, 1 - 2 * p),
+        )
+        for p in (Decimal("0.05"), Decimal("0.05"), Decimal(0))
+    ]
+
+    two = format_aggregate_report([make_draw(matches=matches[:2])])
+    four = format_aggregate_report([make_draw(matches=matches)])
+
+    # Two hits have probability .01, between the .0125 and .00625 tails.
+    assert (_rows(two)[0][-1], _rows(four)[1][-1]) == ("0.0%–25.0%", "0.0%–50.0%")
 
 
 def _rows(report: str) -> list[tuple[str, ...]]:
