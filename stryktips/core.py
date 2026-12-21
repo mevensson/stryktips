@@ -368,8 +368,6 @@ def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
 def _compare_draw_prizes(selector: DrawSelector, dependencies: Dependencies) -> None:
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
-    if dependencies.fetch_draw_result is None:
-        raise ValueError("Draw result fetching dependency is not configured")
     result = dependencies.fetch_draw_result(number)
     print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
 

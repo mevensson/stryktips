@@ -160,6 +160,4 @@ def _fetch(dependencies: Dependencies, endpoint: str) -> object:
     if endpoint == "draw":
         draw = dependencies.fetch_draw(4900)
         return draw.sales, draw.matches[0].svenska_folket
-    fetch_result = dependencies.fetch_draw_result
-    assert fetch_result is not None, "production result adapter must be wired"
-    return fetch_result(4900)
+    return dependencies.fetch_draw_result(4900)
