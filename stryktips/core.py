@@ -106,18 +106,6 @@ def create_parser() -> argparse.ArgumentParser:
         description="Stryktips command line interface.",
         allow_abbrev=False,
     )
-    parser.set_defaults(
-        draw=None,
-        date=None,
-        week=None,
-        start_draw=None,
-        start_date=None,
-        start_week=None,
-        end_draw=None,
-        end_date=None,
-        end_week=None,
-        sigma=None,
-    )
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser(
         "fetch", help="Display a single Draw", allow_abbrev=False
