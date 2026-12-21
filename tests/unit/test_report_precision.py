@@ -71,7 +71,9 @@ def test_aggregate_report_accepts_edge_exactly_at_precision_target():
     # Moving the edge later makes the 17% singleton fall short.
     lines = report.splitlines()
     edges = [
-        line.split("|")[0].strip() for line in lines if "%" in line and "|" in line
+        line.split("|")[0].strip()
+        for line in lines
+        if "%" in line.split("|")[0] and "|" in line
     ]
     assert (lines[:3], edges) == (
         [
