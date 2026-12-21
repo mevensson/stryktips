@@ -10,8 +10,10 @@ import requests
 from stryktips.models import (
     DatepickerEntry,
     Draw,
+    DrawResult,
     Match,
     Odds,
+    PublishedPrize,
     SvenskaFolket,
 )
 from stryktips.odds import derive_outcome_probability
@@ -39,6 +41,29 @@ def fetch_draw(draw_number: int) -> Draw:
     response = _request_draw(draw_number)
     draw_data = _extract_draw_data(response, draw_number)
     return _parse_draw(draw_data)
+
+
+def fetch_draw_result(draw_number: int) -> DrawResult:
+    """Fetch published prize tiers and lottery-decided events for a Draw."""
+    response = requests.get(f"{_API_DRAWS}/{draw_number}/result", timeout=30)
+    response.raise_for_status()
+    data = response.json().get("result")
+    if data is None:
+        raise ValueError(f"Result for Draw {draw_number} is unavailable")
+    return DrawResult(
+        prizes={
+            13 - tier["winDiv"]: PublishedPrize(
+                amount=_optional_decimal(tier.get("amount")),
+                winners=tier.get("winners"),
+            )
+            for tier in data.get("distribution") or []
+        },
+        lottery_event_numbers=frozenset(
+            event["eventNumber"]
+            for event in data.get("events") or []
+            if event.get("cancelled")
+        ),
+    )
 
 
 def fetch_draws_by_month(year: int, month: int) -> list[DatepickerEntry]:
@@ -79,6 +104,7 @@ def _parse_draw(draw_data: dict[str, Any]) -> Draw:
         matches=matches,
         draw_comment=draw_data.get("drawComment"),
         reg_close_time=_parse_datetime(draw_data.get("regCloseTime")),
+        sales=_optional_decimal(draw_data.get("currentNetSale")),
     )
 
 
@@ -152,7 +178,7 @@ def _parse_scores(match: dict[str, Any]) -> tuple[int | None, int | None]:
 
 def _parse_svenska_folket(event: dict[str, Any]) -> SvenskaFolket | None:
     sf = event.get("svenskaFolket")
-    if sf:
+    if sf and all(sf.get(key) is not None for key in ("one", "x", "two")):
         one, x, two = _parse_three_decimal(sf)
         return SvenskaFolket(one=one, x=x, two=two)
     return None
@@ -179,3 +205,7 @@ def _parse_swedish_decimal(value: object) -> Decimal:
     if value is None:
         return Decimal(0)
     return Decimal(str(value).replace(",", "."))
+
+
+def _optional_decimal(value: object) -> Decimal | None:
+    return None if value is None else _parse_swedish_decimal(value)

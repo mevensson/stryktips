@@ -9,6 +9,9 @@ from stryktips.api import (
     fetch_draw as api_fetch_draw,
 )
 from stryktips.api import (
+    fetch_draw_result as api_fetch_draw_result,
+)
+from stryktips.api import (
     fetch_draws_by_month as api_fetch_month_entries,
 )
 from stryktips.collection import collect_period
@@ -77,7 +80,9 @@ def create_dependencies(
         ),
         clock=date.today if clock is None else clock,
         diagnostic=_diagnostic_to_stderr if diagnostic is None else diagnostic,
-        fetch_draw_result=fetch_draw_result,
+        fetch_draw_result=(
+            api_fetch_draw_result if fetch_draw_result is None else fetch_draw_result
+        ),
     )
 
 
@@ -364,7 +369,7 @@ def _compare_draw_prizes(selector: DrawSelector, dependencies: Dependencies) -> 
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
     if dependencies.fetch_draw_result is None:
-        raise ValueError("Draw result fetching is not yet implemented")
+        raise ValueError("Draw result fetching dependency is not configured")
     result = dependencies.fetch_draw_result(number)
     print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
 

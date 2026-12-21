@@ -39,9 +39,12 @@ def _tier_row(comparison: PrizeComparison, correct: int) -> tuple[str, ...]:
 def _published(prize: PublishedPrize | None) -> tuple[str, str]:
     if prize is None:
         return "N/A", "N/A"
-    amount = (
-        "N/A" if prize.amount is None or prize.winners == 0 else f"{prize.amount:,f}"
-    )
+    if prize.amount is None or prize.winners == 0:
+        amount = "N/A"
+    elif prize.amount == prize.amount.to_integral_value():
+        amount = f"{prize.amount:,.0f}"
+    else:
+        amount = f"{prize.amount:,f}"
     winners = "N/A" if prize.winners is None else f"{prize.winners:,}"
     return amount, winners
 
