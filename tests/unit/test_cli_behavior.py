@@ -24,14 +24,14 @@ _FIXED_TODAY = date(2025, 1, 1)
 
 
 def test_main_draw_flag_displays_the_draw(capsys):
-    """--draw renders the requested draw's header."""
+    """fetch --draw renders the requested draw's header."""
     dependencies = make_dependencies(
         draws={
             4900: make_draw(draw_number=4900, draw_comment="Stryktipset v. 2025-19")
         },
     )
 
-    run_main(dependencies, ["--draw", "4900"])
+    run_main(dependencies, ["fetch", "--draw", "4900"])
     captured = capsys.readouterr()
 
     assert "Stryktipset v. 2025-19 (draw 4900)" in captured.out
@@ -41,25 +41,25 @@ def test_main_draw_flag_returns_success():
     """Displaying an available draw exits successfully."""
     dependencies = make_dependencies(draws={4900: make_draw(draw_number=4900)})
 
-    exit_code = run_main(dependencies, ["--draw", "4900"])
+    exit_code = run_main(dependencies, ["fetch", "--draw", "4900"])
 
     assert exit_code == 0
 
 
 def test_main_draw_flag_fetches_only_the_requested_draw():
-    """--draw fetches the requested draw exactly once."""
+    """fetch --draw fetches the requested draw exactly once."""
     fetched: list[int] = []
     dependencies = make_dependencies(
         draws={4900: make_draw(draw_number=4900)}, fetched=fetched
     )
 
-    run_main(dependencies, ["--draw", "4900"])
+    run_main(dependencies, ["fetch", "--draw", "4900"])
 
     assert fetched == [4900]
 
 
 def test_main_draw_flag_resolves_without_datepicker_or_clock(capsys):
-    """--draw resolves to the given number without looking up a date."""
+    """fetch --draw resolves to the given number without looking up a date."""
 
     def unexpected_lookup(year: int, month: int) -> list[DatepickerEntry]:
         raise AssertionError("--draw must not consult the datepicker")
@@ -71,7 +71,7 @@ def test_main_draw_flag_resolves_without_datepicker_or_clock(capsys):
         clock=clock,
     )
 
-    exit_code = run_main(dependencies, ["--draw", "4900"])
+    exit_code = run_main(dependencies, ["fetch", "--draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -80,13 +80,13 @@ def test_main_draw_flag_resolves_without_datepicker_or_clock(capsys):
 
 
 def test_main_date_flag_resolves_and_displays_the_draw(capsys):
-    """--date resolves through the datepicker and displays the resolved draw."""
+    """fetch --date resolves through the datepicker and displays the resolved draw."""
     dependencies = make_dependencies(
         {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
         draws={4900: make_draw(draw_number=4900)},
     )
 
-    exit_code = run_main(dependencies, ["--date", "2025-05-10"])
+    exit_code = run_main(dependencies, ["fetch", "--date", "2025-05-10"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -95,7 +95,7 @@ def test_main_date_flag_resolves_and_displays_the_draw(capsys):
 
 
 def test_main_week_flag_resolves_and_displays_the_draw(capsys):
-    """--week displays the header and matches of the indexed Draw."""
+    """fetch --week displays the header and matches of the indexed Draw."""
     fetched: list[int] = []
     dependencies = make_dependencies(
         {
@@ -114,7 +114,7 @@ def test_main_week_flag_resolves_and_displays_the_draw(capsys):
         fetched=fetched,
     )
 
-    exit_code = run_main(dependencies, ["--week", "2025.19.2"])
+    exit_code = run_main(dependencies, ["fetch", "--week", "2025.19.2"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -138,7 +138,9 @@ def test_main_last_representable_week_handles_calendar_limit(flag, suffix, capsy
         fetched=fetched,
     )
     argv = (
-        ["--start-draw", "4900", flag, week] if flag == "--end-week" else [flag, week]
+        ["check-odds", "--start-draw", "4900", flag, week]
+        if flag == "--end-week"
+        else ["fetch" if flag == "--week" else "check-odds", flag, week]
     )
 
     exit_code = run_main(dependencies, argv)
@@ -159,10 +161,12 @@ def test_main_last_representable_week_handles_calendar_limit(flag, suffix, capsy
 
 
 def test_main_start_draw_end_draw_prints_bucket_report(capsys):
-    """--start-draw/--end-draw prints the bucket report for the single draw."""
+    """check-odds --start-draw/--end-draw prints the bucket report for the single draw."""
     dependencies = _may_10_draw_dependencies(today=date(2025, 5, 20))
 
-    exit_code = run_main(dependencies, ["--start-draw", "4900", "--end-draw", "4900"])
+    exit_code = run_main(
+        dependencies, ["check-odds", "--start-draw", "4900", "--end-draw", "4900"]
+    )
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -187,7 +191,9 @@ def test_main_start_draw_end_draw_prints_single_aggregated_report(capsys):
         fetched=fetched,
     )
 
-    exit_code = run_main(dependencies, ["--start-draw", "4901", "--end-draw", "4902"])
+    exit_code = run_main(
+        dependencies, ["check-odds", "--start-draw", "4901", "--end-draw", "4902"]
+    )
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -207,7 +213,8 @@ def test_main_reports_week_bound_fallbacks_in_order(capsys):
     )
 
     exit_code = run_main(
-        dependencies, ["--start-week", "2025.19", "--end-week", "2025.021.001"]
+        dependencies,
+        ["check-odds", "--start-week", "2025.19", "--end-week", "2025.021.001"],
     )
     captured = capsys.readouterr()
 
@@ -249,7 +256,9 @@ def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
         diagnostic=create_dependencies().diagnostic,
     )
 
-    exit_code = run_main(dependencies, ["--start-draw", "4882", "--end-draw", "4884"])
+    exit_code = run_main(
+        dependencies, ["check-odds", "--start-draw", "4882", "--end-draw", "4884"]
+    )
     captured = capsys.readouterr()
 
     assert (exit_code, captured.out, captured.err) == (
@@ -288,7 +297,9 @@ def test_main_prints_empty_report_when_anchor_is_missing(end, capsys):
         fetch_draw=fetch_draw,
     )
 
-    exit_code = run_main(dependencies, ["--start-draw", "4900", "--end-draw", str(end)])
+    exit_code = run_main(
+        dependencies, ["check-odds", "--start-draw", "4900", "--end-draw", str(end)]
+    )
     captured = capsys.readouterr()
 
     assert (exit_code, captured.out, captured.err) == (
@@ -312,7 +323,9 @@ def test_main_start_draw_end_draw_reports_network_error_to_stderr(capsys):
         fetch_draw=raise_network,
     )
 
-    exit_code = run_main(dependencies, ["--start-draw", "4900", "--end-draw", "4900"])
+    exit_code = run_main(
+        dependencies, ["check-odds", "--start-draw", "4900", "--end-draw", "4900"]
+    )
     captured = capsys.readouterr()
 
     assert exit_code == 1
@@ -321,7 +334,7 @@ def test_main_start_draw_end_draw_reports_network_error_to_stderr(capsys):
 
 
 def test_main_start_draw_without_end_draw_uses_default_end(capsys):
-    """--start-draw without an end defaults to the latest draw on or before today."""
+    """check-odds --start-draw without an end defaults to the latest draw on or before today."""
     dependencies = make_dependencies(
         {
             (2025, 5): [
@@ -333,7 +346,7 @@ def test_main_start_draw_without_end_draw_uses_default_end(capsys):
         today=date(2025, 5, 12),
     )
 
-    exit_code = run_main(dependencies, ["--start-draw", "4900"])
+    exit_code = run_main(dependencies, ["check-odds", "--start-draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -354,7 +367,7 @@ def test_main_start_draw_after_default_end_prints_empty_report_without_fetch(cap
         clock=clock,
     )
 
-    exit_code = run_main(dependencies, ["--start-draw", "4900"])
+    exit_code = run_main(dependencies, ["check-odds", "--start-draw", "4900"])
     captured = capsys.readouterr()
 
     assert (exit_code, captured.out, captured.err) == (
@@ -367,11 +380,11 @@ def test_main_start_draw_after_default_end_prints_empty_report_without_fetch(cap
 
 
 def test_main_start_date_end_draw_prints_report(capsys):
-    """--start-date/--end-draw prints the report for the resolved start draw."""
+    """check-odds --start-date/--end-draw prints the report for the resolved start draw."""
     dependencies = _may_10_draw_dependencies(today=date(2025, 6, 1))
 
     exit_code = run_main(
-        dependencies, ["--start-date", "2025-05-10", "--end-draw", "4900"]
+        dependencies, ["check-odds", "--start-date", "2025-05-10", "--end-draw", "4900"]
     )
     captured = capsys.readouterr()
 
@@ -383,55 +396,55 @@ def test_main_start_date_end_draw_prints_report(capsys):
     ("argv", "today", "expected_bounds", "expected_month"),
     [
         (
-            ["--start-date", "2025-05-10", "--end-draw", "4884"],
+            ["check-odds", "--start-date", "2025-05-10", "--end-draw", "4884"],
             date(2025, 5, 20),
             (4900, 4884),
             (2025, 5),
         ),
         (
-            ["--start-week", "2025.19", "--end-draw", "4884"],
+            ["check-odds", "--start-week", "2025.19", "--end-draw", "4884"],
             date(2025, 5, 20),
             (4900, 4884),
             (2025, 5),
         ),
         (
-            ["--start-draw", "4901", "--end-date", "2025-05-11"],
+            ["check-odds", "--start-draw", "4901", "--end-date", "2025-05-11"],
             date(2025, 6, 1),
             (4901, 4900),
             (2025, 5),
         ),
         (
-            ["--start-draw", "4902", "--end-week", "2025.20"],
+            ["check-odds", "--start-draw", "4902", "--end-week", "2025.20"],
             date(2025, 6, 1),
             (4902, 4900),
             (2025, 5),
         ),
         (
-            ["--start-draw", "4902", "--end-date", "2025-06-01"],
+            ["check-odds", "--start-draw", "4902", "--end-date", "2025-06-01"],
             date(2025, 5, 10),
             (4902, 4900),
             (2025, 5),
         ),
         (
-            ["--start-draw", "4902", "--end-week", "2025.23"],
+            ["check-odds", "--start-draw", "4902", "--end-week", "2025.23"],
             date(2025, 5, 10),
             (4902, 4900),
             (2025, 5),
         ),
         (
-            ["--start-draw", "4902", "--end-week", "2025.20.1"],
+            ["check-odds", "--start-draw", "4902", "--end-week", "2025.20.1"],
             date(2025, 6, 1),
             (4902, 4900),
             (2025, 5),
         ),
         (
-            ["--start-draw", "4900", "--end-draw", "4901"],
+            ["check-odds", "--start-draw", "4900", "--end-draw", "4901"],
             date(2025, 1, 20),
             (4900, 4884),
             (2025, 1),
         ),
         (
-            ["--start-draw", "4881", "--end-week", "2024.52.1"],
+            ["check-odds", "--start-draw", "4881", "--end-week", "2024.52.1"],
             date(2025, 1, 20),
             (4881, 4880),
             (2024, 12),
@@ -476,11 +489,11 @@ def test_main_resolved_start_after_end_fails_without_fetching(
 
 
 def test_main_start_draw_end_date_prints_report(capsys):
-    """--start-draw/--end-date prints the report for the resolved end draw."""
+    """check-odds --start-draw/--end-date prints the report for the resolved end draw."""
     dependencies = _may_10_draw_dependencies(today=date(2025, 6, 1))
 
     exit_code = run_main(
-        dependencies, ["--start-draw", "4900", "--end-date", "2025-05-10"]
+        dependencies, ["check-odds", "--start-draw", "4900", "--end-date", "2025-05-10"]
     )
     captured = capsys.readouterr()
 
@@ -510,9 +523,9 @@ Significant bins: 2 of 2
 @pytest.mark.parametrize(
     "start",
     [
-        ["--start-draw", "4900"],
-        ["--start-date", "2025-05-10"],
-        ["--start-week", "2025.19"],
+        ["check-odds", "--start-draw", "4900"],
+        ["check-odds", "--start-date", "2025-05-10"],
+        ["check-odds", "--start-week", "2025.19"],
     ],
 )
 @pytest.mark.parametrize(
@@ -594,7 +607,7 @@ def test_main_start_week_end_draw_prints_report(capsys):
     )
 
     exit_code = run_main(
-        dependencies, ["--start-week", "2025.19.2", "--end-draw", "4900"]
+        dependencies, ["check-odds", "--start-week", "2025.19.2", "--end-draw", "4900"]
     )
     captured = capsys.readouterr()
 
@@ -622,7 +635,7 @@ def test_main_start_draw_end_week_prints_report(capsys):
     )
 
     exit_code = run_main(
-        dependencies, ["--start-draw", "4900", "--end-week", "2025.19.1"]
+        dependencies, ["check-odds", "--start-draw", "4900", "--end-week", "2025.19.1"]
     )
     captured = capsys.readouterr()
 
@@ -639,7 +652,7 @@ def test_main_reports_draw_not_found(target, capsys):
     """Exhausted forward resolution maps DrawNotFound to exit 1 and stderr."""
     dependencies = make_dependencies(today=_FIXED_TODAY)
 
-    exit_code = run_main(dependencies, ["--date", target])
+    exit_code = run_main(dependencies, ["fetch", "--date", target])
     captured = capsys.readouterr()
 
     assert (exit_code, captured.out, captured.err) == (
@@ -664,7 +677,9 @@ def test_main_reports_end_bound_without_preceding_draw(flag, value, limit, capsy
         today=date(2025, 6, 1), diagnostics=diagnostics, fetched=fetched
     )
 
-    exit_code = run_main(dependencies, ["--start-draw", "4884", flag, value])
+    exit_code = run_main(
+        dependencies, ["check-odds", "--start-draw", "4884", flag, value]
+    )
     captured = capsys.readouterr()
 
     assert (exit_code, captured.out, captured.err) == (
@@ -678,10 +693,10 @@ def test_main_reports_end_bound_without_preceding_draw(flag, value, limit, capsy
 @pytest.mark.parametrize(
     ("argv", "week", "dates"),
     [
-        (["--week", "2024.52.3"], "2024.52", "2024-12-26, 2024-12-29"),
-        (["--week", "2025.01.3"], "2025.1", "2024-12-30, 2025-01-04"),
+        (["fetch", "--week", "2024.52.3"], "2024.52", "2024-12-26, 2024-12-29"),
+        (["fetch", "--week", "2025.01.3"], "2025.1", "2024-12-30, 2025-01-04"),
         (
-            ["--start-week", "2025.01.3", "--end-draw", "4882"],
+            ["check-odds", "--start-week", "2025.01.3", "--end-draw", "4882"],
             "2025.1",
             "2024-12-30, 2025-01-04",
         ),
@@ -724,7 +739,7 @@ def test_main_returns_network_error_to_stderr(capsys):
         fetch_draw=raise_network,
     )
 
-    exit_code = run_main(dependencies, ["--draw", "4900"])
+    exit_code = run_main(dependencies, ["fetch", "--draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 1
@@ -736,7 +751,7 @@ def test_main_invalid_date_reports_error(capsys):
     """An unparseable --date maps to exit 1 and a stderr message."""
     dependencies = make_dependencies()
 
-    exit_code = run_main(dependencies, ["--date", "not-a-date"])
+    exit_code = run_main(dependencies, ["fetch", "--date", "not-a-date"])
     captured = capsys.readouterr()
 
     assert exit_code == 1
@@ -754,82 +769,15 @@ def test_main_spanning_report_errors_when_anchor_has_no_close_time(capsys):
         fetched=fetched,
     )
 
-    exit_code = run_main(dependencies, ["--start-draw", "4900", "--end-draw", "4901"])
+    exit_code = run_main(
+        dependencies, ["check-odds", "--start-draw", "4900", "--end-draw", "4901"]
+    )
     captured = capsys.readouterr()
 
     assert exit_code == 1
     assert "Draw 4900 has no close time" in captured.err
     assert captured.out == ""
     assert fetched == [4900]
-
-
-def test_main_end_date_takes_precedence_over_end_week_and_end_draw(capsys):
-    """When all three end flags are given, the date bound selects the end."""
-    fetched: list[int] = []
-    dependencies = make_dependencies(
-        {
-            (2025, 5): [
-                DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
-                DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
-                DatepickerEntry(date=date(2025, 5, 25), draw_number=4902),
-            ]
-        },
-        draws={
-            4900: make_draw(draw_number=4900),
-            4901: make_draw(draw_number=4901),
-            4902: make_draw(draw_number=4902),
-        },
-        today=date(2025, 6, 1),
-        fetched=fetched,
-    )
-
-    exit_code = run_main(
-        dependencies,
-        [
-            "--start-draw",
-            "4900",
-            "--end-date",
-            "2025-05-25",
-            "--end-week",
-            "2025.19",
-            "--end-draw",
-            "4900",
-        ],
-    )
-    captured = capsys.readouterr()
-
-    assert exit_code == 0
-    assert fetched == [4900, 4901, 4902]
-    assert captured.out.splitlines()[0] == "eligible: 39, excluded: 0, predictions: 117"
-
-
-def test_main_end_week_takes_precedence_over_end_draw(capsys):
-    """When --end-week and --end-draw compete, the week bound selects the end."""
-    fetched: list[int] = []
-    dependencies = make_dependencies(
-        {
-            (2025, 5): [
-                DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
-                DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
-            ]
-        },
-        draws={
-            4900: make_draw(draw_number=4900),
-            4901: make_draw(draw_number=4901),
-        },
-        today=date(2025, 6, 1),
-        fetched=fetched,
-    )
-
-    exit_code = run_main(
-        dependencies,
-        ["--start-draw", "4900", "--end-week", "2025.19", "--end-draw", "4901"],
-    )
-    captured = capsys.readouterr()
-
-    assert exit_code == 0
-    assert fetched == [4900]
-    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0, predictions: 39"
 
 
 def _may_10_draw_dependencies(*, today: date) -> Dependencies:

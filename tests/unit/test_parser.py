@@ -38,18 +38,18 @@ def test_create_parser_help_includes_description():
 
 
 def test_create_parser_accepts_integer_draw():
-    """--draw parses multi-digit integers without loss."""
+    """fetch --draw parses multi-digit integers without loss."""
     # Arrange
     parser = create_parser()
 
     # Act
-    args = parser.parse_args(["--draw", "4900"])
+    args = parser.parse_args(["fetch", "--draw", "4900"])
 
     # Assert
     assert args.draw == 4900
 
 
-def test_create_parser_requires_display_or_start_selector():
+def test_create_parser_requires_command():
     parser = create_parser()
 
     with pytest.raises(SystemExit) as exc:
@@ -59,24 +59,24 @@ def test_create_parser_requires_display_or_start_selector():
 
 
 def test_create_parser_has_date_argument():
-    """--date parses to a string date value."""
+    """fetch --date parses to a string date value."""
     # Arrange
     parser = create_parser()
 
     # Act
-    args = parser.parse_args(["--date", "2025-05-10"])
+    args = parser.parse_args(["fetch", "--date", "2025-05-10"])
 
     # Assert
     assert args.date == "2025-05-10"
 
 
 def test_create_parser_has_week_argument():
-    """--week parses to a string week value."""
+    """fetch --week parses to a string week value."""
     # Arrange
     parser = create_parser()
 
     # Act
-    args = parser.parse_args(["--week", "2025.19"])
+    args = parser.parse_args(["fetch", "--week", "2025.19"])
 
     # Assert
     assert args.week == "2025.19"
@@ -85,9 +85,15 @@ def test_create_parser_has_week_argument():
 @pytest.mark.parametrize(
     ("argv", "attribute"),
     [
-        (["--week", "02025.001.002"], "week"),
-        (["--start-week", "02025.001.002", "--end-draw", "4900"], "start_week"),
-        (["--start-draw", "4900", "--end-week", "02025.001.002"], "end_week"),
+        (["fetch", "--week", "02025.001.002"], "week"),
+        (
+            ["check-odds", "--start-week", "02025.001.002", "--end-draw", "4900"],
+            "start_week",
+        ),
+        (
+            ["check-odds", "--start-draw", "4900", "--end-week", "02025.001.002"],
+            "end_week",
+        ),
     ],
 )
 def test_create_parser_preserves_raw_week_as_plain_string(argv, attribute):
@@ -102,7 +108,7 @@ def test_create_parser_preserves_raw_week_as_plain_string(argv, attribute):
 def test_create_parser_accepts_last_iso_week_even_when_sunday_overflows():
     parser = create_parser()
 
-    args = parser.parse_args(["--week", "9999.52"])
+    args = parser.parse_args(["fetch", "--week", "9999.52"])
 
     assert args.week == "9999.52"
 
@@ -110,12 +116,12 @@ def test_create_parser_accepts_last_iso_week_even_when_sunday_overflows():
 @pytest.mark.parametrize(
     "argv",
     [
-        ["--week", "abc"],
-        ["--week", "2025"],
-        ["--week", "2025.99"],
-        ["--week", "2025.19.0"],
-        ["--start-week", "abc", "--end-draw", "4900"],
-        ["--start-draw", "4900", "--end-week", "abc"],
+        ["fetch", "--week", "abc"],
+        ["fetch", "--week", "2025"],
+        ["fetch", "--week", "2025.99"],
+        ["fetch", "--week", "2025.19.0"],
+        ["check-odds", "--start-week", "abc", "--end-draw", "4900"],
+        ["check-odds", "--start-draw", "4900", "--end-week", "abc"],
     ],
     ids=[
         "draw-week-non-numeric",
@@ -141,9 +147,9 @@ def test_create_parser_rejects_invalid_week(argv):
 @pytest.mark.parametrize(
     "argv",
     [
-        ["--draw", "4900", "--date", "2025-05-10"],
-        ["--start-date", "2025-05-10", "--start-draw", "4900"],
-        ["--start-week", "2025.19", "--start-draw", "4900"],
+        ["fetch", "--draw", "4900", "--date", "2025-05-10"],
+        ["check-odds", "--start-date", "2025-05-10", "--start-draw", "4900"],
+        ["check-odds", "--start-week", "2025.19", "--start-draw", "4900"],
     ],
     ids=["draw-with-date", "start-date-with-start-draw", "start-week-with-start-draw"],
 )
@@ -162,12 +168,14 @@ def test_create_parser_rejects_conflicting_bounds(argv, capsys):
 
 
 def test_create_parser_accepts_start_draw_and_end_draw_together():
-    """--start-draw and --end-draw parse together into a report range."""
+    """check-odds --start-draw and --end-draw parse together into a report range."""
     # Arrange
     parser = create_parser()
 
     # Act
-    args = parser.parse_args(["--start-draw", "4900", "--end-draw", "4900"])
+    args = parser.parse_args(
+        ["check-odds", "--start-draw", "4900", "--end-draw", "4900"]
+    )
 
     # Assert
     assert args.start_draw == 4900
@@ -175,12 +183,14 @@ def test_create_parser_accepts_start_draw_and_end_draw_together():
 
 
 def test_create_parser_accepts_start_date_and_end_draw_together():
-    """--start-date and --end-draw parse together into a report range."""
+    """check-odds --start-date and --end-draw parse together into a report range."""
     # Arrange
     parser = create_parser()
 
     # Act
-    args = parser.parse_args(["--start-date", "2025-05-10", "--end-draw", "4900"])
+    args = parser.parse_args(
+        ["check-odds", "--start-date", "2025-05-10", "--end-draw", "4900"]
+    )
 
     # Assert
     assert args.start_date == "2025-05-10"
@@ -188,12 +198,14 @@ def test_create_parser_accepts_start_date_and_end_draw_together():
 
 
 def test_create_parser_accepts_start_draw_and_end_date_together():
-    """--start-draw and --end-date parse together into a report range."""
+    """check-odds --start-draw and --end-date parse together into a report range."""
     # Arrange
     parser = create_parser()
 
     # Act
-    args = parser.parse_args(["--start-draw", "4900", "--end-date", "2025-05-10"])
+    args = parser.parse_args(
+        ["check-odds", "--start-draw", "4900", "--end-date", "2025-05-10"]
+    )
 
     # Assert
     assert args.start_draw == 4900
@@ -201,12 +213,14 @@ def test_create_parser_accepts_start_draw_and_end_date_together():
 
 
 def test_create_parser_accepts_start_week_and_end_draw_together():
-    """--start-week and --end-draw parse together into a report range."""
+    """check-odds --start-week and --end-draw parse together into a report range."""
     # Arrange
     parser = create_parser()
 
     # Act
-    args = parser.parse_args(["--start-week", "2025.19", "--end-draw", "4900"])
+    args = parser.parse_args(
+        ["check-odds", "--start-week", "2025.19", "--end-draw", "4900"]
+    )
 
     # Assert
     assert args.start_week == "2025.19"
@@ -214,12 +228,14 @@ def test_create_parser_accepts_start_week_and_end_draw_together():
 
 
 def test_create_parser_accepts_start_draw_and_end_week_together():
-    """--start-draw and --end-week parse together into a report range."""
+    """check-odds --start-draw and --end-week parse together into a report range."""
     # Arrange
     parser = create_parser()
 
     # Act
-    args = parser.parse_args(["--start-draw", "4900", "--end-week", "2025.19"])
+    args = parser.parse_args(
+        ["check-odds", "--start-draw", "4900", "--end-week", "2025.19"]
+    )
 
     # Assert
     assert args.start_draw == 4900
@@ -229,7 +245,9 @@ def test_create_parser_accepts_start_draw_and_end_week_together():
 def test_create_parser_preserves_bound_values_in_equals_form():
     parser = create_parser()
 
-    args = parser.parse_args(["--start-draw=4900", "--end-week=02025.001.002"])
+    args = parser.parse_args(
+        ["check-odds", "--start-draw=4900", "--end-week=02025.001.002"]
+    )
 
     assert (args.start_draw, args.end_week) == (4900, "02025.001.002")
 
@@ -243,14 +261,17 @@ def test_create_parser_preserves_bound_values_in_equals_form():
     ],
     ids=["draw-bounds", "date-bounds", "week-bounds"],
 )
-def test_create_parser_help_lists_report_bounds(first_flag, second_flag):
+def test_create_parser_help_lists_report_bounds(first_flag, second_flag, capsys):
     """Help text documents both flags of each report bound pair."""
     # Arrange
     parser = create_parser()
 
     # Act
-    help_text = parser.format_help()
+    with pytest.raises(SystemExit) as exc:
+        parser.parse_args(["check-odds", "--help"])
+    help_text = capsys.readouterr().out
 
     # Assert
+    assert exc.value.code == 0
     assert first_flag in help_text
     assert second_flag in help_text
