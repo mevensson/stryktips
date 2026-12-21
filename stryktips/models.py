@@ -73,8 +73,8 @@ class Draw:
 
 @dataclass(frozen=True)
 class PublishedPrize:
-    amount: Decimal
-    winners: int
+    amount: Decimal | None
+    winners: int | None
 
 
 @dataclass(frozen=True)
