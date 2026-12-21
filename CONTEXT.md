@@ -61,7 +61,7 @@ One Outcome Probability for one possible Match result. Several predictions from 
 A populated range of **Outcome Probabilities** chosen for the whole **Period**. Boundaries fall on whole percentage points and depend on the forecasts and their **Match** membership.
 
 **Precision Target**:
-The desired minimum **Fit** across all **Adaptive Bins**. A **Period** report accepts a positive finite decimal `--sigma` (default `2.0`). Lower targets can yield more bins; higher targets demand greater precision per bin. If the target allows fewer than five bins, the report keeps five or as many as the whole-percentage grid supports. The target controls bin sizing only. The prediction intervals planned in [#178](https://github.com/mevensson/stryktips/issues/178) have a separate report-wide coverage target of at least 95%.
+The desired minimum **Fit** across all **Adaptive Bins**. A **Period** report accepts a positive finite decimal `--sigma` (default `2.0`). Lower targets can yield more bins; higher targets demand greater precision per bin. If the target allows fewer than five bins, the report keeps five or as many as the whole-percentage grid supports. The target controls bin sizing only.
 
 **Achieved Precision**:
 The smallest defined **Fit** in the **Period**. It is `N/A` when all bins have certain hit counts.
@@ -74,6 +74,15 @@ The Signed Gap expressed in standard deviations of the observed frequency under 
 
 **Fit**:
 The distance from a bin's mean predicted probability to its nearer boundary, in standard deviations of the observed frequency. A bin with zero variance satisfies any precision target and does not limit the weakest Fit. Its Z-score and Fit are both `N/A`.
+
+**Corrected 95% Prediction Interval (PI)**:
+The inclusive range of observed frequencies expected for an Adaptive Bin under the Odds. Each Match contributes one hit with probability equal to the sum of its Outcome Probabilities in the bin. For `k` displayed bins, take the smallest hit counts whose exact Poisson-binomial cumulative probabilities reach `0.05/(2k)` and `1 − 0.05/(2k)`. Divide both by the bin's individual prediction count. A guaranteed count gives identical endpoints.
+
+**Simultaneous Coverage**:
+The probability under the model that all displayed Prediction Intervals contain their observed frequencies. The Bonferroni correction guarantees at least 95% coverage across the Period report, even when bins are dependent. This target is independent of `--sigma`.
+
+**Significant Bin**:
+An Adaptive Bin marked `*` because its observed hit count is strictly outside the Prediction Interval's inclusive count endpoints. The report counts these bins before rounding, independently of Z and Fit.
 
 **Weighted Mean Absolute Gap**:
 The average magnitude of the Signed Gaps across the Period, weighting each bin by its prediction count.

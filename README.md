@@ -238,15 +238,17 @@ bins: 5, target precision: 2.00σ, achieved precision: 0.66σ
 The Period cannot support five bins at the requested precision.
 Showing five bins at the best achievable precision.
 
-Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
-0-22%   |          32 |          16.9% |    12.5% |  -4.4 pp | -0.70 |    0.82
-22-30%  |          50 |          26.2% |    32.0% |  +5.8 pp | +1.04 |    0.69
-30-41%  |          21 |          35.2% |    42.9% |  +7.6 pp | +1.13 |    0.77
-41-57%  |          21 |          48.2% |    42.9% |  -5.3 pp | -0.49 |    0.66
-57-100% |          17 |          64.7% |    52.9% | -11.8 pp | -1.02 |    0.67
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ) | Corrected 95% PI
+0-22%   |          32 |          16.9% |    12.5% |  -4.4 pp | -0.70 |    0.82 | 3.1%–34.4%
+22-30%  |          50 |          26.2% |    32.0% |  +5.8 pp | +1.04 |    0.69 | 12.0%–40.0%
+30-41%  |          21 |          35.2% |    42.9% |  +7.6 pp | +1.13 |    0.77 | 19.0%–52.4%
+41-57%  |          21 |          48.2% |    42.9% |  -5.3 pp | -0.49 |    0.66 | 19.0%–76.2%
+57-100% |          17 |          64.7% |    52.9% | -11.8 pp | -1.02 |    0.67 | 35.3%–94.1%
 
 Weighted mean absolute gap: 6.4 pp
 Largest absolute gap: 11.8 pp
+Significant bins: 0 of 5
+* Observed frequency outside the corrected 95% prediction interval.
 ```
 
 Each eligible match contributes three predictions (home win, draw, away win)
@@ -301,6 +303,20 @@ predictions still count in the denominator. The report treats separate
 matches as independent. When the hit count is certain, σ is zero and both
 Z and Fit display `N/A`. If all bins have certain hit counts, achieved
 precision also displays `N/A`.
+
+The **corrected 95% prediction interval (PI)** shows the range of observed
+frequencies expected under the Odds. For the 22–30% bin, the interval spans
+6 to 20 hits out of 50 predictions (12.0%–40.0%). The observed 16 hits fall
+inside it. A guaranteed hit count gives a single frequency at both ends.
+
+A `*` marks a **significant bin**: its hit count falls strictly below or above
+the interval. Both endpoints count as inside. The report checks counts before
+rounding percentages, so a marked value can look equal to an endpoint.
+
+The Bonferroni correction accounts for inspecting all displayed bins. Under
+the model, the chance that every interval covers its observed frequency is
+at least 95%, even when bins share matches. Changing `--sigma` can change the
+bins but leaves this report-wide coverage target at 95%.
 
 The **weighted mean absolute gap** averages the size of each bin's gap,
 weighting it by the number of predictions. The **largest absolute gap** shows

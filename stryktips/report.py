@@ -1,6 +1,7 @@
 """Report formatting helpers."""
 
 from bisect import bisect_right
+from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -13,6 +14,7 @@ from stryktips.models import (
     match_outcome,
 )
 from stryktips.partition import Bin, select_partition
+from stryktips.prediction_interval import prediction_interval
 
 _MIN_BINS = 5
 
@@ -21,6 +23,12 @@ _MIN_BINS = 5
 class _BucketRow:
     bin: Bin
     observed: int
+    interval: tuple[int, int]
+
+    @property
+    def significant(self) -> bool:
+        lower, upper = self.interval
+        return not lower <= self.observed <= upper
 
     @property
     def mean_percent(self) -> Fraction:
@@ -72,15 +80,24 @@ def _count_hits(
     # Search only interior edges so 100% stays in the last bin.
     cuts = [item.lower_bound for item in bins[1:]]
     hits = [0] * len(bins)
+    probabilities: list[list[Fraction]] = [[] for _ in bins]
     for forecast, outcome in eligible:
-        home, draw, away = forecast.exact
-        probability = {
-            MatchOutcome.HOME: home,
-            MatchOutcome.DRAW: draw,
-            MatchOutcome.AWAY: away,
-        }[outcome]
-        hits[bisect_right(cuts, probability)] += 1
-    return [_BucketRow(item, hits[i]) for i, item in enumerate(bins)]
+        match_probabilities: defaultdict[int, Fraction] = defaultdict(Fraction)
+        for result, value in zip(
+            (MatchOutcome.HOME, MatchOutcome.DRAW, MatchOutcome.AWAY),
+            forecast.exact,
+            strict=True,
+        ):
+            index = bisect_right(cuts, value)
+            match_probabilities[index] += value
+            if result == outcome:
+                hits[index] += 1
+        for index, value in match_probabilities.items():
+            probabilities[index].append(value)
+    return [
+        _BucketRow(item, hits[i], prediction_interval(probabilities[i], len(bins)))
+        for i, item in enumerate(bins)
+    ]
 
 
 def _classify_matches(
@@ -118,11 +135,13 @@ def _format_bucket_report(
             *info,
             "",
             "Range   | Predictions | Mean predicted | Observed | Gap      |"
-            "     Z | Fit (σ)",
+            "     Z | Fit (σ) | Corrected 95% PI",
             *(_format_bucket_row(row) for row in rows),
             "",
             f"Weighted mean absolute gap: {statistics.weighted_gap:.1f} pp",
             f"Largest absolute gap: {statistics.largest_gap:.1f} pp",
+            f"Significant bins: {sum(row.significant for row in rows)} of {len(rows)}",
+            "* Observed frequency outside the corrected 95% prediction interval.",
         ]
     )
 
@@ -174,8 +193,14 @@ def _format_bucket_row(row: _BucketRow) -> str:
         z, fit = "N/A", "N/A"
     else:
         z, fit = f"{statistics[0]:+.2f}", f"{statistics[1]:.2f}"
+    lower, upper = row.interval
+    interval = (
+        f"{Fraction(lower * 100, row.bin.count):.1f}%–"
+        f"{Fraction(upper * 100, row.bin.count):.1f}%"
+    )
+    marker = " *" if row.significant else ""
     return (
         f"{label:<7} | {row.bin.count:>11} | {row.mean_percent:>13.1f}% | "
         f"{row.observed_percent:>7.1f}% | {row.gap_points:>+5.1f} pp | "
-        f"{z:>5} | {fit:>7}"
+        f"{z:>5} | {fit:>7} | {interval}{marker}"
     )

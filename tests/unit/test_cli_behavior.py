@@ -259,12 +259,17 @@ bins: 2, target precision: 2.00σ, achieved precision: 1.63σ
 The probability grid cannot support five populated bins.
 Showing the maximum number of bins falls short of the requested precision.
 
-Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
-0-33%   |          52 |          25.0% |    25.0% |  +0.0 pp | +0.00 |    1.63
-33-100% |          26 |          50.0% |    50.0% |  +0.0 pp | +0.00 |    1.73
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ) \
+| Corrected 95% PI
+0-33%   |          52 |          25.0% |    25.0% |  +0.0 pp | +0.00 |    1.63 \
+| 13.5%–36.5%
+33-100% |          26 |          50.0% |    50.0% |  +0.0 pp | +0.00 |    1.73 \
+| 26.9%–73.1%
 
 Weighted mean absolute gap: 0.0 pp
 Largest absolute gap: 0.0 pp
+Significant bins: 0 of 2
+* Observed frequency outside the corrected 95% prediction interval.
 """,
         "Warning: could not fetch draw 4883, skipping.\n",
     )
@@ -488,12 +493,17 @@ bins: 2, target precision: 2.00σ, achieved precision: 1.15σ
 The probability grid cannot support five populated bins.
 Showing the maximum number of bins falls short of the requested precision.
 
-Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
-0-33%   |          26 |          25.0% |     0.0% | -25.0 pp | -3.61 |    1.15
-33-100% |          13 |          50.0% |   100.0% | +50.0 pp | +3.61 |    1.23
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ) \
+| Corrected 95% PI
+0-33%   |          26 |          25.0% |     0.0% | -25.0 pp | -3.61 |    1.15 \
+| 11.5%–38.5% *
+33-100% |          13 |          50.0% |   100.0% | +50.0 pp | +3.61 |    1.23 \
+| 23.1%–76.9% *
 
 Weighted mean absolute gap: 33.3 pp
 Largest absolute gap: 50.0 pp
+Significant bins: 2 of 2
+* Observed frequency outside the corrected 95% prediction interval.
 """
 
 
@@ -559,7 +569,7 @@ def test_main_report_selects_bins_and_shortfall_for_sigma(
         exit_code,
         captured.err,
         lines[: lines.index("")],
-        [line.split("|")[0].strip() for line in lines if "%" in line and "|" in line],
+        [line.split("|")[0].strip() for line in lines if line[:1].isdigit()],
     ) == (
         0,
         "",

@@ -41,7 +41,7 @@ def test_aggregate_report_selects_five_best_fit_bins_when_precision_falls_short(
     # counts (1, 1, 1, 2, 1) minimize imbalance. Among equally fitting
     # partitions, 8, 20, 30 and 41 are the lexicographically earliest edges.
     lines = report.splitlines()
-    rows = [line.split("|") for line in lines if "%" in line and "|" in line]
+    rows = _rows(report)
     assert (
         lines[:4],
         [(row[0].strip(), row[1].strip()) for row in rows],
@@ -101,7 +101,7 @@ def test_single_draw_aggregate_report_prints_count_mean_observed_gap():
     result = format_aggregate_report([make_draw(matches=[match_a, match_b])])
 
     # Assert
-    assert _rows(result)[2] == (
+    assert _rows(result)[2][:7] == (
         "28-32%",
         "2",
         "30.0%",
@@ -162,7 +162,7 @@ def test_format_aggregate_report_rounds_gap_from_unrounded_percentages():
     result = format_aggregate_report([draw])
 
     # Assert
-    assert _rows(result)[0] == (
+    assert _rows(result)[0][:7] == (
         "0-29%",
         "3",
         "25.8%",
@@ -202,7 +202,7 @@ def test_format_aggregate_report_uses_match_aware_variance_and_unrounded_values(
     result = format_aggregate_report([draw])
 
     # Assert
-    assert _rows(result)[0] == (
+    assert _rows(result)[0][:7] == (
         "0-24%",
         "2",
         "22.0%",
@@ -233,7 +233,7 @@ def test_format_aggregate_report_summarizes_unrounded_absolute_gaps():
     result = format_aggregate_report([draw])
 
     # Assert
-    assert result.splitlines()[-2:] == [
+    assert [line for line in result.splitlines() if "absolute gap:" in line] == [
         "Weighted mean absolute gap: 53.4 pp",
         "Largest absolute gap: 80.0 pp",
     ]
@@ -358,7 +358,7 @@ def test_grid_fallback_assigns_edge_and_conserves_predictions_and_hits():
     # Assert
     assert (
         "The probability grid cannot support five populated bins." in report,
-        _rows(report),
+        [row[:7] for row in _rows(report)],
     ) == (
         True,
         [
@@ -381,7 +381,7 @@ def test_zero_variance_with_equal_zero_probabilities_and_certain_outcome():
     report = format_aggregate_report([make_draw(matches=[match])])
 
     # Assert
-    assert (report.splitlines()[1], _rows(report)) == (
+    assert (report.splitlines()[1], [row[:7] for row in _rows(report)]) == (
         "bins: 2, target precision: 2.00σ, achieved precision: N/A",
         [
             ("0-1%", "2", "0.0%", "50.0%", "+50.0 pp", "N/A", "N/A"),
@@ -396,7 +396,9 @@ def test_all_three_normalized_predictions_in_one_cell_guarantee_one_hit():
 
     report = format_aggregate_report([draw])
 
-    assert _rows(report) == [("0-100%", "3", "33.3%", "33.3%", "+0.0 pp", "N/A", "N/A")]
+    assert _rows(report) == [
+        ("0-100%", "3", "33.3%", "33.3%", "+0.0 pp", "N/A", "N/A", "33.3%–33.3%")
+    ]
 
 
 def test_two_prediction_bin_with_tiny_positive_variance_has_defined_z_and_fit():
@@ -414,12 +416,141 @@ def test_two_prediction_bin_with_tiny_positive_variance_has_defined_z_and_fit():
 
     # Assert
     row = _rows(report)[-1]
-    assert (row[1], row[-2] != "N/A", row[-1] != "N/A") == ("2", True, True)
+    assert (row[1], row[5] != "N/A", row[6] != "N/A") == ("2", True, True)
+
+
+def test_aggregate_report_prints_corrected_intervals_for_shared_match_predictions():
+    # Arrange
+    probabilities = OutcomeProbability(
+        home=Decimal("0.05"), draw=Decimal("0.05"), away=Decimal("0.90")
+    )
+    draw = make_draw(
+        matches=[
+            make_match(home_score=1, away_score=0, outcome_probability=probabilities),
+            make_match(home_score=0, away_score=1, outcome_probability=probabilities),
+        ]
+    )
+
+    # Act
+    report = format_aggregate_report([draw])
+
+    # Assert
+    # Per Match, the two low-probability outcomes are mutually exclusive.
+    # Across two Matches, low-bin hit counts 0, 1, 2 have probabilities
+    # .81, .18, .01; high-bin counts have probabilities .01, .18, .81.
+    # Two bins give corrected tail probability .05 / (2 * 2) = .0125.
+    assert (
+        next(line for line in report.splitlines() if line.startswith("Range"))
+        .split("|")[-1]
+        .strip(),
+        [row[-1] for row in _rows(report)],
+    ) == ("Corrected 95% PI", ["0.0%–25.0%", "50.0%–100.0%"])
+
+
+def test_aggregate_report_marks_only_counts_outside_inclusive_intervals():
+    # Arrange
+    unlikely = OutcomeProbability(Decimal("0.02"), Decimal("0.02"), Decimal("0.96"))
+    certain = OutcomeProbability(Decimal("0"), Decimal("0"), Decimal("1"))
+    draw = make_draw(
+        matches=[
+            make_match(home_score=1, away_score=0, outcome_probability=unlikely),
+            make_match(home_score=1, away_score=0, outcome_probability=unlikely),
+            make_match(home_score=0, away_score=1, outcome_probability=certain),
+        ]
+    )
+
+    # Act
+    report = format_aggregate_report([draw])
+
+    # Assert
+    # For each unlikely Match the low bin has hit probability .04. Across
+    # two Matches P(2) = .0016, below the corrected tail .05 / 8 = .00625.
+    # Thus low counts 0–1 and high counts 1–2 are the inclusive intervals.
+    # The certain bins lie exactly on both of their identical endpoints.
+    assert ([row[-1] for row in _rows(report)], report.splitlines()[-2:]) == (
+        ["0.0%–0.0%", "0.0%–25.0% *", "50.0%–100.0% *", "100.0%–100.0%"],
+        [
+            "Significant bins: 2 of 4",
+            "* Observed frequency outside the corrected 95% prediction interval.",
+        ],
+    )
+
+
+def test_one_hit_above_zero_is_marked_even_when_both_display_as_zero_percent():
+    certain = make_match(
+        home_score=0,
+        away_score=1,
+        outcome_probability=OutcomeProbability(Decimal(0), Decimal(0), Decimal(1)),
+    )
+    upset = make_match(
+        home_score=1,
+        away_score=0,
+        outcome_probability=OutcomeProbability(
+            Decimal("0.0001"), Decimal("0.0001"), Decimal("0.9998")
+        ),
+    )
+    draw = make_draw(matches=[certain] * 1000 + [upset])
+
+    report = format_aggregate_report([draw])
+
+    # One hit in 2,002 predictions rounds to 0.0%. The chance of that hit
+    # is .0002, below the corrected upper tail of .0125 for two bins.
+    low = _rows(report)[0]
+    assert (low[3], low[-1]) == ("0.0%", "0.0%–0.0% *")
+
+
+def test_interval_uses_unequal_match_probabilities_in_the_same_bin():
+    matches = [
+        make_match(
+            home_score=0,
+            away_score=1,
+            outcome_probability=OutcomeProbability(p, p, 1 - 2 * p),
+        )
+        for p in (Decimal("0.0424"), Decimal("0.049"))
+    ]
+
+    report = format_aggregate_report([make_draw(matches=matches)])
+
+    # Both Matches hit the low bin with probability
+    # .0848 × .098 = .0083104, below 1/120. Averaging gives .0914² > 1/120.
+    assert _rows(report)[0][-1] == "0.0%–25.0%"
+
+
+def test_interval_includes_the_first_count_reaching_each_exact_tail_threshold():
+    p = Decimal("0.00625")
+    match = make_match(
+        home_score=0,
+        away_score=1,
+        outcome_probability=OutcomeProbability(p, p, 1 - 2 * p),
+    )
+
+    report = format_aggregate_report([make_draw(matches=[match])])
+
+    # P(0 hits) equals the upper threshold .9875 in the first bin and
+    # the lower threshold .0125 in the second. Both quantiles select zero.
+    assert [row[-1] for row in _rows(report)] == ["0.0%–0.0%", "0.0%–100.0%"]
+
+
+def test_extra_displayed_bins_change_the_correction_for_the_same_predictions():
+    matches = [
+        make_match(
+            home_score=0,
+            away_score=1,
+            outcome_probability=OutcomeProbability(p, p, 1 - 2 * p),
+        )
+        for p in (Decimal("0.05"), Decimal("0.05"), Decimal(0))
+    ]
+
+    two = format_aggregate_report([make_draw(matches=matches[:2])])
+    four = format_aggregate_report([make_draw(matches=matches)])
+
+    # Two hits have probability .01, between the .0125 and .00625 tails.
+    assert (_rows(two)[0][-1], _rows(four)[1][-1]) == ("0.0%–25.0%", "0.0%–50.0%")
 
 
 def _rows(report: str) -> list[tuple[str, ...]]:
     return [
         tuple(field.strip() for field in line.split("|"))
         for line in report.splitlines()
-        if "%" in line and "|" in line
+        if "%" in line.split("|")[0] and "|" in line
     ]
