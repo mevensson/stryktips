@@ -1,6 +1,7 @@
 """Report formatting helpers."""
 
 from bisect import bisect_right
+from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -81,18 +82,18 @@ def _count_hits(
     hits = [0] * len(bins)
     probabilities: list[list[Fraction]] = [[] for _ in bins]
     for forecast, outcome in eligible:
-        home, draw, away = forecast.exact
-        match_probabilities = [Fraction(0) for _ in bins]
-        for value in (home, draw, away):
-            match_probabilities[bisect_right(cuts, value)] += value
-        for values, value in zip(probabilities, match_probabilities, strict=True):
-            values.append(value)
-        probability = {
-            MatchOutcome.HOME: home,
-            MatchOutcome.DRAW: draw,
-            MatchOutcome.AWAY: away,
-        }[outcome]
-        hits[bisect_right(cuts, probability)] += 1
+        match_probabilities: defaultdict[int, Fraction] = defaultdict(Fraction)
+        for result, value in zip(
+            (MatchOutcome.HOME, MatchOutcome.DRAW, MatchOutcome.AWAY),
+            forecast.exact,
+            strict=True,
+        ):
+            index = bisect_right(cuts, value)
+            match_probabilities[index] += value
+            if result == outcome:
+                hits[index] += 1
+        for index, value in match_probabilities.items():
+            probabilities[index].append(value)
     return [
         _BucketRow(item, hits[i], prediction_interval(probabilities[i], len(bins)))
         for i, item in enumerate(bins)
