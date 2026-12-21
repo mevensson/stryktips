@@ -57,7 +57,7 @@ def test_start_draw_after_most_recent_draw_prints_empty_report(svenska_spel, cap
 
     assert exit_code == 0
     assert captured.err == ""
-    assert captured.out.strip() == "eligible: 0, excluded: 0"
+    assert captured.out.strip() == "eligible: 0, excluded: 0, predictions: 0"
     assert DRAW_URL.format(n=4900) not in svenska_spel
 
 
@@ -70,9 +70,7 @@ def test_start_date_resolves_to_draw(svenska_spel, capsys):
 
     assert exit_code == 0
     assert captured.err == ""
-    lines = captured.out.strip().split("\n")
-    assert "eligible: 13, excluded: 0" in lines[0]
-    assert lines[1:] == DRAW_4900_REPORT[1:]
+    assert captured.out.splitlines() == DRAW_4900_REPORT
 
 
 @pytest.mark.parametrize("end_date", ["2025-05-10", "2025-05-11"])
@@ -91,9 +89,7 @@ def test_end_date_resolves_to_draw(svenska_spel, capsys, end_date):
 
     assert exit_code == 0
     assert captured.err == ""
-    lines = captured.out.strip().split("\n")
-    assert "eligible: 13, excluded: 0" in lines[0]
-    assert lines[1:] == DRAW_4900_REPORT[1:]
+    assert captured.out.splitlines() == DRAW_4900_REPORT
     assert set(svenska_spel) == {
         DATEPICKER_URL.format(year=2025, month=5),
         DRAW_URL.format(n=4900),
@@ -115,9 +111,7 @@ def test_future_end_date_clamps_to_today(svenska_spel, capsys):
 
     assert exit_code == 0
     assert captured.err == ""
-    lines = captured.out.strip().split("\n")
-    assert "eligible: 13, excluded: 0" in lines[0]
-    assert lines[1:] == DRAW_4900_REPORT[1:]
+    assert captured.out.splitlines() == DRAW_4900_REPORT
     assert set(svenska_spel) == {
         DATEPICKER_URL.format(year=2025, month=5),
         DRAW_URL.format(n=4900),
@@ -133,9 +127,7 @@ def test_start_week_resolves_to_draw(svenska_spel, capsys):
 
     assert exit_code == 0
     assert captured.err == ""
-    lines = captured.out.strip().split("\n")
-    assert "eligible: 13, excluded: 0" in lines[0]
-    assert lines[1:] == DRAW_4900_REPORT[1:]
+    assert captured.out.splitlines() == DRAW_4900_REPORT
 
 
 def test_historical_end_date_searches_back_across_empty_months(svenska_spel, capsys):
@@ -154,7 +146,7 @@ def test_historical_end_date_searches_back_across_empty_months(svenska_spel, cap
 
     assert exit_code == 0
     assert captured.err == ""
-    assert captured.out.splitlines() == ["eligible: 0, excluded: 7"]
+    assert captured.out.splitlines() == ["eligible: 0, excluded: 7, predictions: 0"]
     assert svenska_spel == [
         DATEPICKER_URL.format(year=2020, month=5),
         DATEPICKER_URL.format(year=2020, month=4),
@@ -181,7 +173,7 @@ def test_start_date_forward_scans_across_empty_months(svenska_spel, capsys):
         in captured.err
     )
     lines = captured.out.strip().split("\n")
-    assert lines == ["eligible: 0, excluded: 13"]
+    assert lines == ["eligible: 0, excluded: 13, predictions: 0"]
     assert set(svenska_spel) == {
         DATEPICKER_URL.format(year=2020, month=4),
         DATEPICKER_URL.format(year=2020, month=5),

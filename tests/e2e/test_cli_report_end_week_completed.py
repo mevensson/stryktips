@@ -62,7 +62,7 @@ def test_historical_end_week_searches_back_across_empty_months(svenska_spel, cap
 
     assert exit_code == 0
     assert captured.err == ""
-    assert captured.out.splitlines() == ["eligible: 0, excluded: 7"]
+    assert captured.out.splitlines() == ["eligible: 0, excluded: 7, predictions: 0"]
     assert svenska_spel == [
         DATEPICKER_URL.format(year=2020, month=5),
         DATEPICKER_URL.format(year=2020, month=4),
@@ -88,17 +88,21 @@ def test_mixed_start_date_end_week_aggregates(svenska_spel, capsys):
 
     assert exit_code == 0
     assert captured.err == ""
-    lines = captured.out.strip().split("\n")
-    assert "eligible: 21, excluded: 0" in lines[0]
-    assert lines[1:] == [
-        "0-10: 1 | 8% | 100% | 92%",
-        "10-20: 13 | 15% | 0% | -15%",
-        "20-30: 24 | 25% | 38% | 13%",
-        "30-40: 5 | 33% | 40% | 7%",
-        "40-50: 6 | 44% | 50% | 6%",
-        "50-60: 8 | 56% | 25% | -31%",
-        "60-70: 3 | 65% | 67% | 2%",
-        "70-80: 3 | 74% | 67% | -7%",
+    assert captured.out.splitlines() == [
+        "eligible: 21, excluded: 0, predictions: 63",
+        "",
+        "Range   | Predictions | Mean predicted | Observed | Gap",
+        "0-10%   |           1 |           7.9% |   100.0% | +92.1 pp",
+        "10-20%  |          13 |          15.5% |     0.0% | -15.5 pp",
+        "20-30%  |          24 |          24.6% |    37.5% | +12.9 pp",
+        "30-40%  |           5 |          33.4% |    40.0% |  +6.6 pp",
+        "40-50%  |           6 |          43.6% |    50.0% |  +6.4 pp",
+        "50-60%  |           8 |          56.4% |    25.0% | -31.4 pp",
+        "60-70%  |           3 |          65.4% |    66.7% |  +1.3 pp",
+        "70-80%  |           3 |          74.4% |    66.7% |  -7.8 pp",
+        "",
+        "Weighted mean absolute gap: 15.1 pp",
+        "Largest absolute gap: 92.1 pp",
     ]
     assert set(svenska_spel) == {
         DATEPICKER_URL.format(year=2025, month=1),

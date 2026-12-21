@@ -20,9 +20,7 @@ def test_start_draw_end_draw_4900_reports_buckets(svenska_spel, capsys):
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    lines = captured.out.strip().split("\n")
-    assert "eligible: 13, excluded: 0" in lines[0]
-    assert lines[1:] == DRAW_4900_REPORT[1:]
+    assert captured.out.splitlines() == DRAW_4900_REPORT
 
 
 def test_start_draw_end_draw_excludes_played_without_odds(svenska_spel, capsys):
@@ -34,8 +32,7 @@ def test_start_draw_end_draw_excludes_played_without_odds(svenska_spel, capsys):
 
     assert exit_code == 0
     lines = captured.out.strip().split("\n")
-    assert "eligible: 0, excluded: 13" in lines[0]
-    assert len(lines) == 1  # no bucket rows for an all-excluded draw
+    assert lines == ["eligible: 0, excluded: 13, predictions: 0"]
 
 
 def test_start_draw_end_draw_spanning_months_aggregates(svenska_spel, capsys):
@@ -83,7 +80,7 @@ def test_start_draw_end_draw_walks_datepicker_across_drawless_months(
 
     assert exit_code == 0
     lines = captured.out.strip().split("\n")
-    assert lines == ["eligible: 0, excluded: 20"]
+    assert lines == ["eligible: 0, excluded: 20, predictions: 0"]
     assert set(svenska_spel) == {
         *(DATEPICKER_URL.format(year=2020, month=month) for month in range(3, 7)),
         DRAW_URL.format(n=4641),

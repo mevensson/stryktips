@@ -81,18 +81,21 @@ def test_single_draw_aggregate_report_marks_eligible_and_excluded():
 
     # Assert
     assert result == (
-        "eligible: 3, excluded: 1\n"
-        "0-10: 1 | 5% | 0% | -5%\n"
-        "10-20: 1 | 15% | 100% | 85%\n"
-        "20-30: 4 | 21% | 0% | -21%\n"
-        "50-60: 1 | 55% | 100% | 45%\n"
-        "60-70: 1 | 65% | 0% | -65%\n"
-        "70-80: 1 | 75% | 100% | 25%"
+        "eligible: 3, excluded: 1, predictions: 9\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "0-10%   |           1 |           5.0% |     0.0% |  -5.0 pp\n"
+        "10-20%  |           1 |          15.0% |   100.0% | +85.0 pp\n"
+        "20-30%  |           4 |          21.2% |     0.0% | -21.2 pp\n"
+        "50-60%  |           1 |          55.0% |   100.0% | +45.0 pp\n"
+        "60-70%  |           1 |          65.0% |     0.0% | -65.0 pp\n"
+        "70-80%  |           1 |          75.0% |   100.0% | +25.0 pp\n"
+        "\nWeighted mean absolute gap: 34.4 pp\n"
+        "Largest absolute gap: 85.0 pp"
     )
 
 
 def test_single_draw_aggregate_report_prints_count_mean_observed_gap():
-    """Each bucket row prints count, mean%, obs% and gap% from three probabilities."""
+    """Each bucket row prints count, mean%, observed% and gap in percentage points."""
     # Arrange
     match_a = make_match(
         home_score=2,
@@ -116,12 +119,15 @@ def test_single_draw_aggregate_report_prints_count_mean_observed_gap():
 
     # Assert
     assert result == (
-        "eligible: 2, excluded: 0\n"
-        "10-20: 1 | 15% | 100% | 85%\n"
-        "20-30: 1 | 25% | 0% | -25%\n"
-        "30-40: 2 | 30% | 50% | 20%\n"
-        "40-50: 1 | 40% | 0% | -40%\n"
-        "60-70: 1 | 60% | 0% | -60%"
+        "eligible: 2, excluded: 0, predictions: 6\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "10-20%  |           1 |          15.0% |   100.0% | +85.0 pp\n"
+        "20-30%  |           1 |          25.0% |     0.0% | -25.0 pp\n"
+        "30-40%  |           2 |          30.0% |    50.0% | +20.0 pp\n"
+        "40-50%  |           1 |          40.0% |     0.0% | -40.0 pp\n"
+        "60-70%  |           1 |          60.0% |     0.0% | -60.0 pp\n"
+        "\nWeighted mean absolute gap: 41.7 pp\n"
+        "Largest absolute gap: 85.0 pp"
     )
 
 
@@ -136,7 +142,7 @@ def test_single_draw_aggregate_report_with_only_unplayed_matches_is_empty():
     result = format_aggregate_report([make_draw(matches=[unplayed])])
 
     # Assert
-    assert result == "eligible: 0, excluded: 0"
+    assert result == "eligible: 0, excluded: 0, predictions: 0"
 
 
 def test_format_aggregate_report_with_no_draws_prints_zero_summary_only():
@@ -144,7 +150,7 @@ def test_format_aggregate_report_with_no_draws_prints_zero_summary_only():
     result = format_aggregate_report([])
 
     # Assert
-    assert result == "eligible: 0, excluded: 0"
+    assert result == "eligible: 0, excluded: 0, predictions: 0"
 
 
 def test_format_aggregate_report_with_only_excluded_matches_prints_summary_only():
@@ -155,13 +161,13 @@ def test_format_aggregate_report_with_only_excluded_matches_prints_summary_only(
     result = format_aggregate_report([draw])
 
     # Assert
-    assert result == "eligible: 0, excluded: 1"
+    assert result == "eligible: 0, excluded: 1, predictions: 0"
 
 
-def test_format_aggregate_report_subtracts_the_rounded_percentages_for_gap():
+def test_format_aggregate_report_rounds_gap_from_unrounded_percentages():
     # Arrange
     probabilities = OutcomeProbability(
-        home=Decimal("0.258"), draw=Decimal("0.342"), away=Decimal("0.4")
+        home=Decimal("0.2576"), draw=Decimal("0.3424"), away=Decimal("0.4000")
     )
     draw = make_draw(
         matches=[
@@ -176,11 +182,40 @@ def test_format_aggregate_report_subtracts_the_rounded_percentages_for_gap():
 
     # Assert
     assert result == (
-        "eligible: 3, excluded: 0\n"
-        "20-30: 3 | 26% | 33% | 7%\n"
-        "30-40: 3 | 34% | 33% | -1%\n"
-        "40-50: 3 | 40% | 33% | -7%"
+        "eligible: 3, excluded: 0, predictions: 9\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "20-30%  |           3 |          25.8% |    33.3% |  +7.6 pp\n"
+        "30-40%  |           3 |          34.2% |    33.3% |  -0.9 pp\n"
+        "40-50%  |           3 |          40.0% |    33.3% |  -6.7 pp\n"
+        "\nWeighted mean absolute gap: 5.0 pp\n"
+        "Largest absolute gap: 7.6 pp"
     )
+
+
+def test_format_aggregate_report_summarizes_unrounded_absolute_gaps():
+    # Arrange
+    draw = make_draw(
+        matches=[
+            make_match(
+                home_score=0,
+                away_score=1,
+                outcome_probability=OutcomeProbability(
+                    home=Decimal("0.80038"),
+                    draw=Decimal("0.09981"),
+                    away=Decimal("0.09981"),
+                ),
+            )
+        ]
+    )
+
+    # Act
+    result = format_aggregate_report([draw])
+
+    # Assert
+    assert result.splitlines()[-2:] == [
+        "Weighted mean absolute gap: 53.4 pp",
+        "Largest absolute gap: 80.0 pp",
+    ]
 
 
 def test_format_aggregate_report_sums_buckets_and_counts_across_draws():
@@ -214,7 +249,7 @@ def test_format_aggregate_report_sums_buckets_and_counts_across_draws():
                 away_score=2,
                 odds=None,
                 outcome_probability=OutcomeProbability(
-                    home=Decimal("0.05"), draw=Decimal("0.25"), away=Decimal("0.30")
+                    home=Decimal("0.45"), draw=Decimal("0.25"), away=Decimal("0.30")
                 ),
             ),
             make_match(
@@ -242,13 +277,17 @@ def test_format_aggregate_report_sums_buckets_and_counts_across_draws():
 
     # Assert
     assert result == (
-        "eligible: 5, excluded: 2\n"
-        "0-10: 2 | 5% | 0% | -5%\n"
-        "10-20: 1 | 15% | 100% | 85%\n"
-        "20-30: 6 | 22% | 0% | -22%\n"
-        "30-40: 2 | 32% | 50% | 18%\n"
-        "50-60: 3 | 53% | 67% | 14%\n"
-        "70-80: 1 | 75% | 100% | 25%"
+        "eligible: 5, excluded: 2, predictions: 15\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "0-10%   |           1 |           5.0% |     0.0% |  -5.0 pp\n"
+        "10-20%  |           1 |          15.0% |   100.0% | +85.0 pp\n"
+        "20-30%  |           6 |          22.5% |     0.0% | -22.5 pp\n"
+        "30-40%  |           2 |          32.5% |    50.0% | +17.5 pp\n"
+        "40-50%  |           1 |          45.0% |     0.0% | -45.0 pp\n"
+        "50-60%  |           3 |          53.3% |    66.7% | +13.3 pp\n"
+        "70-80%  |           1 |          75.0% |   100.0% | +25.0 pp\n"
+        "\nWeighted mean absolute gap: 24.7 pp\n"
+        "Largest absolute gap: 85.0 pp"
     )
 
 
@@ -272,10 +311,13 @@ def test_format_aggregate_report_merges_normalized_odds_across_draws():
     result = format_aggregate_report(draws)
 
     assert result == (
-        "eligible: 3, excluded: 3\n"
-        "10-20: 2 | 10% | 0% | -10%\n"
-        "20-30: 2 | 25% | 0% | -25%\n"
-        "30-40: 3 | 33% | 33% | 0%\n"
-        "50-60: 1 | 50% | 100% | 50%\n"
-        "80-90: 1 | 80% | 100% | 20%"
+        "eligible: 3, excluded: 3, predictions: 9\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "10-20%  |           2 |          10.0% |     0.0% | -10.0 pp\n"
+        "20-30%  |           2 |          25.0% |     0.0% | -25.0 pp\n"
+        "30-40%  |           3 |          33.3% |    33.3% |  +0.0 pp\n"
+        "50-60%  |           1 |          50.0% |   100.0% | +50.0 pp\n"
+        "80-90%  |           1 |          80.0% |   100.0% | +20.0 pp\n"
+        "\nWeighted mean absolute gap: 15.6 pp\n"
+        "Largest absolute gap: 50.0 pp"
     )

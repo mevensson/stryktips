@@ -131,7 +131,7 @@ def test_main_start_draw_end_draw_prints_bucket_report(capsys):
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
+    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0, predictions: 39"
 
 
 def test_main_start_draw_end_draw_prints_single_aggregated_report(capsys):
@@ -156,7 +156,7 @@ def test_main_start_draw_end_draw_prints_single_aggregated_report(capsys):
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    assert captured.out.splitlines()[0] == "eligible: 26, excluded: 0"
+    assert captured.out.splitlines()[0] == "eligible: 26, excluded: 0, predictions: 78"
     assert captured.out.count("eligible:") == 1
     assert fetched == [4901, 4902]
 
@@ -219,9 +219,12 @@ def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
 
     assert (exit_code, captured.out, captured.err) == (
         0,
-        "eligible: 26, excluded: 0\n"
-        "20-30: 52 | 25% | 25% | 0%\n"
-        "50-60: 26 | 50% | 50% | 0%\n",
+        "eligible: 26, excluded: 0, predictions: 78\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "20-30%  |          52 |          25.0% |    25.0% |  +0.0 pp\n"
+        "50-60%  |          26 |          50.0% |    50.0% |  +0.0 pp\n"
+        "\nWeighted mean absolute gap: 0.0 pp\n"
+        "Largest absolute gap: 0.0 pp\n",
         "Warning: could not fetch draw 4883, skipping.\n",
     )
 
@@ -244,7 +247,7 @@ def test_main_prints_empty_report_when_anchor_is_missing(end, capsys):
 
     assert (exit_code, captured.out, captured.err) == (
         0,
-        "eligible: 0, excluded: 0\n",
+        "eligible: 0, excluded: 0, predictions: 0\n",
         "",
     )
 
@@ -288,7 +291,7 @@ def test_main_start_draw_without_end_draw_uses_default_end(capsys):
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
+    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0, predictions: 39"
 
 
 def test_main_start_draw_after_default_end_prints_empty_report_without_fetch(capsys):
@@ -310,7 +313,7 @@ def test_main_start_draw_after_default_end_prints_empty_report_without_fetch(cap
 
     assert (exit_code, captured.out, captured.err) == (
         0,
-        "eligible: 0, excluded: 0\n",
+        "eligible: 0, excluded: 0, predictions: 0\n",
         "",
     )
     assert (month_calls, fetched) == ([(2025, 1)], [])
@@ -327,7 +330,7 @@ def test_main_start_date_end_draw_prints_report(capsys):
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
+    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0, predictions: 39"
 
 
 @pytest.mark.parametrize(
@@ -436,7 +439,7 @@ def test_main_start_draw_end_date_prints_report(capsys):
     captured = capsys.readouterr()
 
     assert exit_code == 0
-    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
+    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0, predictions: 39"
 
 
 def test_main_start_week_end_draw_prints_report(capsys):
@@ -461,8 +464,12 @@ def test_main_start_week_end_draw_prints_report(capsys):
 
     assert (exit_code, captured.out, captured.err, fetched) == (
         0,
-        "eligible: 13, excluded: 0\n20-30: 26 | 25% | 0% | -25%\n"
-        "50-60: 13 | 50% | 100% | 50%\n",
+        "eligible: 13, excluded: 0, predictions: 39\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "20-30%  |          26 |          25.0% |     0.0% | -25.0 pp\n"
+        "50-60%  |          13 |          50.0% |   100.0% | +50.0 pp\n"
+        "\nWeighted mean absolute gap: 33.3 pp\n"
+        "Largest absolute gap: 50.0 pp\n",
         "",
         [4900],
     )
@@ -490,8 +497,12 @@ def test_main_start_draw_end_week_prints_report(capsys):
 
     assert (exit_code, captured.out, captured.err, fetched) == (
         0,
-        "eligible: 13, excluded: 0\n20-30: 26 | 25% | 0% | -25%\n"
-        "50-60: 13 | 50% | 100% | 50%\n",
+        "eligible: 13, excluded: 0, predictions: 39\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
+        "20-30%  |          26 |          25.0% |     0.0% | -25.0 pp\n"
+        "50-60%  |          13 |          50.0% |   100.0% | +50.0 pp\n"
+        "\nWeighted mean absolute gap: 33.3 pp\n"
+        "Largest absolute gap: 50.0 pp\n",
         "",
         [4900],
     )
@@ -663,7 +674,7 @@ def test_main_end_date_takes_precedence_over_end_week_and_end_draw(capsys):
 
     assert exit_code == 0
     assert fetched == [4900, 4901, 4902]
-    assert captured.out.splitlines()[0] == "eligible: 39, excluded: 0"
+    assert captured.out.splitlines()[0] == "eligible: 39, excluded: 0, predictions: 117"
 
 
 def test_main_end_week_takes_precedence_over_end_draw(capsys):
@@ -692,7 +703,7 @@ def test_main_end_week_takes_precedence_over_end_draw(capsys):
 
     assert exit_code == 0
     assert fetched == [4900]
-    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0"
+    assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0, predictions: 39"
 
 
 def _may_10_draw_dependencies(*, today: date) -> Dependencies:
