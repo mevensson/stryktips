@@ -222,6 +222,7 @@ def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
         """eligible: 26, excluded: 0, predictions: 78
 bins: 2, target precision: 2.00σ, achieved precision: 1.63σ
 The probability grid cannot support five populated bins.
+Showing the maximum number of bins falls short of the requested precision.
 
 Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
 0-33%   |          52 |          25.0% |    25.0% |  +0.0 pp | +0.00 |    1.63
@@ -450,6 +451,7 @@ def test_main_start_draw_end_date_prints_report(capsys):
 _DEFAULT_DRAW_REPORT = """eligible: 13, excluded: 0, predictions: 39
 bins: 2, target precision: 2.00σ, achieved precision: 1.15σ
 The probability grid cannot support five populated bins.
+Showing the maximum number of bins falls short of the requested precision.
 
 Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
 0-33%   |          26 |          25.0% |     0.0% | -25.0 pp | -3.61 |    1.15

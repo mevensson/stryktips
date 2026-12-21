@@ -7,6 +7,23 @@ from stryktips.report import format_aggregate_report
 from tests.builders import make_draw, make_match
 
 
+def test_aggregate_report_explains_grid_limit_and_missed_precision():
+    # Arrange
+    draw = make_draw(matches=[make_match()])
+
+    # Act
+    report = format_aggregate_report([draw])
+
+    # Assert
+    assert report.splitlines()[:5] == [
+        "eligible: 1, excluded: 0, predictions: 3",
+        "bins: 2, target precision: 2.00σ, achieved precision: 0.32σ",
+        "The probability grid cannot support five populated bins.",
+        "Showing the maximum number of bins falls short of the requested precision.",
+        "",
+    ]
+
+
 def test_aggregate_report_accepts_edge_exactly_at_precision_target():
     # Arrange
     draw = make_draw(matches=_six_cell_sample())
