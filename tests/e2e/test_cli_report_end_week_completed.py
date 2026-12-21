@@ -35,7 +35,7 @@ def test_end_week_resolves_to_draw(
     """
     inject_clock(date(2025, 1, 20))
 
-    exit_code = main(["--start-draw", "4880", "--end-week", end_week])
+    exit_code = main(["check-odds", "--start-draw", "4880", "--end-week", end_week])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -58,7 +58,7 @@ def test_historical_end_week_searches_back_across_empty_months(svenska_spel, cap
     """
     inject_clock(date(2020, 6, 1))
 
-    exit_code = main(["--start-draw", "4641", "--end-week", "2020.20"])
+    exit_code = main(["check-odds", "--start-draw", "4641", "--end-week", "2020.20"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -73,7 +73,7 @@ def test_historical_end_week_searches_back_across_empty_months(svenska_spel, cap
 
 
 def test_mixed_start_date_end_week_aggregates(svenska_spel, capsys):
-    """--start-date 2025-01-04 --end-week 2025.02 mixes formats and aggregates.
+    """The report accepts a start date and an end week.
 
     With today pinned to January 20, week 2025.02 (Mon 2025-01-06 to Sun
     2025-01-12) is a historical completed week. The start date resolves to draw
@@ -84,7 +84,9 @@ def test_mixed_start_date_end_week_aggregates(svenska_spel, capsys):
     """
     inject_clock(date(2025, 1, 20))
 
-    exit_code = main(["--start-date", "2025-01-04", "--end-week", "2025.02"])
+    exit_code = main(
+        ["check-odds", "--start-date", "2025-01-04", "--end-week", "2025.02"]
+    )
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -108,7 +110,7 @@ def test_excessive_end_week_index_resolves_to_final_draw(svenska_spel, capsys):
     """
     inject_clock(date(2025, 1, 20))
 
-    exit_code = main(["--start-draw", "4880", "--end-week", "2024.52.3"])
+    exit_code = main(["check-odds", "--start-draw", "4880", "--end-week", "2024.52.3"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -142,7 +144,7 @@ def test_second_draw_start_bounds_completed_end_week(svenska_spel, capsys, end_w
     """
     inject_clock(date(2025, 1, 20))
 
-    exit_code = main(["--start-draw", "4881", "--end-week", end_week])
+    exit_code = main(["check-odds", "--start-draw", "4881", "--end-week", end_week])
     captured = capsys.readouterr()
 
     assert exit_code == 0

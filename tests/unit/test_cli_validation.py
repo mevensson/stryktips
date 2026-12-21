@@ -4,8 +4,6 @@ Argument-level validation and its precedence are driven through ``main`` with
 the real parser; these tests assert exit codes and stderr.
 """
 
-from unittest.mock import Mock
-
 import pytest
 
 import stryktips.core
@@ -13,25 +11,32 @@ from tests.builders import make_dependencies
 from tests.cli_harness import run_main
 
 
+@pytest.mark.parametrize("command", [[], ["fetch"], ["check-odds"]])
+def test_main_help_exits_successfully_before_lookup(command, capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
+    with pytest.raises(SystemExit) as exc:
+        run_main(dependencies, [*command, "--help"])
+    captured = capsys.readouterr()
+
+    assert (exc.value.code, captured.err, fetched, month_calls) == (0, "", [], [])
+    assert "usage:" in captured.out
+
+
 @pytest.mark.parametrize(
     "argv",
     [
-        ["--start-draw", "4900", "--sig", "2"],
-        ["--start-draw", "4900", "--sigma"],
-        ["--start-draw", "4900", "--sigma", "invalid"],
-        ["--start-draw", "4900", "--sigma", "0"],
-        ["--start-draw", "4900", "--sigma=-1"],
-        ["--start-draw", "4900", "--sigma", "NaN"],
-        ["--start-draw", "4900", "--sigma", "sNaN"],
-        ["--start-draw", "4900", "--sigma", "Infinity"],
-        ["--start-draw", "4900", "--sigma=-Infinity"],
-        ["--draw", "4900", "--sigma", "2.0"],
-        ["--date", "2025-05-10", "--sigma=2.0"],
-        ["--week", "2025.19", "--sigma", "2.0"],
+        ["check-odds", "--start-draw", "4900", "--sigma", "invalid"],
+        ["check-odds", "--start-draw", "4900", "--sigma", "0"],
+        ["check-odds", "--start-draw", "4900", "--sigma=-1"],
+        ["check-odds", "--start-draw", "4900", "--sigma", "NaN"],
+        ["check-odds", "--start-draw", "4900", "--sigma", "sNaN"],
+        ["check-odds", "--start-draw", "4900", "--sigma", "Infinity"],
+        ["check-odds", "--start-draw", "4900", "--sigma=-Infinity"],
     ],
     ids=[
-        "abbreviated",
-        "missing",
         "invalid-text",
         "zero",
         "negative",
@@ -39,9 +44,6 @@ from tests.cli_harness import run_main
         "signaling-nan",
         "infinity",
         "negative-infinity",
-        "draw",
-        "date-equals",
-        "week",
     ],
 )
 def test_main_rejects_invalid_sigma_before_lookup(argv, capsys):
@@ -55,48 +57,116 @@ def test_main_rejects_invalid_sigma_before_lookup(argv, capsys):
 
     assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
     assert "usage:" in captured.err
-    assert "error:" in captured.err
+    assert "argument --sigma: sigma must be a positive finite decimal" in captured.err
 
 
 @pytest.mark.parametrize(
     ("argv", "expected_error"),
     [
         (
-            ["--draw", "4900", "--end-dr", "4901"],
+            ["check-odds", "--start-draw", "4900", "--end-dr", "4901"],
             "unrecognized arguments: --end-dr 4901",
         ),
         (
-            ["--start-dr", "4900", "--end-draw", "4900"],
+            ["check-odds", "--start-dr", "4900", "--end-draw", "4900"],
             "--end-draw requires --start-draw",
         ),
+        (["fetch"], "one of the arguments --draw --date --week is required"),
+        (
+            ["check-odds"],
+            "one of the arguments --start-draw --start-date --start-week is required",
+        ),
+        (
+            ["fetch", "--draw", "4900", "--da", "2025-05-10"],
+            "unrecognized arguments: --da",
+        ),
+        (
+            ["fetch", "--draw", "4900", "--date", "2025-05-10"],
+            "argument --date: not allowed with argument --draw",
+        ),
+        (
+            ["check-odds", "--start-draw", "4900", "--start-week", "2025.19"],
+            "argument --start-week: not allowed with argument --start-draw",
+        ),
+        (
+            ["check-odds", "--start-draw", "4900", "--draw", "4900"],
+            "unrecognized arguments: --draw",
+        ),
+        (
+            ["check-odds", "--start-draw", "4900", "--sig", "2"],
+            "unrecognized arguments: --sig",
+        ),
+        (
+            ["check-odds", "--start-draw", "4900", "--sigma"],
+            "argument --sigma: expected one argument",
+        ),
+        (
+            ["fetch", "--draw", "4900", "--sigma", "2.0"],
+            "unrecognized arguments: --sigma",
+        ),
+        (
+            ["fetch", "--date", "2025-05-10", "--sigma=2.0"],
+            "unrecognized arguments: --sigma",
+        ),
+        (
+            ["fetch", "--week", "2025.19", "--sigma", "2.0"],
+            "unrecognized arguments: --sigma",
+        ),
+        (
+            [
+                "check-odds",
+                "--start-draw",
+                "4900",
+                "--end-date",
+                "2025-05-25",
+                "--end-week",
+                "2025.19",
+                "--end-draw",
+                "4900",
+            ],
+            "argument --end-week: not allowed with argument --end-date",
+        ),
+        (
+            [
+                "check-odds",
+                "--start-draw",
+                "4900",
+                "--end-week",
+                "2025.19",
+                "--end-draw",
+                "4901",
+            ],
+            "argument --end-draw: not allowed with argument --end-week",
+        ),
+        (
+            [
+                "check-odds",
+                "--start-draw",
+                "4900",
+                "--end-draw",
+                "4884",
+                "--end-date",
+                "2025-05-10",
+            ],
+            "argument --end-date: not allowed with argument --end-draw",
+        ),
     ],
-    ids=["abbreviated-end", "abbreviated-start"],
 )
-def test_main_rejects_abbreviated_bounds_without_api_calls(
-    argv, expected_error, capsys, monkeypatch
-):
-    fetch_draw, fetch_month_entries = (
-        Mock(side_effect=SystemExit(2)) for _ in range(2)
-    )
-    monkeypatch.setattr(stryktips.core, "api_fetch_draw", fetch_draw)
-    monkeypatch.setattr(stryktips.core, "api_fetch_month_entries", fetch_month_entries)
+def test_main_rejects_invalid_options_before_lookup(argv, expected_error, capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
 
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main(argv)
+        run_main(dependencies, argv)
     captured = capsys.readouterr()
 
-    assert exc.value.code == 2
+    assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
+    assert "usage:" in captured.err
     assert expected_error in captured.err
-    fetch_draw.assert_not_called()
-    fetch_month_entries.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    "extra_args",
-    [[], ["--end-date", "2025-05-10"]],
-    ids=["numeric-end", "numeric-end-shadowed-by-date"],
-)
-def test_main_start_draw_greater_than_end_draw_rejected(extra_args, capsys):
+def test_main_start_draw_greater_than_end_draw_rejected(capsys):
     """An explicit start greater than the explicit end is a parser error."""
     fetched: list[int] = []
     month_calls: list[tuple[int, int]] = []
@@ -104,7 +174,7 @@ def test_main_start_draw_greater_than_end_draw_rejected(extra_args, capsys):
 
     with pytest.raises(SystemExit) as exc:
         run_main(
-            dependencies, ["--start-draw", "4900", "--end-draw", "4884", *extra_args]
+            dependencies, ["check-odds", "--start-draw", "4900", "--end-draw", "4884"]
         )
     captured = capsys.readouterr()
 
@@ -116,29 +186,50 @@ def test_main_start_draw_greater_than_end_draw_rejected(extra_args, capsys):
     assert (fetched, month_calls) == ([], [])
 
 
-def test_main_without_args_lists_required_selectors(capsys):
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [],
+        ["unknown"],
+        ["--draw", "4900"],
+        ["--start-date=2025-05-10"],
+        ["--end-draw", "4900", "--start-draw", "4881"],
+        ["--he"],
+    ],
+)
+def test_main_requires_known_command_before_lookup(argv, capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main([])
+        run_main(dependencies, argv)
     captured = capsys.readouterr()
 
-    assert exc.value.code == 2
-    assert all(
-        flag in captured.err for flag in ("--draw", "--start-draw", "--end-draw")
+    assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
+    assert "usage: stryktips.py [-h] {fetch,check-odds}" in " ".join(
+        captured.err.split()
     )
 
 
 @pytest.mark.parametrize(
     ("argv", "diagnostic"),
     [
-        (["--draw", "invalid"], "argument --draw: invalid int value: 'invalid'"),
-        (["--week", "abc"], "argument --week: Invalid week: abc"),
-        (["--start-draw", "abc"], "argument --start-draw: invalid int value: 'abc'"),
         (
-            ["--start-draw", "abc", "--end-draw", "4900"],
+            ["fetch", "--draw", "invalid"],
+            "argument --draw: invalid int value: 'invalid'",
+        ),
+        (["fetch", "--week", "abc"], "argument --week: Invalid week: abc"),
+        (
+            ["check-odds", "--start-draw", "abc"],
             "argument --start-draw: invalid int value: 'abc'",
         ),
         (
-            ["--start-draw", "4900", "--end-draw", "abc"],
+            ["check-odds", "--start-draw", "abc", "--end-draw", "4900"],
+            "argument --start-draw: invalid int value: 'abc'",
+        ),
+        (
+            ["check-odds", "--start-draw", "4900", "--end-draw", "abc"],
             "argument --end-draw: invalid int value: 'abc'",
         ),
     ],
@@ -156,9 +247,9 @@ def test_main_rejects_malformed_draw_or_week(argv, diagnostic, capsys):
 @pytest.mark.parametrize(
     "argv",
     [
-        ["--week", "abc"],
-        ["--start-week", "abc", "--end-draw", "4900"],
-        ["--start-draw", "4900", "--end-week", "abc"],
+        ["fetch", "--week", "abc"],
+        ["check-odds", "--start-week", "abc", "--end-draw", "4900"],
+        ["check-odds", "--start-draw", "4900", "--end-week", "abc"],
     ],
 )
 def test_main_rejects_malformed_week_before_lookup(argv, capsys):
@@ -183,7 +274,7 @@ def test_main_rejects_display_selector_with_report_bound(
     selector, value, bound, capsys
 ):
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main([selector, value, bound, "4900"])
+        stryktips.core.main(["fetch", selector, value, bound, "4900"])
     captured = capsys.readouterr()
 
     assert exc.value.code == 2
@@ -196,7 +287,7 @@ def test_main_rejects_display_selector_with_report_bound(
 )
 def test_main_end_without_start_rejected(flag, value, capsys):
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main([flag, value])
+        stryktips.core.main(["check-odds", flag, value])
     captured = capsys.readouterr()
 
     assert exc.value.code == 2
@@ -226,13 +317,15 @@ def test_main_rejects_invalid_end_week_before_resolution(value, capsys):
     )
 
     with pytest.raises(SystemExit) as exc:
-        run_main(dependencies, ["--start-draw", "4880", "--end-week", value])
+        run_main(
+            dependencies, ["check-odds", "--start-draw", "4880", "--end-week", value]
+        )
     captured = capsys.readouterr()
 
     assert (exc.value.code, captured.out, captured.err.splitlines()[-1]) == (
         2,
         "",
-        f"stryktips.py: error: argument --end-week: Invalid week: {value}",
+        f"stryktips.py check-odds: error: argument --end-week: Invalid week: {value}",
     )
     assert "Warning:" not in captured.err
     assert (fetched, month_calls, diagnostics) == ([], [], [])
@@ -241,7 +334,7 @@ def test_main_rejects_invalid_end_week_before_resolution(value, capsys):
 def test_main_end_without_start_precedes_malformed_end_value(capsys):
     """--end-draw without a start rejects before the malformed value is parsed."""
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main(["--end-draw", "abc"])
+        stryktips.core.main(["check-odds", "--end-draw", "abc"])
     captured = capsys.readouterr()
 
     assert exc.value.code == 2
@@ -252,7 +345,7 @@ def test_main_end_without_start_precedes_malformed_end_value(capsys):
 def test_main_end_without_start_precedes_help(capsys):
     """--end-draw without a start rejects before --help can print usage."""
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main(["--end-draw", "4900", "--help"])
+        stryktips.core.main(["check-odds", "--end-draw", "4900", "--help"])
     captured = capsys.readouterr()
 
     assert exc.value.code == 2
@@ -268,7 +361,7 @@ def test_main_end_without_start_precedes_help(capsys):
 def test_main_end_without_start_detected_in_equals_form(flag, capsys):
     """An --end-* flag in equals form still requires a --start-* bound."""
     with pytest.raises(SystemExit) as exc:
-        stryktips.core.main([flag])
+        stryktips.core.main(["check-odds", flag])
     captured = capsys.readouterr()
 
     assert exc.value.code == 2

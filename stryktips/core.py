@@ -38,6 +38,7 @@ _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
 
 
 class _ParsedArgs(argparse.Namespace):
+    command: str
     draw: int | None
     date: str | None
     week: str | None
@@ -77,20 +78,25 @@ def create_dependencies(
 
 def main(argv: list[str] | None = None) -> int:
     """Main entry point for the CLI."""
-    parser = create_parser()
-    if (end_bound := _end_bound_without_start(argv)) is not None:
-        parser.error(
-            f"{end_bound} requires --start-draw, --start-date, or --start-week"
-        )
-    args = parser.parse_args(argv, namespace=_ParsedArgs())
-    _validate_report_args(parser, args)
-
+    args = _parse_args(argv)
     try:
         return _run(args, create_dependencies())
     except DrawNotFound as e:
         return _report_draw_not_found(e)
     except (ValueError, RequestException) as e:
         return _report_error(e)
+
+
+def _parse_args(argv: list[str] | None) -> _ParsedArgs:
+    parser = create_parser()
+    if (end_bound := _end_bound_without_start(argv)) is not None:
+        parser.error(
+            f"{end_bound} requires --start-draw, --start-date, or --start-week"
+        )
+    args = parser.parse_args(argv, namespace=_ParsedArgs())
+    if args.command == "check-odds":
+        _validate_report_args(parser, args)
+    return args
 
 
 def create_parser() -> argparse.ArgumentParser:
@@ -100,14 +106,29 @@ def create_parser() -> argparse.ArgumentParser:
         description="Stryktips command line interface.",
         allow_abbrev=False,
     )
-    display_or_start = parser.add_mutually_exclusive_group(required=True)
-    _add_display_arguments(display_or_start)
-    _add_start_arguments(display_or_start)
-    _add_end_arguments(parser)
-    parser.add_argument(
+    commands = parser.add_subparsers(dest="command", required=True)
+    fetch = commands.add_parser(
+        "fetch", help="Display a single Draw", allow_abbrev=False
+    )
+    _add_display_arguments(fetch.add_mutually_exclusive_group(required=True))
+    report = commands.add_parser(
+        "check-odds",
+        help="Report Prediction Quality",
+        allow_abbrev=False,
+        description=(
+            "Report Prediction Quality. Without an end bound, use the latest Draw "
+            "on or before today."
+        ),
+    )
+    _add_start_arguments(report.add_mutually_exclusive_group(required=True))
+    _add_end_arguments(report)
+    report.add_argument(
         "--sigma",
         type=_parse_sigma,
-        help="Report bin precision in standard deviations (default: 2.0)",
+        help=(
+            "Bin precision target in standard deviations; "
+            "positive finite decimal (default: 2.0)"
+        ),
     )
     return parser
 
@@ -122,17 +143,17 @@ def _add_display_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
     group.add_argument(
         "--date",
         type=str,
-        help="Calendar date (YYYY-MM-DD) of the draw",
+        help="Calendar date (YYYY-MM-DD); select the first Draw on or after this date",
     )
     group.add_argument(
         "--week",
         type=_parse_week,
-        help="ISO week (YYYY.WW[.N]) of the draw",
+        help="ISO week (YYYY.WW[.N]) of the draw; N is a one-based index (default: 1)",
     )
 
 
 def _add_start_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
-    """Add the report-start ``--start-*`` options to the shared exclusive group."""
+    """Add the report-start ``--start-*`` options."""
     group.add_argument(
         "--start-draw",
         type=int,
@@ -141,31 +162,39 @@ def _add_start_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
     group.add_argument(
         "--start-date",
         type=str,
-        help="Calendar date (YYYY-MM-DD) of the report start draw",
+        help="First Draw on or after this date (YYYY-MM-DD)",
     )
     group.add_argument(
         "--start-week",
         type=_parse_week,
-        help="ISO week (YYYY.WW[.N]) of the report start draw",
+        help=(
+            "ISO week (YYYY.WW[.N]) of the report start draw; "
+            "N is a one-based index (default: 1)"
+        ),
     )
 
 
 def _add_end_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the separately accepted report-end ``--end-*`` options."""
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
         "--end-draw",
         type=int,
         help="End draw number for the prediction-quality report",
     )
-    parser.add_argument(
+    group.add_argument(
         "--end-date",
         type=str,
-        help="Calendar date (YYYY-MM-DD) of the report end draw",
+        help="Last Draw on or before this date (YYYY-MM-DD), capped at today",
     )
-    parser.add_argument(
+    group.add_argument(
         "--end-week",
         type=_parse_week,
-        help="ISO week (YYYY.WW[.N]) of the report end draw",
+        help=(
+            "ISO week (YYYY.WW[.N]) of the report end draw; "
+            "N is a one-based index (default: latest Draw on or before "
+            "the week's Sunday or today, whichever is earlier)"
+        ),
     )
 
 
@@ -192,6 +221,8 @@ def _parse_week(value: str) -> str:
 def _end_bound_without_start(argv: list[str] | None) -> str | None:
     """Return the --end-* flag given without any --start-* bound, else None."""
     flags = sys.argv[1:] if argv is None else argv
+    if not flags or flags[0] != "check-odds":
+        return None
     normalized = {token.split("=", 1)[0] for token in flags}
     if not any(flag in normalized for flag in _START_BOUND_FLAGS):
         return next((flag for flag in _END_BOUND_FLAGS if flag in normalized), None)
@@ -199,8 +230,6 @@ def _end_bound_without_start(argv: list[str] | None) -> str | None:
 
 
 def _validate_report_args(parser: argparse.ArgumentParser, args: _ParsedArgs) -> None:
-    if args.sigma is not None and _start_selector(args) is None:
-        parser.error("--sigma requires --start-draw, --start-date, or --start-week")
     if (
         args.end_draw is not None
         and args.start_draw is not None
@@ -210,11 +239,15 @@ def _validate_report_args(parser: argparse.ArgumentParser, args: _ParsedArgs) ->
 
 
 def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
-    start_selector = _start_selector(args)
-    if start_selector is None:
-        _display_draw(_display_selector(args), dependencies)
+    if args.command == "fetch":
+        _display_draw(_required_selector(args.draw, args.date, args.week), dependencies)
     else:
-        _run_report(start_selector, _end_selector(args), args.sigma, dependencies)
+        _run_report(
+            _required_selector(args.start_draw, args.start_date, args.start_week),
+            _selector(args.end_draw, args.end_date, args.end_week),
+            args.sigma,
+            dependencies,
+        )
     return 0
 
 
@@ -259,32 +292,17 @@ def _prepare_report(
     return []
 
 
-def _start_selector(args: _ParsedArgs) -> DrawSelector | None:
-    """Build the report start selector from parsed arguments."""
-    return _forward_selector(args.start_draw, args.start_date, args.start_week)
-
-
-def _end_selector(args: _ParsedArgs) -> DrawSelector | None:
-    """Build the report end selector, honouring date, week, then draw order."""
-    if args.end_date is not None:
-        return DrawByDate(args.end_date)
-    if args.end_week is not None:
-        return DrawByWeek(args.end_week)
-    if args.end_draw is not None:
-        return DrawByNumber(args.end_draw)
-    return None
-
-
-def _display_selector(args: _ParsedArgs) -> DrawSelector:
-    """Build the single-Draw selector from parsed arguments."""
-    selector = _forward_selector(args.draw, args.date, args.week)
+def _required_selector(
+    draw_number: int | None, date_text: str | None, week_text: str | None
+) -> DrawSelector:
+    selector = _selector(draw_number, date_text, week_text)
     if selector is None:
-        # The exclusive group requires a display selector when there is no start.
-        raise ValueError("No display selector given")  # pragma: no cover
+        # Both display and report-start argument groups require a selector.
+        raise ValueError("No selector given")  # pragma: no cover
     return selector
 
 
-def _forward_selector(
+def _selector(
     draw_number: int | None, date_text: str | None, week_text: str | None
 ) -> DrawSelector | None:
     if draw_number is not None:

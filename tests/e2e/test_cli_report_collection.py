@@ -13,10 +13,10 @@ from tests.e2e.report_support import (
 
 
 def test_start_draw_end_draw_4900_reports_buckets(svenska_spel, capsys):
-    """--start-draw 4900 --end-draw 4900 prints the bucket report for draw 4900."""
+    """Equal bounds produce a report for draw 4900."""
     inject_clock(date(2025, 5, 20))
 
-    exit_code = main(["--start-draw", "4900", "--end-draw", "4900"])
+    exit_code = main(["check-odds", "--start-draw", "4900", "--end-draw", "4900"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -25,7 +25,7 @@ def test_start_draw_end_draw_4900_reports_buckets(svenska_spel, capsys):
 
 def test_lower_sigma_gives_draw_4900_more_populated_bins(svenska_spel, capsys):
     inject_clock(date(2025, 5, 20))
-    period = ["--start-draw", "4900", "--end-draw", "4900"]
+    period = ["check-odds", "--start-draw", "4900", "--end-draw", "4900"]
 
     exit_code = main([*period, "--sigma", "0.05"])
     captured = capsys.readouterr()
@@ -58,10 +58,10 @@ def test_lower_sigma_gives_draw_4900_more_populated_bins(svenska_spel, capsys):
 
 
 def test_start_draw_end_draw_excludes_played_without_odds(svenska_spel, capsys):
-    """--start-draw 4642 --end-draw 4642 counts odds-less played matches as excluded."""
+    """The report for draw 4642 excludes played matches without odds."""
     inject_clock(date(2020, 6, 20))
 
-    exit_code = main(["--start-draw", "4642", "--end-draw", "4642"])
+    exit_code = main(["check-odds", "--start-draw", "4642", "--end-draw", "4642"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -70,7 +70,7 @@ def test_start_draw_end_draw_excludes_played_without_odds(svenska_spel, capsys):
 
 
 def test_start_draw_end_draw_spanning_months_aggregates(svenska_spel, capsys):
-    """--start-draw 4881 --end-draw 4884 folds every draw in range into one report.
+    """The report includes every draw from 4881 through 4884.
 
     Draws 4881-4884 span the Dec 2024/Jan 2025 month boundary. The result is a
     single aggregated summary (eligible/excluded summed) plus merged bucket rows;
@@ -79,7 +79,7 @@ def test_start_draw_end_draw_spanning_months_aggregates(svenska_spel, capsys):
     inject_clock(date(2025, 1, 20))
     january = DATEPICKER_URL.format(year=2025, month=1)
 
-    exit_code = main(["--start-draw", "4881", "--end-draw", "4884"])
+    exit_code = main(["check-odds", "--start-draw", "4881", "--end-draw", "4884"])
     captured = capsys.readouterr()
 
     assert (exit_code, captured.err) == (0, "")
@@ -100,7 +100,7 @@ def test_start_draw_end_draw_spanning_months_aggregates(svenska_spel, capsys):
 def test_start_draw_end_draw_walks_datepicker_across_drawless_months(
     svenska_spel, capsys
 ):
-    """--start-draw 4641 --end-draw 4642 walks across the Apr/May 2020 gap.
+    """check-odds --start-draw 4641 --end-draw 4642 walks across the Apr/May 2020 gap.
 
     Draw 4641 (Mar 2020) and draw 4642 (Jun 2020) straddle April and May 2020,
     which have no draws and so return 404 from the datepicker. The walk must query
@@ -109,7 +109,7 @@ def test_start_draw_end_draw_walks_datepicker_across_drawless_months(
     """
     inject_clock(date(2020, 6, 20))
 
-    exit_code = main(["--start-draw", "4641", "--end-draw", "4642"])
+    exit_code = main(["check-odds", "--start-draw", "4641", "--end-draw", "4642"])
     captured = capsys.readouterr()
 
     assert exit_code == 0

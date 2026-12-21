@@ -1,7 +1,7 @@
 # stryktips
 
-A CLI tool that fetches and displays Swedish Stryktipset match data from the
-Svenska Spel API.
+Use `fetch` to display a Stryktipset draw or `check-odds` to report Prediction
+Quality over a period. Both commands use data from the Svenska Spel API.
 
 ## Prerequisites
 
@@ -14,49 +14,66 @@ With Nix/direnv:
 
 ```bash
 direnv allow   # or: nix develop
-python stryktips.py --draw 4900
-python stryktips.py --date 2025-05-10
-python stryktips.py --week 2025.19
+python stryktips.py fetch --draw 4900
+python stryktips.py check-odds --start-draw 4881 --end-draw 4884
 ```
 
 Without Nix:
 
 ```bash
 pip install requests
-python stryktips.py --draw 4900
-python stryktips.py --date 2025-05-10
-python stryktips.py --week 2025.19
+python stryktips.py fetch --date 2025-05-10
+python stryktips.py fetch --week 2025.19
+python stryktips.py check-odds --start-date 2025-05-10
 ```
+
+Run `python stryktips.py --help` to list commands. Use `fetch --help` or
+`check-odds --help` for the options available to each command.
+
+### Migrating existing scripts
+
+There is **no compatibility period**. Commands are required immediately, and
+old invocations exit with status 2 before contacting Svenska Spel.
+
+| Before | Now |
+| --- | --- |
+| `python stryktips.py --draw 4900` | `python stryktips.py fetch --draw 4900` |
+| `python stryktips.py --start-draw 4881 --end-draw 4884` | `python stryktips.py check-odds --start-draw 4881 --end-draw 4884` |
 
 ## Arguments
 
 Use the full name for each long option. For example, use `--start-draw`
 instead of `--start-dr`.
 
-| Argument   | Required | Type | Description                                        |
-| ---------- | -------- | ---- | -------------------------------------------------- |
-| `--draw`   | Yes*     | int  | Draw number for Stryktipset data                   |
-| `--date`   | Yes*     | str  | Calendar date (YYYY-MM-DD) to find the draw on or after |
-| `--week`   | Yes*     | str  | ISO week (YYYY.WW[.N]) to find the draw on or after its Monday; `.N` selects the N-th draw dated within that week (1-indexed) |
-| `--start-draw`  | Yes*     | int  | Start draw number for the prediction-quality report |
-| `--start-date`  | Yes*     | str  | Calendar date (YYYY-MM-DD); the report starts at the draw on or after it |
-| `--start-week`  | Yes*     | str  | ISO week (YYYY.WW[.N]); the report starts at the draw in that week |
-| `--end-draw`    | No       | int  | End draw number N; capped at the latest draw dated on or before today |
-| `--end-date`    | No       | str  | Calendar date (YYYY-MM-DD); the report ends at the latest draw on or before it (capped at today) |
-| `--end-week`    | No       | str  | ISO week (YYYY.WW[.N]); without `.N`, end at the latest draw on or before Sunday (capped at today); `.N` selects the N-th draw in the week |
-| `--sigma`       | No       | decimal | Report bin precision target in standard deviations (positive and finite; default `2.0`) |
+### `fetch`
 
-*Exactly one of `--draw`, `--date`, `--week`, `--start-draw`, `--start-date`, or
-`--start-week` is required. `--start-draw`/`--start-date`/`--start-week` alone runs
-the report up to the most recent draw; `--end-draw`/`--end-date`/`--end-week` may
-be added to fix the upper bound (an `--end-*` requires a `--start-*`). The start
-bounds are mutually exclusive with the other selectors. Start date/week bounds reuse
-the `--date`/`--week` resolvers, while `--end-date` and unindexed `--end-week`
-use the same backward on-or-before search as the default end; bounds may be mixed with draw-number bounds
-(e.g. `--start-week 2025.01 --end-draw 4884`).
-Date and week bounds can also be mixed: once ISO week 2025.02 is completed,
-`--start-date 2025-01-04 --end-week 2025.02` aggregates draws 4882 and 4883
-into one report.
+Choose exactly one draw selector.
+
+| Selector | Format | Selection |
+| --- | --- | --- |
+| `--draw` | Integer | Draw with this number |
+| `--date` | `YYYY-MM-DD` | First draw on or after this date |
+| `--week` | `YYYY.WW[.N]` | First draw on or after Monday; `.N` selects the N-th draw in the ISO week (1-indexed) |
+
+### `check-odds`
+
+Choose exactly one start bound and at most one end bound. Both are inclusive.
+If you omit the end, the report runs through the latest draw dated on or before today.
+
+| Argument | Purpose | Format | Selection |
+| --- | --- | --- | --- |
+| `--start-draw` | Start | Integer | Draw with this number |
+| `--start-date` | Start | `YYYY-MM-DD` | First draw on or after this date |
+| `--start-week` | Start | `YYYY.WW[.N]` | Same ISO week selection as `fetch --week` |
+| `--end-draw` | End | Integer | Draw number capped at the latest draw dated on or before today |
+| `--end-date` | End | `YYYY-MM-DD` | Latest draw on or before this date (capped at today) |
+| `--end-week` | End | `YYYY.WW[.N]` | Latest draw on or before Sunday (capped at today); `.N` selects the N-th draw in the ISO week |
+| `--sigma` | Precision | Decimal | Optional positive finite target in standard deviations (default `2.0`) |
+
+You can mix bound types. For example, `check-odds --start-week 2025.01 --end-draw 4884`
+starts with an ISO week and ends with a draw number. The command
+`check-odds --start-date 2025-01-04 --end-week 2025.02` combines draws 4882
+and 4883 into one report.
 
 ## Behavior
 
@@ -106,14 +123,14 @@ into one report.
   numeric upper bound even when no Draw numbered N exists; an exact end Draw
   is not required. For a hypothetical January 2025 datepicker containing draws
   4882 and 4884 but no 4883, with 4884 the latest draw on January 20,
-  `--start-draw 4882 --end-draw 4883` includes only 4882. It succeeds without a
+  `check-odds --start-draw 4882 --end-draw 4883` includes only 4882. It succeeds without a
   warning, fetching neither the absent 4883 nor the first draw above the bound,
   4884, and stops without looking up a later month.
 - A `--start-date` bound resolves to the draw on or after the given date using
   the same month-by-month forward scan as `--date` (see above). A `--end-date`
   bound resolves to the latest draw dated on or before `min(today, date)`,
   searching month-by-month backwards (up to 12 months), so a range may be given
-  as e.g. `--start-date 2025-01-04 --end-date 2025-05-11`. A `--start-week` bound
+  as e.g. `check-odds --start-date 2025-01-04 --end-date 2025-05-11`. A `--start-week` bound
   uses the same resolver as `--week` (see above).
 - An unindexed `--end-week YYYY.WW` ends at the latest draw on or before
   `min(today, Sunday of that ISO week)`. It searches backward from the bound
@@ -122,7 +139,7 @@ into one report.
   ends before available history fail with exit code 1 if that bounded search
   finds no preceding draw.
 - Omitting the end-week index differs from explicitly supplying `.1`. For the
-  historical two-draw week `2024.52`, `--start-draw 4880 --end-week 2024.52`
+  historical two-draw week `2024.52`, `check-odds --start-draw 4880 --end-week 2024.52`
   includes draws 4880 and 4881, as does `--end-week 2024.52.2`;
   `--end-week 2024.52.1` includes only draw 4880. Earlier draws remain included
   subject to the report start.
@@ -137,7 +154,7 @@ into one report.
 - In the current week, an explicit end-week index selecting a draw dated on or
   before today is honored without an index warning, even if a later draw in the
   same week is also dated on or before today. For example, on 2024-12-29,
-  `--start-draw 4880 --end-week 2024.52.1` includes only draw 4880 (December 26),
+  `check-odds --start-draw 4880 --end-week 2024.52.1` includes only draw 4880 (December 26),
   although draw 4881 (December 29) is also available.
 - If a current-week end index selects a draw dated after today or an index
   that is not yet available, the report ends at the latest draw on or before
@@ -176,7 +193,7 @@ into one report.
   stderr. This validation compares the supplied numeric values before end
   resolution or clamping.
 - When the resolved start exceeds an explicitly given `--end-*` (for example
-  `--start-date 2025-05-10 --end-draw 4884`, where the date resolves to a later
+  `check-odds --start-date 2025-05-10 --end-draw 4884`, where the date resolves to a later
   draw), the tool exits with code 1 and prints `--start bound resolved to draw
   <start>, which must not be greater than --end bound (draw <end>)` to stderr
   without fetching any draw.
@@ -229,7 +246,7 @@ The pipe-separated fields are:
 aggregated report. For example:
 
 ```bash
-python stryktips.py --start-draw 4881 --end-draw 4884
+python stryktips.py check-odds --start-draw 4881 --end-draw 4884
 ```
 
 ```
@@ -263,15 +280,14 @@ a higher target asks for more precision in each bin. For example, these commands
 group the same 39 predictions into five and thirteen bins, respectively:
 
 ```bash
-python stryktips.py --start-draw 4900 --end-draw 4900
-python stryktips.py --start-draw 4900 --end-draw 4900 --sigma 0.05
+python stryktips.py check-odds --start-draw 4900 --end-draw 4900
+python stryktips.py check-odds --start-draw 4900 --end-draw 4900 --sigma 0.05
 ```
 
 The report compares the full decimal target with Fit calculated from the exact
 probability ratios derived from Odds. Equality meets the target. A slightly
 higher target can cause a shortfall even when both values display the same
-two decimal places. Single-draw commands (`--draw`, `--date`, `--week`) reject
-`--sigma`.
+two decimal places. `fetch` rejects `--sigma`.
 
 If fewer than five bins meet the target, the report shows the best precision
 possible with five bins. If the predictions occupy fewer than five distinct

@@ -4,8 +4,8 @@ from stryktips import main
 
 
 def test_week_2025_19_finds_draw_4900(svenska_spel, capsys):
-    """--week 2025.19 resolves to the draw for ISO week 19 of 2025."""
-    exit_code = main(["--week", "2025.19"])
+    """fetch --week 2025.19 resolves to the draw for ISO week 19 of 2025."""
+    exit_code = main(["fetch", "--week", "2025.19"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -15,8 +15,8 @@ def test_week_2025_19_finds_draw_4900(svenska_spel, capsys):
 
 
 def test_week_2024_52_2_selects_second_draw(svenska_spel, capsys):
-    """--week 2024.52.2 resolves to the second draw of ISO week 52 of 2024."""
-    exit_code = main(["--week", "2024.52.2"])
+    """fetch --week 2024.52.2 resolves to the second draw of ISO week 52 of 2024."""
+    exit_code = main(["fetch", "--week", "2024.52.2"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -26,8 +26,8 @@ def test_week_2024_52_2_selects_second_draw(svenska_spel, capsys):
 
 
 def test_week_2020_15_forward_scans_to_june(svenska_spel, capsys):
-    """--week 2020.15 with no draw that week forward-scans from Monday."""
-    exit_code = main(["--week", "2020.15"])
+    """fetch --week 2020.15 with no draw that week forward-scans from Monday."""
+    exit_code = main(["fetch", "--week", "2020.15"])
     captured = capsys.readouterr()
 
     assert exit_code == 0

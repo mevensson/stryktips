@@ -5,8 +5,8 @@ from tests.e2e.report_support import DATEPICKER_URL, DRAW_URL
 
 
 def test_date_2025_05_10_finds_draw_4900(svenska_spel, capsys):
-    """--date 2025-05-10 finds draw 4900 and displays it."""
-    exit_code = main(["--date", "2025-05-10"])
+    """fetch --date 2025-05-10 finds draw 4900 and displays it."""
+    exit_code = main(["fetch", "--date", "2025-05-10"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
@@ -16,8 +16,8 @@ def test_date_2025_05_10_finds_draw_4900(svenska_spel, capsys):
 
 
 def test_date_2020_04_01_forward_scans_to_june(svenska_spel, capsys):
-    """--date 2020-04-01 forward-scans through empty months to find draw 4642."""
-    exit_code = main(["--date", "2020-04-01"])
+    """fetch --date 2020-04-01 forward-scans through empty months to find draw 4642."""
+    exit_code = main(["fetch", "--date", "2020-04-01"])
     captured = capsys.readouterr()
 
     assert exit_code == 0
