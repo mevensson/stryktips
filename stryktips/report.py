@@ -44,6 +44,14 @@ class _BucketRow:
         return z, _decimal(self.bin.fit_squared).sqrt()
 
 
+@dataclass(frozen=True)
+class _ReportStatistics:
+    predictions: int
+    weighted_gap: Fraction
+    largest_gap: Fraction
+    weakest_fit: Decimal | None
+
+
 def _decimal(value: Fraction) -> Decimal:
     return Decimal(value.numerator) / Decimal(value.denominator)
 
@@ -97,13 +105,12 @@ def _format_bucket_report(
     target: tuple[Decimal, bool],
 ) -> str:
     """Return a report string of the summary line and non-empty probability buckets."""
-    predictions = sum(row.bin.count for row in rows)
-    summary = f"eligible: {eligible}, excluded: {excluded}, predictions: {predictions}"
-    weighted = (
-        sum(abs(row.observed - row.bin.total) for row in rows) * 100 / predictions
+    statistics = _report_statistics(rows)
+    summary = (
+        f"eligible: {eligible}, excluded: {excluded}, "
+        f"predictions: {statistics.predictions}"
     )
-    largest = max(abs(row.gap_points) for row in rows)
-    info = _precision_summary(rows, target)
+    info = _precision_summary(len(rows), statistics.weakest_fit, target)
     return "\n".join(
         [
             summary,
@@ -113,23 +120,35 @@ def _format_bucket_report(
             "     Z | Fit (σ)",
             *(_format_bucket_row(row) for row in rows),
             "",
-            f"Weighted mean absolute gap: {weighted:.1f} pp",
-            f"Largest absolute gap: {largest:.1f} pp",
+            f"Weighted mean absolute gap: {statistics.weighted_gap:.1f} pp",
+            f"Largest absolute gap: {statistics.largest_gap:.1f} pp",
         ]
     )
 
 
-def _precision_summary(
-    rows: list[_BucketRow], target: tuple[Decimal, bool]
-) -> list[str]:
+def _report_statistics(rows: list[_BucketRow]) -> _ReportStatistics:
+    predictions = sum(row.bin.count for row in rows)
+    weighted_gap = (
+        sum((abs(row.observed - row.bin.total) for row in rows), Fraction(0))
+        * 100
+        / predictions
+    )
+    largest_gap = max(abs(row.gap_points) for row in rows)
     fits = [row.bin.fit_squared for row in rows if row.bin.fit_squared is not None]
-    precision = f"{_decimal(min(fits)).sqrt():.2f}σ" if fits else "N/A"
+    weakest_fit = _decimal(min(fits)).sqrt() if fits else None
+    return _ReportStatistics(predictions, weighted_gap, largest_gap, weakest_fit)
+
+
+def _precision_summary(
+    bin_count: int, weakest_fit: Decimal | None, target: tuple[Decimal, bool]
+) -> list[str]:
+    precision = f"{weakest_fit:.2f}σ" if weakest_fit is not None else "N/A"
     sigma, target_met = target
     header = (
-        f"bins: {len(rows)}, target precision: {sigma:.2f}σ, "
+        f"bins: {bin_count}, target precision: {sigma:.2f}σ, "
         f"achieved precision: {precision}"
     )
-    if len(rows) < _MIN_BINS:
+    if bin_count < _MIN_BINS:
         lines = [header, "The probability grid cannot support five populated bins."]
         if not target_met:
             lines.append(
