@@ -8,6 +8,7 @@ and published prizes for one draw. All three commands use data from the Svenska 
 
 - Python 3.14+
 - [requests](https://pypi.org/project/requests/)
+- [NumPy](https://numpy.org/)
 
 ## Running
 
@@ -22,7 +23,7 @@ python stryktips.py check-odds --start-draw 4881 --end-draw 4884
 Without Nix:
 
 ```bash
-pip install requests
+pip install requests numpy
 python stryktips.py fetch --date 2025-05-10
 python stryktips.py fetch --week 2025.19
 python stryktips.py check-odds --start-date 2025-05-10
