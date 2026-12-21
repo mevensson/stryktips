@@ -168,6 +168,8 @@ def _forward_month_entries(
     year, month = start.year, start.month
     for _ in range(MAX_SCAN_MONTHS):
         yield dependencies.fetch_month_entries(year, month)
+        if (year, month) == (date.max.year, date.max.month):
+            return
         year, month = advance_month(year, month)
 
 
@@ -178,15 +180,12 @@ def _forward_scan(
     dependencies: Dependencies,
 ) -> ResolveResult:
     all_entries: list[DatepickerEntry] = []
-    year, month = anchor.year, anchor.month
-
-    for _ in range(MAX_SCAN_MONTHS):
-        all_entries.extend(dependencies.fetch_month_entries(year, month))
+    for entries in _forward_month_entries(anchor, dependencies):
+        all_entries.extend(entries)
         result = resolve(all_entries)
         if result.draw_number is not None:
             _emit_fallback_note(result, display_str, dependencies.diagnostic)
             return result
-        year, month = advance_month(year, month)
 
     raise DrawNotFound(display_str)
 

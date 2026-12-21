@@ -36,8 +36,8 @@ class DrawByWeek:
 
 
 def sunday_from_monday(monday: date) -> date:
-    """Return the end of the seven-day selection window."""
-    return monday + timedelta(days=6)
+    """Return the end of the selection window, bounded by the calendar."""
+    return monday + min(timedelta(days=6), date.max - monday)
 
 
 def _parse_week(value: str) -> tuple[int, int, int | None, date]:
