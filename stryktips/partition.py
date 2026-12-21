@@ -17,10 +17,22 @@ _POINTS = _GRID + 1
 class Bin:
     edges: tuple[int, int]
     count: int
-    total: int
-    variance: int
-    scale: int
+    _scaled_total: int
+    _scaled_variance: int
+    _scale: int
     fit_squared: Fraction | None  # None represents unconstrained precision.
+
+    @property
+    def total(self) -> Fraction:
+        return Fraction(self._scaled_total, self._scale)
+
+    @property
+    def variance(self) -> Fraction:
+        return Fraction(self._scaled_variance, self._scale**2)
+
+    @property
+    def lower_bound(self) -> Fraction:
+        return Fraction(self.edges[0], _GRID)
 
 
 class _Cells(NamedTuple):

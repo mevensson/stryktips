@@ -1,5 +1,6 @@
 """Report formatting helpers."""
 
+from bisect import bisect_right
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -13,7 +14,6 @@ from stryktips.models import (
 )
 from stryktips.partition import Bin, select_partition
 
-_GRID = 100
 _MIN_BINS = 5
 
 
@@ -23,12 +23,8 @@ class _BucketRow:
     observed: int
 
     @property
-    def total(self) -> Fraction:
-        return Fraction(self.bin.total, self.bin.scale)
-
-    @property
     def mean_percent(self) -> Fraction:
-        return self.total * 100 / self.bin.count
+        return self.bin.total * 100 / self.bin.count
 
     @property
     def observed_percent(self) -> Fraction:
@@ -36,13 +32,15 @@ class _BucketRow:
 
     @property
     def gap_points(self) -> Fraction:
-        return (self.observed - self.total) * 100 / self.bin.count
+        return (self.observed - self.bin.total) * 100 / self.bin.count
 
     def z_and_fit(self) -> tuple[Decimal, Decimal] | None:
         if self.bin.fit_squared is None:
             return None
-        variance = Fraction(self.bin.variance, self.bin.scale**2)
-        z = _decimal(self.observed - self.total) / _decimal(variance).sqrt()
+        z = (
+            _decimal(self.observed - self.bin.total)
+            / _decimal(self.bin.variance).sqrt()
+        )
         return z, _decimal(self.bin.fit_squared).sqrt()
 
 
@@ -51,11 +49,20 @@ def _decimal(value: Fraction) -> Decimal:
 
 
 def format_aggregate_report(draws: list[Draw], sigma: Decimal = Decimal("2.0")) -> str:
-    """Return a merged prediction quality report across the Period."""
+    """Report the Period at a positive finite precision target in σ units."""
     eligible, excluded = _classify_matches(draws)
     if not eligible:
         return f"eligible: 0, excluded: {excluded}, predictions: 0"
     bins, target_met = select_partition([forecast for forecast, _ in eligible], sigma)
+    rows = _count_hits(bins, eligible)
+    return _format_bucket_report(rows, len(eligible), excluded, (sigma, target_met))
+
+
+def _count_hits(
+    bins: list[Bin], eligible: list[tuple[OutcomeProbability, MatchOutcome]]
+) -> list[_BucketRow]:
+    # Search only interior edges so 100% stays in the last bin.
+    cuts = [item.lower_bound for item in bins[1:]]
     hits = [0] * len(bins)
     for forecast, outcome in eligible:
         probability = {
@@ -63,14 +70,8 @@ def format_aggregate_report(draws: list[Draw], sigma: Decimal = Decimal("2.0")) 
             MatchOutcome.DRAW: forecast.draw,
             MatchOutcome.AWAY: forecast.away,
         }[outcome]
-        index = next(
-            i
-            for i, bin in enumerate(bins)
-            if probability < Decimal(bin.edges[1]) / 100 or bin.edges[1] == _GRID
-        )
-        hits[index] += 1
-    rows = [_BucketRow(bin, observed) for bin, observed in zip(bins, hits, strict=True)]
-    return _format_bucket_report(rows, len(eligible), excluded, (sigma, target_met))
+        hits[bisect_right(cuts, Fraction(probability))] += 1
+    return [_BucketRow(item, hits[i]) for i, item in enumerate(bins)]
 
 
 def _classify_matches(
@@ -98,7 +99,9 @@ def _format_bucket_report(
     """Return a report string of the summary line and non-empty probability buckets."""
     predictions = sum(row.bin.count for row in rows)
     summary = f"eligible: {eligible}, excluded: {excluded}, predictions: {predictions}"
-    weighted = sum(abs(row.observed - row.total) for row in rows) * 100 / predictions
+    weighted = (
+        sum(abs(row.observed - row.bin.total) for row in rows) * 100 / predictions
+    )
     largest = max(abs(row.gap_points) for row in rows)
     info = _precision_summary(rows, target)
     return "\n".join(
@@ -119,24 +122,21 @@ def _format_bucket_report(
 def _precision_summary(
     rows: list[_BucketRow], target: tuple[Decimal, bool]
 ) -> list[str]:
-    fits = [row.z_and_fit() for row in rows]
-    constrained = [fit for fit in fits if fit is not None]
-    achieved = min((fit[1] for fit in constrained), default=None)
-    precision = f"{achieved:.2f}σ" if achieved is not None else "N/A"
+    fits = [row.bin.fit_squared for row in rows if row.bin.fit_squared is not None]
+    precision = f"{_decimal(min(fits)).sqrt():.2f}σ" if fits else "N/A"
     sigma, target_met = target
     header = (
         f"bins: {len(rows)}, target precision: {sigma:.2f}σ, "
         f"achieved precision: {precision}"
     )
     if len(rows) < _MIN_BINS:
-        return [header, "The probability grid cannot support five populated bins."] + (
-            []
-            if target_met
-            else [
+        lines = [header, "The probability grid cannot support five populated bins."]
+        if not target_met:
+            lines.append(
                 "Showing the maximum number of bins falls short of the requested "
                 "precision."
-            ]
-        )
+            )
+        return lines
     if not target_met:
         return [
             header,

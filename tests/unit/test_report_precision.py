@@ -1,6 +1,6 @@
 """Tests for Prediction Quality report precision targets."""
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 
 from stryktips.models import Match, OutcomeProbability
 from stryktips.report import format_aggregate_report
@@ -59,6 +59,20 @@ def test_default_target_uses_unrounded_fit_to_choose_the_finest_partition():
         ["bins: 5, target precision: 2.00σ, achieved precision: 2.01σ", ""],
         ["bins: 6, target precision: 2.00σ, achieved precision: 2.00σ", ""],
     ]
+
+
+def test_hit_assignment_keeps_the_exact_13_percent_edge_at_low_decimal_precision():
+    matches = _six_cell_sample()
+    for match in matches:
+        match.home_score = match.away_score = 1  # 10% and 17% draws
+    draw = make_draw(matches=matches)
+
+    with localcontext(prec=1):
+        report = format_aggregate_report([draw], sigma=Decimal("0.1"))
+
+    assert [
+        line.split("|")[0].strip() for line in report.splitlines() if "100.0%" in line
+    ] == ["6-13%", "13-21%"]
 
 
 def _six_cell_sample() -> list[Match]:
