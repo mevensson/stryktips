@@ -473,6 +473,24 @@ def test_all_three_normalized_predictions_in_one_cell_guarantee_one_hit():
     assert _rows(report) == [("0-100%", "3", "33.3%", "33.3%", "+0.0 pp", "N/A", "N/A")]
 
 
+def test_two_prediction_bin_with_tiny_positive_variance_has_defined_z_and_fit():
+    # Arrange
+    match = make_match(
+        outcome_probability=OutcomeProbability(
+            home=Decimal("0.49999999999999999999999999999"),
+            draw=Decimal("0.49999999999999999999999999999"),
+            away=Decimal("2e-29"),
+        )
+    )
+
+    # Act
+    report = format_aggregate_report([make_draw(matches=[match])])
+
+    # Assert
+    row = _rows(report)[-1]
+    assert (row[1], row[-2] != "N/A", row[-1] != "N/A") == ("2", True, True)
+
+
 def _rows(report: str) -> list[tuple[str, ...]]:
     return [
         tuple(field.strip() for field in line.split("|"))
