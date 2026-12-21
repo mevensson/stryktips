@@ -63,46 +63,18 @@ def test_aggregate_report_selects_five_best_fit_bins_when_precision_falls_short(
 
 
 def test_single_draw_aggregate_report_marks_eligible_and_excluded():
-    """Eligible matches fill buckets and played-but-odds-less matches are excluded."""
-    # Arrange
-    home_win = make_match(
-        home_score=3,
-        away_score=1,
-        odds=Odds(home=Decimal("2.0"), draw=Decimal("3.4"), away=Decimal("3.6")),
-        outcome_probability=OutcomeProbability(
-            home=Decimal("0.75"), draw=Decimal("0.20"), away=Decimal("0.05")
-        ),
-    )
-    away_win = make_match(
-        home_score=0,
-        away_score=2,
-        odds=Odds(home=Decimal("3.0"), draw=Decimal("3.2"), away=Decimal("2.4")),
-        outcome_probability=OutcomeProbability(
-            home=Decimal("0.65"), draw=Decimal("0.20"), away=Decimal("0.15")
-        ),
-    )
-    draw_match = make_match(
-        home_score=1,
-        away_score=1,
-        odds=Odds(home=Decimal("2.6"), draw=Decimal("3.1"), away=Decimal("2.8")),
-        outcome_probability=OutcomeProbability(
-            home=Decimal("0.20"), draw=Decimal("0.55"), away=Decimal("0.25")
-        ),
-    )
-    odds_less = make_match(
-        home_score=1, away_score=0, odds=None, outcome_probability=None
-    )
-    unplayed = make_match(
-        home_score=None, away_score=None, odds=None, outcome_probability=None
+    draw = make_draw(
+        matches=[
+            make_match(),
+            make_match(odds=None),
+            make_match(home_score=None, away_score=None),
+            make_match(home_score=None, away_score=None, odds=None),
+        ]
     )
 
-    # Act
-    result = format_aggregate_report(
-        [make_draw(matches=[home_win, away_win, draw_match, odds_less, unplayed])]
-    )
+    result = format_aggregate_report([draw])
 
-    # Assert
-    assert result.splitlines()[0] == "eligible: 3, excluded: 1, predictions: 9"
+    assert result.splitlines()[0] == "eligible: 1, excluded: 1, predictions: 3"
 
 
 def test_single_draw_aggregate_report_prints_count_mean_observed_gap():
@@ -267,65 +239,19 @@ def test_format_aggregate_report_summarizes_unrounded_absolute_gaps():
     ]
 
 
-def test_format_aggregate_report_sums_buckets_and_counts_across_draws():
-    """Aggregate sums eligible/excluded and merges probability buckets across draws."""
-    # Arrange
-    draw_one = make_draw(
-        matches=[
-            make_match(
-                home_score=3,
-                away_score=1,
-                odds=None,
-                outcome_probability=OutcomeProbability(
-                    home=Decimal("0.75"), draw=Decimal("0.20"), away=Decimal("0.05")
-                ),
-            ),
-            make_match(
-                home_score=1,
-                away_score=1,
-                odds=None,
-                outcome_probability=OutcomeProbability(
-                    home=Decimal("0.20"), draw=Decimal("0.55"), away=Decimal("0.25")
-                ),
-            ),
-            make_match(home_score=1, away_score=0, odds=None, outcome_probability=None),
-        ]
-    )
-    draw_two = make_draw(
-        matches=[
-            make_match(
-                home_score=0,
-                away_score=2,
-                odds=None,
-                outcome_probability=OutcomeProbability(
-                    home=Decimal("0.45"), draw=Decimal("0.25"), away=Decimal("0.30")
-                ),
-            ),
-            make_match(
-                home_score=2,
-                away_score=0,
-                odds=None,
-                outcome_probability=OutcomeProbability(
-                    home=Decimal("0.15"), draw=Decimal("0.35"), away=Decimal("0.50")
-                ),
-            ),
-            make_match(
-                home_score=1,
-                away_score=1,
-                odds=None,
-                outcome_probability=OutcomeProbability(
-                    home=Decimal("0.20"), draw=Decimal("0.55"), away=Decimal("0.25")
-                ),
-            ),
-            make_match(home_score=1, away_score=0, odds=None, outcome_probability=None),
-        ]
-    )
+def test_format_aggregate_report_pools_predictions_and_hits_across_draws():
+    draws = [
+        make_draw(matches=[make_match(home_score=home, away_score=away)])
+        for home, away in [(1, 0), (0, 0), (0, 1)]
+    ]
 
-    # Act
-    result = format_aggregate_report([draw_one, draw_two])
+    result = format_aggregate_report(draws)
 
-    # Assert
-    assert result.splitlines()[0] == "eligible: 5, excluded: 2, predictions: 15"
+    # Two hits among six 25% predictions, one among three 50% predictions.
+    assert [row[1:4] for row in _rows(result)] == [
+        ("6", "25.0%", "33.3%"),
+        ("3", "50.0%", "33.3%"),
+    ]
 
 
 def test_format_aggregate_report_merges_normalized_odds_across_draws():
