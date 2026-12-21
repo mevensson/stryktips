@@ -187,17 +187,67 @@ def test_main_start_draw_greater_than_end_draw_rejected(capsys):
 
 
 @pytest.mark.parametrize(
-    "argv",
+    ("argv", "expected_command"),
     [
-        [],
-        ["unknown"],
-        ["--draw", "4900"],
-        ["--start-date=2025-05-10"],
-        ["--end-draw", "4900", "--start-draw", "4881"],
-        ["--he"],
+        ([], None),
+        (["unknown"], None),
+        (["--he"], None),
+        (["--draw", "4900"], "fetch"),
+        (["--draw=4900"], "fetch"),
+        (["--date", "2025-05-10"], "fetch"),
+        (["--date=2025-05-10"], "fetch"),
+        (["--week", "2025.19"], "fetch"),
+        (["--week=2025.19.2"], "fetch"),
+        (["--start-draw", "4881"], "check-odds"),
+        (["--start-date=2025-05-10"], "check-odds"),
+        (["--start-week", "2025.19.2"], "check-odds"),
+        (["--end-draw", "4900", "--start-draw", "4881"], "check-odds"),
+        (
+            ["--sigma=1.5", "--end-date", "2025-05-25", "--start-date=2025-05-10"],
+            "check-odds",
+        ),
+        (
+            ["--end-week=2025.20.2", "--start-week", "2025.19", "--sigma", "2"],
+            "check-odds",
+        ),
+        (["--start-draw=4881", "--end-draw=4900", "--sigma=2"], "check-odds"),
+        (["--start-date", "2025-05-10", "--sigma", "2"], "check-odds"),
+        (["--start-week=2025.19", "--end-date=2025-05-25"], "check-odds"),
+        (["--draw", "4900", "--date", "2025-05-10"], None),
+        (["--draw", "4900", "--start-draw", "4881"], None),
+        (["--start-draw", "4881", "--start-date", "2025-05-10"], None),
+        (
+            [
+                "--start-draw",
+                "4881",
+                "--end-date",
+                "2025-05-25",
+                "--end-week",
+                "2025.20",
+            ],
+            None,
+        ),
+        (["--draw", "4900", "--sigma", "2"], None),
+        (["--dr", "4900"], None),
+        (["--start-dr", "4881"], None),
+        (["--start-draw", "4881", "--sig", "2"], None),
+        (["--end-draw", "4900"], None),
+        (["--sigma", "2"], None),
+        (["--draw"], None),
+        (["--start-draw", "4881", "--sigma"], None),
+        (["--draw", "invalid"], None),
+        (["--date", "2025-02-30"], None),
+        (["--week", "2025.53"], None),
+        (["--start-date", "invalid"], None),
+        (["--start-week", "2025.54"], None),
+        (["--start-draw", "4881", "--end-date", "invalid"], None),
+        (["--start-draw", "4881", "--end-week", "2025.54"], None),
+        (["--start-draw", "4881", "--sigma", "0"], None),
+        (["--start-draw", "4881", "--sigma", "NaN"], None),
+        (["--start-draw", "4900", "--end-draw", "4881"], None),
     ],
 )
-def test_main_requires_known_command_before_lookup(argv, capsys):
+def test_main_requires_known_command_before_lookup(argv, expected_command, capsys):
     fetched: list[int] = []
     month_calls: list[tuple[int, int]] = []
     dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
@@ -209,6 +259,12 @@ def test_main_requires_known_command_before_lookup(argv, capsys):
     assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
     assert "usage: stryktips.py [-h] {fetch,check-odds}" in " ".join(
         captured.err.split()
+    )
+    final_error = captured.err.splitlines()[-1]
+    assert (
+        "insert '" not in final_error
+        if expected_command is None
+        else f"insert '{expected_command}' before the options" in final_error
     )
 
 
