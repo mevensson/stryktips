@@ -14,6 +14,51 @@ from tests.cli_harness import run_main
 
 
 @pytest.mark.parametrize(
+    "argv",
+    [
+        ["--start-draw", "4900", "--sig", "2"],
+        ["--start-draw", "4900", "--sigma"],
+        ["--start-draw", "4900", "--sigma", "invalid"],
+        ["--start-draw", "4900", "--sigma", "0"],
+        ["--start-draw", "4900", "--sigma=-1"],
+        ["--start-draw", "4900", "--sigma", "NaN"],
+        ["--start-draw", "4900", "--sigma", "sNaN"],
+        ["--start-draw", "4900", "--sigma", "Infinity"],
+        ["--start-draw", "4900", "--sigma=-Infinity"],
+        ["--draw", "4900", "--sigma", "2.0"],
+        ["--date", "2025-05-10", "--sigma=2.0"],
+        ["--week", "2025.19", "--sigma", "2.0"],
+    ],
+    ids=[
+        "abbreviated",
+        "missing",
+        "invalid-text",
+        "zero",
+        "negative",
+        "nan",
+        "signaling-nan",
+        "infinity",
+        "negative-infinity",
+        "draw",
+        "date-equals",
+        "week",
+    ],
+)
+def test_main_rejects_invalid_sigma_before_lookup(argv, capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
+    with pytest.raises(SystemExit) as exc:
+        run_main(dependencies, argv)
+    captured = capsys.readouterr()
+
+    assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
+    assert "usage:" in captured.err
+    assert "error:" in captured.err
+
+
+@pytest.mark.parametrize(
     ("argv", "expected_error"),
     [
         (
