@@ -60,6 +60,12 @@ One Outcome Probability for one possible Match result. Several predictions from 
 **Signed Gap**:
 The observed frequency in a bin minus its mean predicted probability, in percentage points. A positive gap means the outcomes occurred more often than predicted.
 
+**Z-score (Z)**:
+The Signed Gap expressed in standard deviations of the observed frequency under the Odds. Outcomes of one Match are mutually exclusive; separate Matches are treated as independent.
+
+**Fit**:
+The distance from a bin's mean predicted probability to its nearer boundary, in standard deviations of the observed frequency. A bin with zero variance satisfies any precision target and does not limit the weakest Fit. Its Z-score and Fit are both `N/A`.
+
 **Weighted Mean Absolute Gap**:
 The average magnitude of the Signed Gaps across the Period, weighting each bin by its prediction count.
 

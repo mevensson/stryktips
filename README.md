@@ -227,14 +227,14 @@ aggregated report. For a single draw, e.g. `--start-draw 4900 --end-draw 4900`:
 ```
 eligible: 13, excluded: 0, predictions: 39
 
-Range   | Predictions | Mean predicted | Observed | Gap
-0-10%   |           1 |           7.8% |     0.0% |  -7.8 pp
-10-20%  |           4 |          16.8% |    25.0% |  +8.2 pp
-20-30%  |          15 |          25.5% |    33.3% |  +7.8 pp
-30-40%  |          10 |          35.6% |    30.0% |  -5.6 pp
-40-50%  |           3 |          42.3% |    33.3% |  -8.9 pp
-50-60%  |           5 |          56.0% |    60.0% |  +4.0 pp
-70-80%  |           1 |          79.2% |     0.0% | -79.2 pp
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
+0-10%   |           1 |           7.8% |     0.0% |  -7.8 pp | -0.29 |    0.08
+10-20%  |           4 |          16.8% |    25.0% |  +8.2 pp | +0.44 |    0.17
+20-30%  |          15 |          25.5% |    33.3% |  +7.8 pp | +0.75 |    0.43
+30-40%  |          10 |          35.6% |    30.0% |  -5.6 pp | -0.51 |    0.39
+40-50%  |           3 |          42.3% |    33.3% |  -8.9 pp | -0.31 |    0.08
+50-60%  |           5 |          56.0% |    60.0% |  +4.0 pp | +0.18 |    0.18
+70-80%  |           1 |          79.2% |     0.0% | -79.2 pp | -1.95 |    0.02
 
 Weighted mean absolute gap: 8.7 pp
 Largest absolute gap: 79.2 pp
@@ -253,6 +253,20 @@ For example, 5 of the 15 predictions in the 20–30% bin came true (33.3%).
 gaps mean outcomes occurred more often than predicted. The report rounds only
 for display, so the 40–50% bin shows −8.9 pp even though subtracting the
 displayed percentages gives −9.0 pp.
+
+**Z** expresses the signed gap in standard deviations (σ) of the observed
+frequency under the Odds. In the 20–30% bin, the observed frequency was
+0.75 standard deviations above the predicted mean.
+
+**Fit** measures the distance from the predicted mean to the nearer bin edge
+in the same units. In that bin, the upper edge (30%) is only 0.43σ away.
+Changing the results alone changes the gap and Z but leaves Fit unchanged.
+
+Only one outcome can occur per match. If two predictions from a match fall
+in one bin, their probabilities add up to the chance of a single hit. Both
+predictions still count in the denominator. The report treats separate
+matches as independent. When the hit count is certain, σ is zero and both
+Z and Fit display `N/A`.
 
 The **weighted mean absolute gap** averages the size of each bin's gap,
 weighting it by the number of predictions. The **largest absolute gap** shows
