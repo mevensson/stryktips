@@ -265,7 +265,9 @@ python stryktips.py --start-draw 4900 --end-draw 4900
 python stryktips.py --start-draw 4900 --end-draw 4900 --sigma 0.05
 ```
 
-The report uses the full decimal target for bin selection and displays it to
+The report compares the full decimal target with Fit calculated from the exact
+probability ratios derived from Odds. Equality meets the target. A slightly
+higher target can cause a shortfall even when both values display the same
 two decimal places. Single-draw commands (`--draw`, `--date`, `--week`) reject
 `--sigma`.
 

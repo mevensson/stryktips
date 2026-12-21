@@ -39,7 +39,7 @@ The public betting distribution for a Match, expressed as percentages for 1, X, 
 _Avoid_: Public distribution, folkets rad
 
 **Outcome Probability**:
-The estimated true probability of a Match finishing as 1, X, or 2, derived from Odds by removing the Overround. Scaling all three Odds by the same positive factor preserves each Outcome Probability and its bin assignment.
+The estimated true probability of a Match finishing as 1, X, or 2, derived from Odds by removing the Overround. Scaling all three Odds by the same positive factor preserves each Outcome Probability and its bin assignment. Prediction Quality uses the exact ratios, including for probabilities such as 1/6 that have no finite decimal representation.
 _Avoid_: Odds probability
 
 **Prediction Quality**:
