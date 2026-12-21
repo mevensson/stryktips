@@ -49,34 +49,31 @@ instead of `--start-dr`.
 
 Choose exactly one draw selector.
 
-| Argument   | Required | Type | Description                                        |
-| ---------- | -------- | ---- | -------------------------------------------------- |
-| `--draw`   | One of three | int  | Draw number for Stryktipset data                   |
-| `--date`   | One of three | str  | Calendar date (YYYY-MM-DD) to find the draw on or after |
-| `--week`   | One of three | str  | ISO week (YYYY.WW[.N]) to find the draw on or after its Monday; `.N` selects the N-th draw dated within that week (1-indexed) |
+| Selector | Format | Selection |
+| --- | --- | --- |
+| `--draw` | Integer | Draw with this number |
+| `--date` | `YYYY-MM-DD` | First draw on or after this date |
+| `--week` | `YYYY.WW[.N]` | First draw on or after Monday; `.N` selects the N-th draw in the ISO week (1-indexed) |
 
 ### `check-odds`
 
 Choose exactly one start bound and at most one end bound. Both are inclusive.
 If you omit the end, the report runs through the latest draw dated on or before today.
 
-| Argument | Required | Type | Description |
+| Argument | Purpose | Format | Selection |
 | --- | --- | --- | --- |
-| `--start-draw`  | One start | int  | Start draw number for the prediction-quality report |
-| `--start-date`  | One start | str  | Calendar date (YYYY-MM-DD); the report starts at the draw on or after it |
-| `--start-week`  | One start | str  | ISO week (YYYY.WW[.N]); the report starts at the draw in that week |
-| `--end-draw`    | No       | int  | End draw number N; capped at the latest draw dated on or before today |
-| `--end-date`    | No       | str  | Calendar date (YYYY-MM-DD); the report ends at the latest draw on or before it (capped at today) |
-| `--end-week`    | No       | str  | ISO week (YYYY.WW[.N]); without `.N`, end at the latest draw on or before Sunday (capped at today); `.N` selects the N-th draw in the week |
-| `--sigma`       | No       | decimal | Report bin precision target in standard deviations (positive and finite; default `2.0`) |
+| `--start-draw` | Start | Integer | Draw with this number |
+| `--start-date` | Start | `YYYY-MM-DD` | First draw on or after this date |
+| `--start-week` | Start | `YYYY.WW[.N]` | Same ISO week selection as `fetch --week` |
+| `--end-draw` | End | Integer | Draw number capped at the latest draw dated on or before today |
+| `--end-date` | End | `YYYY-MM-DD` | Latest draw on or before this date (capped at today) |
+| `--end-week` | End | `YYYY.WW[.N]` | Latest draw on or before Sunday (capped at today); `.N` selects the N-th draw in the ISO week |
+| `--sigma` | Precision | Decimal | Optional positive finite target in standard deviations (default `2.0`) |
 
-Start date/week bounds reuse
-the `--date`/`--week` resolvers, while `--end-date` and unindexed `--end-week`
-use the same backward on-or-before search as the default end; bounds may be mixed with draw-number bounds
-(e.g. `check-odds --start-week 2025.01 --end-draw 4884`).
-Date and week bounds can also be mixed: once ISO week 2025.02 is completed,
-`check-odds --start-date 2025-01-04 --end-week 2025.02` aggregates draws 4882 and 4883
-into one report.
+You can mix bound types. For example, `check-odds --start-week 2025.01 --end-draw 4884`
+starts with an ISO week and ends with a draw number. The command
+`check-odds --start-date 2025-01-04 --end-week 2025.02` combines draws 4882
+and 4883 into one report.
 
 ## Behavior
 
