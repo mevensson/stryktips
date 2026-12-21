@@ -57,6 +57,15 @@ _Avoid_: Dropped match, odds-less match
 **Prediction**:
 One Outcome Probability for one possible Match result. Several predictions from the same Match can fall in the same bin.
 
+**Adaptive Bin**:
+A populated range of **Outcome Probabilities** chosen for the whole **Period**. Boundaries fall on whole percentage points and depend on the forecasts and their **Match** membership.
+
+**Precision Target**:
+The desired minimum **Fit** across all **Adaptive Bins**, normally 2σ. If the target allows fewer than five bins, the report keeps five or as many as the whole-percentage grid supports.
+
+**Achieved Precision**:
+The smallest defined **Fit** in the **Period**. It is `N/A` when all bins have certain hit counts.
+
 **Signed Gap**:
 The observed frequency in a bin minus its mean predicted probability, in percentage points. A positive gap means the outcomes occurred more often than predicted.
 

@@ -220,10 +220,13 @@ def test_main_reports_reduced_period_after_missing_interior_draw(capsys):
     assert (exit_code, captured.out, captured.err) == (
         0,
         """eligible: 26, excluded: 0, predictions: 78
+bins: 2, target precision: 2.00σ, achieved precision: 1.63σ
+The probability grid cannot support five populated bins.
+Showing the maximum number of bins falls short of the requested precision.
 
 Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
-20-30%  |          52 |          25.0% |    25.0% |  +0.0 pp | +0.00 |    1.02
-50-60%  |          26 |          50.0% |    50.0% |  +0.0 pp | +0.00 |    0.00
+0-33%   |          52 |          25.0% |    25.0% |  +0.0 pp | +0.00 |    1.63
+33-100% |          26 |          50.0% |    50.0% |  +0.0 pp | +0.00 |    1.73
 
 Weighted mean absolute gap: 0.0 pp
 Largest absolute gap: 0.0 pp
@@ -445,6 +448,20 @@ def test_main_start_draw_end_date_prints_report(capsys):
     assert captured.out.splitlines()[0] == "eligible: 13, excluded: 0, predictions: 39"
 
 
+_DEFAULT_DRAW_REPORT = """eligible: 13, excluded: 0, predictions: 39
+bins: 2, target precision: 2.00σ, achieved precision: 1.15σ
+The probability grid cannot support five populated bins.
+Showing the maximum number of bins falls short of the requested precision.
+
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
+0-33%   |          26 |          25.0% |     0.0% | -25.0 pp | -3.61 |    1.15
+33-100% |          13 |          50.0% |   100.0% | +50.0 pp | +3.61 |    1.23
+
+Weighted mean absolute gap: 33.3 pp
+Largest absolute gap: 50.0 pp
+"""
+
+
 def test_main_start_week_end_draw_prints_report(capsys):
     """An indexed start week sets the inclusive start of the report."""
     fetched: list[int] = []
@@ -467,15 +484,7 @@ def test_main_start_week_end_draw_prints_report(capsys):
 
     assert (exit_code, captured.out, captured.err, fetched) == (
         0,
-        """eligible: 13, excluded: 0, predictions: 39
-
-Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
-20-30%  |          26 |          25.0% |     0.0% | -25.0 pp | -3.61 |    0.72
-50-60%  |          13 |          50.0% |   100.0% | +50.0 pp | +3.61 |    0.00
-
-Weighted mean absolute gap: 33.3 pp
-Largest absolute gap: 50.0 pp
-""",
+        _DEFAULT_DRAW_REPORT,
         "",
         [4900],
     )
@@ -503,15 +512,7 @@ def test_main_start_draw_end_week_prints_report(capsys):
 
     assert (exit_code, captured.out, captured.err, fetched) == (
         0,
-        """eligible: 13, excluded: 0, predictions: 39
-
-Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
-20-30%  |          26 |          25.0% |     0.0% | -25.0 pp | -3.61 |    0.72
-50-60%  |          13 |          50.0% |   100.0% | +50.0 pp | +3.61 |    0.00
-
-Weighted mean absolute gap: 33.3 pp
-Largest absolute gap: 50.0 pp
-""",
+        _DEFAULT_DRAW_REPORT,
         "",
         [4900],
     )
