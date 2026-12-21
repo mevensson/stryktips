@@ -1,7 +1,8 @@
 # stryktips
 
-Use `fetch` to display a Stryktipset draw or `check-odds` to report Prediction
-Quality over a period. Both commands use data from the Svenska Spel API.
+Use `fetch` to display a Stryktipset draw, `check-odds` to report Prediction
+Quality over a period, or `check-system` to compare estimated and published
+prizes for one draw. All three commands use data from the Svenska Spel API.
 
 ## Prerequisites
 
@@ -27,8 +28,8 @@ python stryktips.py fetch --week 2025.19
 python stryktips.py check-odds --start-date 2025-05-10
 ```
 
-Run `python stryktips.py --help` to list commands. Use `fetch --help` or
-`check-odds --help` for the options available to each command.
+Run `python stryktips.py --help` to list commands. Append `--help` to any
+command to see its options.
 
 ### Migrating existing scripts
 
@@ -57,6 +58,18 @@ Choose exactly one draw selector.
 | `--draw` | Integer | Draw with this number |
 | `--date` | `YYYY-MM-DD` | First draw on or after this date |
 | `--week` | `YYYY.WW[.N]` | First draw on or after Monday; `.N` selects the N-th draw in the ISO week (1-indexed) |
+
+### `check-system`
+
+```bash
+python stryktips.py check-system --draw 4900 --min-profit 0.50 --rows 100
+```
+
+Choose one `fetch` selector and supply both `--min-profit` (a finite,
+nonnegative decimal amount in kr per row) and `--rows` (a positive integer).
+These parameters are reserved for future System selection. The current report
+selects no rows, so changing either value leaves the comparison unchanged.
+Period bounds and `--sigma` are unavailable.
 
 ### `check-odds`
 
@@ -242,6 +255,35 @@ The pipe-separated fields are:
 3. Svenska Folket public betting percentages (1 - X - 2)
 4. Decimal odds (1 - X - 2) — omitted when unavailable
 5. Estimated true probabilities (1 - X - 2) — derived by removing overround; omitted when unavailable
+
+### Prize sharing
+
+For Draw 4900, the actual result was `22X222X1X121X`. Read each line as
+the prize per row with **exactly** that many correct picks:
+
+| Correct | Estimated (kr) | Published (kr) | Winners |
+| ---: | ---: | ---: | ---: |
+| 10 | 110 | 136 | 25,703 |
+| 11 | 506 | 625 | 2,684 |
+| 12 | 10,935 | 12,876 | 163 |
+| 13 | 1,241,598 | 1,119,407 | 5 |
+
+For each match, `check-system` uses the public percentage that picked the
+actual outcome. Assuming independent picks across all 13 matches, it estimates
+the fraction of public rows in each tier. For a 1 kr row, divide 65% of 1 kr
+times the tier share (25%, 12%, 15%, 40% respectively) by that fraction.
+The remaining 8% goes to the fund. No football forecast or odds are needed.
+
+A zero fraction means the prize cannot be estimated. Estimates below 15 kr
+pay zero; exactly 15 kr pays. When sales are known, the report flags estimates
+above the money available for the tier without capping them. The model omits
+carryovers, guarantees and redistribution. Published prizes reflect the actual
+winners; adding a hypothetical winner could have changed the split.
+
+The report distinguishes a published zero from an unavailable amount and
+from a tier with no published winners. A draw needs 13 played matches with
+public pick shares. An unplayed or lottery-decided match makes the comparison
+unusable, even if Svenska Spel published a winning pick for it.
 
 ### Prediction-quality report
 

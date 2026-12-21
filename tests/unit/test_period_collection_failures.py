@@ -17,7 +17,7 @@ from stryktips.api import DrawNotFoundError
 from stryktips.collection import collect_period
 from stryktips.dependencies import Dependencies, FetchDraw, FetchMonthEntries
 from stryktips.models import DatepickerEntry, Draw
-from tests.builders import make_dependencies, make_draw
+from tests.builders import make_dependencies, make_draw, unexpected_fetch_draw_result
 
 
 def test_collect_period_missing_interior_draw_is_skipped_and_reported():
@@ -90,6 +90,7 @@ def test_collect_period_missing_anchor_returns_empty(end):
 
     dependencies = Dependencies(
         fetch_draw=fetch_draw,
+        fetch_draw_result=unexpected_fetch_draw_result,
         fetch_month_entries=unexpected_month_lookup,
         clock=lambda: date(2025, 1, 1),
         diagnostic=lambda message: None,
@@ -165,6 +166,7 @@ def test_collect_period_collects_a_recovered_interior_draw_once_in_fetch_order()
 
     dependencies = Dependencies(
         fetch_draw=fetch_draw,
+        fetch_draw_result=unexpected_fetch_draw_result,
         fetch_month_entries=lambda year, month: months[(year, month)],
         clock=lambda: date(2025, 5, 10),
         diagnostic=events.append,
@@ -260,6 +262,7 @@ def test_collect_period_multi_year_period_emits_only_skip_warning():
             missing={4883},
         ),
         fetch_month_entries=fetch_month_entries,
+        fetch_draw_result=unexpected_fetch_draw_result,
         clock=lambda: date(2025, 5, 3),
         diagnostic=diagnostics.append,
     )

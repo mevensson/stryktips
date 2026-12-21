@@ -2,6 +2,7 @@
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import NoReturn
 
 from stryktips.dependencies import Dependencies
 from stryktips.models import (
@@ -136,10 +137,16 @@ def make_dependencies(  # noqa: PLR0913 (mirrors each overridable dependency sea
 
     return Dependencies(
         fetch_draw=fetch_draw,
+        fetch_draw_result=unexpected_fetch_draw_result,
         fetch_month_entries=fetch_month_entries,
         clock=lambda: today,
         diagnostic=diagnostic_lines.append,
     )
+
+
+def unexpected_fetch_draw_result(number: int) -> NoReturn:
+    """Fail if a test unexpectedly requests a Draw result."""
+    raise AssertionError(f"Unexpected result lookup for Draw {number}")
 
 
 def _default_odds() -> Odds:

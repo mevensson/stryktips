@@ -9,6 +9,9 @@ from stryktips.api import (
     fetch_draw as api_fetch_draw,
 )
 from stryktips.api import (
+    fetch_draw_result as api_fetch_draw_result,
+)
+from stryktips.api import (
     fetch_draws_by_month as api_fetch_month_entries,
 )
 from stryktips.collection import collect_period
@@ -17,11 +20,14 @@ from stryktips.dependencies import (
     Dependencies,
     Diagnostic,
     FetchDraw,
+    FetchDrawResult,
     FetchMonthEntries,
 )
 from stryktips.display import format_header, format_matches
 from stryktips.models import Draw
 from stryktips.months import MAX_SCAN_MONTHS
+from stryktips.prize_comparison import compare_prizes
+from stryktips.prize_display import format_prize_comparison
 from stryktips.report import format_aggregate_report
 from stryktips.resolution import (
     DrawByDate,
@@ -55,6 +61,7 @@ def create_dependencies(
     *,
     fetch_draw: FetchDraw | None = None,
     fetch_month_entries: FetchMonthEntries | None = None,
+    fetch_draw_result: FetchDrawResult | None = None,
     clock: Clock | None = None,
     diagnostic: Diagnostic | None = None,
 ) -> Dependencies:
@@ -73,6 +80,9 @@ def create_dependencies(
         ),
         clock=date.today if clock is None else clock,
         diagnostic=_diagnostic_to_stderr if diagnostic is None else diagnostic,
+        fetch_draw_result=(
+            api_fetch_draw_result if fetch_draw_result is None else fetch_draw_result
+        ),
     )
 
 
@@ -125,7 +135,33 @@ def create_parser() -> argparse.ArgumentParser:
         ),
     )
     _add_report_arguments(report)
+    system = commands.add_parser(
+        "check-system",
+        help="Compare estimated and published prizes for a Draw",
+        allow_abbrev=False,
+        description=(
+            "Compare estimated and published prizes for a Draw. "
+            "System selection parameters are reserved for future use."
+        ),
+    )
+    _add_system_arguments(system)
     return parser
+
+
+def _add_system_arguments(system: argparse.ArgumentParser) -> None:
+    _add_display_arguments(system.add_mutually_exclusive_group(required=True))
+    system.add_argument(
+        "--min-profit",
+        required=True,
+        type=_parse_min_profit,
+        help="Minimum expected profit per Row in kronor (finite nonnegative decimal)",
+    )
+    system.add_argument(
+        "--rows",
+        required=True,
+        type=_parse_rows,
+        help="Number of Rows to select (positive integer)",
+    )
 
 
 def _add_report_arguments(parser: argparse.ArgumentParser) -> None:
@@ -247,6 +283,30 @@ def _parse_sigma(value: str) -> Decimal:
     return sigma
 
 
+def _parse_min_profit(value: str) -> Decimal:
+    try:
+        profit = Decimal(value)
+    except InvalidOperation:
+        raise argparse.ArgumentTypeError(
+            "min-profit must be a nonnegative finite decimal"
+        ) from None
+    if not profit.is_finite() or profit < 0:
+        raise argparse.ArgumentTypeError(
+            "min-profit must be a nonnegative finite decimal"
+        )
+    return profit
+
+
+def _parse_rows(value: str) -> int:
+    try:
+        rows = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("rows must be a positive integer") from None
+    if rows <= 0:
+        raise argparse.ArgumentTypeError("rows must be a positive integer")
+    return rows
+
+
 def _parse_week(value: str) -> str:
     try:
         DrawByWeek(value)
@@ -282,12 +342,16 @@ def _draw_bounds_reversed(args: _ParsedArgs) -> bool:
 def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
     if args.command == "fetch":
         _display_draw(_required_selector(args.draw, args.date, args.week), dependencies)
-    else:
+    elif args.command == "check-odds":
         _run_report(
             _required_selector(args.start_draw, args.start_date, args.start_week),
             _selector(args.end_draw, args.end_date, args.end_week),
             args.sigma,
             dependencies,
+        )
+    else:
+        _compare_draw_prizes(
+            _required_selector(args.draw, args.date, args.week), dependencies
         )
     return 0
 
@@ -299,6 +363,13 @@ def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
     lines = format_matches(draw.matches)
     joined = "\n".join([header, *lines])
     print(joined)  # noqa: T201
+
+
+def _compare_draw_prizes(selector: DrawSelector, dependencies: Dependencies) -> None:
+    number = resolve_draw(selector, dependencies)
+    draw = dependencies.fetch_draw(number)
+    result = dependencies.fetch_draw_result(number)
+    print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
 
 
 def _run_report(

@@ -22,7 +22,7 @@ from stryktips.resolution import (
     resolve_end,
 )
 from stryktips.resolver import DrawNotFound
-from tests.builders import make_dependencies
+from tests.builders import make_dependencies, unexpected_fetch_draw_result
 
 
 def test_draw_by_week_unindexed_derives_fields_and_keeps_spelling():
@@ -846,6 +846,7 @@ def _strict_month_lookup(
 
     dependencies = Dependencies(
         fetch_draw=_no_fetch_draw(),
+        fetch_draw_result=unexpected_fetch_draw_result,
         fetch_month_entries=fetch_month_entries,
         clock=lambda: today,
         diagnostic=lambda message: None,

@@ -1,0 +1,125 @@
+"""Argument validation for the check-system command."""
+
+import pytest
+
+from tests.builders import make_dependencies
+from tests.cli_harness import run_main
+
+
+@pytest.mark.parametrize(
+    ("arguments", "diagnostic"),
+    [
+        (
+            ["--min-profit", "0", "--rows", "1"],
+            "one of the arguments --draw --date --week is required",
+        ),
+        (
+            [
+                "--draw",
+                "4900",
+                "--date",
+                "2025-05-10",
+                "--min-profit",
+                "0",
+                "--rows",
+                "1",
+            ],
+            "argument --date: not allowed with argument --draw",
+        ),
+        (
+            [
+                "--date",
+                "2025-05-10",
+                "--week",
+                "2025.19",
+                "--min-profit",
+                "0",
+                "--rows",
+                "1",
+            ],
+            "argument --week: not allowed with argument --date",
+        ),
+        (["--draw", "4900", "--rows", "1"], "--min-profit"),
+        (["--draw", "4900", "--min-profit", "0"], "--rows"),
+        *[
+            (
+                ["--draw", "4900", "--min-profit", value, "--rows", "1"],
+                "argument --min-profit",
+            )
+            for value in ["invalid", "-1", "NaN", "sNaN", "Infinity", "-Infinity"]
+        ],
+        *[
+            (
+                ["--draw", "4900", "--min-profit", "0", "--rows", value],
+                "argument --rows",
+            )
+            for value in ["invalid", "0", "-1", "1.5"]
+        ],
+        (
+            ["--draw", "4900", "--min-profit", "0", "--rows", "1", "--sig", "2"],
+            "unrecognized arguments: --sig",
+        ),
+        (
+            ["--draw", "4900", "--min-profit", "0", "--rows", "1", "--sigma", "2"],
+            "unrecognized arguments: --sigma",
+        ),
+        (
+            [
+                "--draw",
+                "4900",
+                "--min-profit",
+                "0",
+                "--rows",
+                "1",
+                "--start-draw",
+                "4899",
+            ],
+            "unrecognized arguments: --start-draw",
+        ),
+        (
+            [
+                "--draw",
+                "4900",
+                "--min-profit",
+                "0",
+                "--rows",
+                "1",
+                "--end-date",
+                "2025-05-10",
+            ],
+            "unrecognized arguments: --end-date",
+        ),
+        (["--draw", "4900", "--min-prof", "0", "--rows", "1"], "--min-profit"),
+        (
+            ["--draw", "4900", "--min-profit", "0", "--rows", "1", "--ro", "2"],
+            "unrecognized arguments: --ro",
+        ),
+        (
+            [
+                "--draw",
+                "4900",
+                "--min-profit",
+                "0",
+                "--rows",
+                "1",
+                "--da",
+                "2025-05-10",
+            ],
+            "unrecognized arguments: --da",
+        ),
+    ],
+)
+def test_check_system_rejects_invalid_arguments_before_lookup(
+    arguments, diagnostic, capsys
+):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
+    with pytest.raises(SystemExit) as exc:
+        run_main(dependencies, ["check-system", *arguments])
+    captured = capsys.readouterr()
+
+    assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
+    assert "usage:" in captured.err
+    assert diagnostic in captured.err

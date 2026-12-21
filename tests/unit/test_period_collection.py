@@ -12,7 +12,7 @@ from datetime import date, datetime
 from stryktips.collection import collect_period
 from stryktips.dependencies import Dependencies, FetchMonthEntries
 from stryktips.models import DatepickerEntry, Draw
-from tests.builders import make_dependencies, make_draw
+from tests.builders import make_dependencies, make_draw, unexpected_fetch_draw_result
 
 _MULTI_YEAR_MONTHS = [
     (year, month) for year in (2023, 2024) for month in range(1, 13)
@@ -247,6 +247,7 @@ def test_collect_period_walks_all_months_before_fetching_interior_draws():
 
     dependencies = Dependencies(
         fetch_draw=fetch_draw,
+        fetch_draw_result=unexpected_fetch_draw_result,
         fetch_month_entries=fetch_month_entries,
         clock=lambda: date(2025, 5, 3),
         diagnostic=lambda message: None,
