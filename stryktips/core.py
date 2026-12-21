@@ -56,6 +56,8 @@ class _ParsedArgs(argparse.Namespace):
     end_date: str | None
     end_week: str | None
     sigma: Decimal | None
+    min_profit: Decimal
+    rows: int
 
 
 def create_dependencies(
@@ -373,15 +375,13 @@ def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
 def _compare_draw_prizes(
     selector: DrawSelector,
     dependencies: Dependencies,
-    minimum: Decimal | None,
-    count: int | None,
+    minimum: Decimal,
+    count: int,
 ) -> None:
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
     print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
-    if minimum is None or count is None:
-        raise ValueError("System selection requires a minimum profit and Row count")
     print(format_selection(select_rows(draw, minimum, count)))  # noqa: T201
 
 
