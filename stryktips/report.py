@@ -106,14 +106,11 @@ def _prediction_interval(
 
 def _hit_weights(probabilities: list[Fraction]) -> tuple[list[int], int, int]:
     weights = [1]
-    offset = 0
+    offset = sum(probability == 1 for probability in probabilities)
     total = 1
     for probability in probabilities:
         numerator, denominator = probability.numerator, probability.denominator
-        if numerator == 0:
-            continue
-        if numerator == denominator:
-            offset += 1
+        if numerator in (0, denominator):
             continue
         weights = _convolve(weights, numerator, denominator)
         total *= denominator
