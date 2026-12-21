@@ -1,9 +1,7 @@
 """Report formatting helpers."""
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
-from enum import Enum
 from itertools import chain
 
 from stryktips.models import (
@@ -13,13 +11,12 @@ from stryktips.models import (
     OutcomeProbability,
     match_outcome,
 )
+from stryktips.partition import select_partition
 
 _OUTCOME_COUNT = 3
-
-
-def bucket_index(probability: Decimal) -> int:
-    """Map a probability in [0.0, 1.0] to a decade bucket 0..9 via [low, high)."""
-    return min(int(probability * 10), 9)
+_GRID = 100
+_MIN_BINS = 5
+_TARGET = 2
 
 
 @dataclass
@@ -66,77 +63,72 @@ class _BucketRow:
     def gap_points(self) -> Decimal:
         return (self.observed - self.total) * 100 / self.count
 
-    def z_and_fit(self, index: int) -> tuple[Decimal, Decimal] | None:
+    def z_and_fit(
+        self, low_edge: int, high_edge: int
+    ) -> tuple[Decimal, Decimal] | None:
         if not self.variance:
             return None
         deviation = self.variance.sqrt()
-        low = Decimal(index) / 10 * self.count
-        high = Decimal(index + 1) / 10 * self.count
+        low = Decimal(low_edge) / 100 * self.count
+        high = Decimal(high_edge) / 100 * self.count
         return (self.observed - self.total) / deviation, min(
             self.total - low, high - self.total
         ) / deviation
 
 
-class _Tally(Enum):
-    """How a match is classified for the report."""
-
-    UNPLAYED = "unplayed"
-    ELIGIBLE = "eligible"
-    EXCLUDED = "excluded"
-
-
 def format_aggregate_report(draws: list[Draw]) -> str:
-    """Return a merged probability-bucket report across multiple draws."""
-    matches = chain.from_iterable(draw.matches for draw in draws)
-    buckets, eligible, excluded = _aggregate(matches)
-    return _format_bucket_report(buckets, eligible, excluded)
-
-
-def _aggregate(matches: Iterable[Match]) -> tuple[list[BucketStats], int, int]:
-    """Return per-bucket stats and eligible/excluded counts for the given matches."""
-    buckets = [BucketStats() for _ in range(10)]
-    eligible = excluded = 0
-    for match in matches:
-        status = _tally_match(buckets, match)
-        if status is _Tally.ELIGIBLE:
-            eligible += 1
-        elif status is _Tally.EXCLUDED:
-            excluded += 1
-    return buckets, eligible, excluded
-
-
-def _tally_match(buckets: list[BucketStats], match: Match) -> _Tally:
-    """Accumulate an eligible match's probabilities or classify it as excluded."""
-    outcome = match_outcome(match.home_score, match.away_score)
-    if outcome is None:
-        return _Tally.UNPLAYED
-    if match.outcome_probability is None:
-        return _Tally.EXCLUDED
-    _accumulate_probabilities(buckets, match.outcome_probability, outcome)
-    return _Tally.ELIGIBLE
+    """Return a merged prediction quality report across the Period."""
+    matches = list(chain.from_iterable(draw.matches for draw in draws))
+    eligible = [
+        match
+        for match in matches
+        if match_outcome(match.home_score, match.away_score) is not None
+        and match.outcome_probability is not None
+    ]
+    excluded = sum(
+        match_outcome(match.home_score, match.away_score) is not None
+        and match.outcome_probability is None
+        for match in matches
+    )
+    if not eligible:
+        return f"eligible: 0, excluded: {excluded}, predictions: 0"
+    forecasts = [
+        match.outcome_probability
+        for match in eligible
+        if match.outcome_probability is not None
+    ]
+    edges = select_partition(forecasts)
+    buckets = [BucketStats() for _ in range(len(edges) - 1)]
+    for match, probabilities in zip(eligible, forecasts, strict=True):
+        _accumulate_probabilities(buckets, edges, match, probabilities)
+    return _format_bucket_report(buckets, edges, len(eligible), excluded)
 
 
 def _accumulate_probabilities(
     buckets: list[BucketStats],
+    edges: tuple[int, ...],
+    match: Match,
     probabilities: OutcomeProbability,
-    outcome: MatchOutcome,
 ) -> None:
-    """Bucket each of the three probabilities, counting observed outcomes."""
+    outcome = match_outcome(match.home_score, match.away_score)
     grouped: dict[int, list[tuple[Decimal, bool]]] = {}
     for probability, occurred in (
         (probabilities.home, outcome is MatchOutcome.HOME),
         (probabilities.draw, outcome is MatchOutcome.DRAW),
         (probabilities.away, outcome is MatchOutcome.AWAY),
     ):
-        grouped.setdefault(bucket_index(probability), []).append(
-            (probability, occurred)
+        index = next(
+            i
+            for i, high in enumerate(edges[1:])
+            if probability < Decimal(high) / 100 or high == _GRID
         )
+        grouped.setdefault(index, []).append((probability, occurred))
     for index, predictions in grouped.items():
         buckets[index].record_match(predictions)
 
 
 def _format_bucket_report(
-    buckets: list[BucketStats], eligible: int, excluded: int
+    buckets: list[BucketStats], edges: tuple[int, ...], eligible: int, excluded: int
 ) -> str:
     """Return a report string of the summary line and non-empty probability buckets."""
     rows = [
@@ -150,13 +142,18 @@ def _format_bucket_report(
         return summary
     weighted = sum(abs(row.observed - row.total) for _, row in rows) * 100 / predictions
     largest = max(abs(row.gap_points) for _, row in rows)
+    info = _precision_summary(rows, edges)
     return "\n".join(
         [
             summary,
+            *info,
             "",
             "Range   | Predictions | Mean predicted | Observed | Gap      |"
             "     Z | Fit (σ)",
-            *(_format_bucket_row(index, row) for index, row in rows),
+            *(
+                _format_bucket_row(edges[index], edges[index + 1], row)
+                for index, row in rows
+            ),
             "",
             f"Weighted mean absolute gap: {weighted:.1f} pp",
             f"Largest absolute gap: {largest:.1f} pp",
@@ -164,9 +161,30 @@ def _format_bucket_report(
     )
 
 
-def _format_bucket_row(index: int, row: _BucketRow) -> str:
-    label = f"{index * 10}-{(index + 1) * 10}%"
-    statistics = row.z_and_fit(index)
+def _precision_summary(
+    rows: list[tuple[int, _BucketRow]], edges: tuple[int, ...]
+) -> list[str]:
+    fits = [row.z_and_fit(edges[index], edges[index + 1]) for index, row in rows]
+    constrained = [fit for fit in fits if fit is not None]
+    achieved = min((fit[1] for fit in constrained), default=None)
+    precision = f"{achieved:.2f}σ" if achieved is not None else "N/A"
+    header = (
+        f"bins: {len(rows)}, target precision: 2.00σ, achieved precision: {precision}"
+    )
+    if len(rows) < _MIN_BINS:
+        return [header, "The probability grid cannot support five populated bins."]
+    if achieved is not None and achieved < _TARGET:
+        return [
+            header,
+            "The Period cannot support five bins at the requested precision.",
+            "Showing five bins at the best achievable precision.",
+        ]
+    return [header]
+
+
+def _format_bucket_row(low: int, high: int, row: _BucketRow) -> str:
+    label = f"{low}-{high}%"
+    statistics = row.z_and_fit(low, high)
     if statistics is None:
         z, fit = "N/A", "N/A"
     else:
