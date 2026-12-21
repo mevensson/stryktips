@@ -7,6 +7,7 @@ mocked.
 
 from dataclasses import replace
 from datetime import date, datetime
+from decimal import Decimal
 from unittest.mock import Mock
 
 import pytest
@@ -15,7 +16,7 @@ from requests import RequestException
 from stryktips.api import DrawNotFoundError
 from stryktips.core import create_dependencies
 from stryktips.dependencies import Dependencies
-from stryktips.models import DatepickerEntry, Draw
+from stryktips.models import DatepickerEntry, Draw, OutcomeProbability
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
@@ -460,6 +461,77 @@ Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
 Weighted mean absolute gap: 33.3 pp
 Largest absolute gap: 50.0 pp
 """
+
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        ["--start-draw", "4900"],
+        ["--start-date", "2025-05-10"],
+        ["--start-week", "2025.19"],
+    ],
+)
+@pytest.mark.parametrize(
+    ("sigma", "summary", "shortfall"),
+    [
+        (
+            [],
+            "bins: 5, target precision: 2.00σ, achieved precision: 0.10σ",
+            [
+                "The Period cannot support five bins at the requested precision.",
+                "Showing five bins at the best achievable precision.",
+            ],
+        ),
+        (
+            ["--sigma", "2.0"],
+            "bins: 5, target precision: 2.00σ, achieved precision: 0.10σ",
+            [
+                "The Period cannot support five bins at the requested precision.",
+                "Showing five bins at the best achievable precision.",
+            ],
+        ),
+        (
+            ["--sigma", "0.1001"],
+            "bins: 5, target precision: 0.10σ, achieved precision: 0.10σ",
+            [],
+        ),
+    ],
+)
+def test_main_report_selects_bins_and_shortfall_for_sigma(
+    start, sigma, summary, shortfall, capsys
+):
+    matches = [
+        make_match(
+            outcome_probability=OutcomeProbability(
+                home=Decimal(home), draw=Decimal(draw), away=Decimal(away)
+            )
+        )
+        for home, draw, away in [
+            ("0.01", "0.10", "0.89"),
+            ("0.04", "0.17", "0.79"),
+        ]
+    ]
+    dependencies = make_dependencies(
+        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
+        draws={4900: make_draw(draw_number=4900, matches=matches)},
+        today=date(2025, 5, 20),
+    )
+
+    exit_code = run_main(dependencies, [*start, "--end-draw", "4900", *sigma])
+    captured = capsys.readouterr()
+
+    lines = captured.out.splitlines()
+    assert (
+        exit_code,
+        captured.err,
+        lines[: lines.index("")],
+        [line.split("|")[0].strip() for line in lines if "%" in line and "|" in line],
+    ) == (
+        0,
+        "",
+        ["eligible: 2, excluded: 0, predictions: 6", summary, *shortfall],
+        ["0-2%", "2-6%", "6-14%", "14-80%", "80-100%"],
+    )
 
 
 def test_main_start_week_end_draw_prints_report(capsys):
