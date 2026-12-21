@@ -34,6 +34,9 @@ Run `python stryktips.py --help` to list commands. Use `fetch --help` or
 
 There is **no compatibility period**. Commands are required immediately, and
 old invocations exit with status 2 before contacting Svenska Spel.
+If the options are otherwise valid, the error on stderr tells you which
+command to insert. For example, `python stryktips.py --draw 4900` reports
+`insert 'fetch' before the options`.
 
 | Before | Now |
 | --- | --- |

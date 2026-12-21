@@ -8,6 +8,8 @@ Quality** over a **Period** with one start bound and at most one end bound.
 Without an end bound, the Period ends at the latest Draw dated on or before today.
 There is no compatibility period: `--draw 4900` becomes `fetch --draw 4900`,
 and `--start-draw 4900` becomes `check-odds --start-draw 4900`.
+When only the command is missing, the CLI suggests which command to insert
+before the options and exits with status 2 without looking up any Draws.
 
 ## Language
 

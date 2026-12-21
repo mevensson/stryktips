@@ -88,7 +88,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _parse_args(argv: list[str] | None) -> _ParsedArgs:
+    argv = sys.argv[1:] if argv is None else argv
     parser = create_parser()
+    if argv and argv[0].startswith("--"):
+        if (command := _legacy_command(argv)) is not None:
+            parser.error(f"insert '{command}' before the options")
     if (end_bound := _end_bound_without_start(argv)) is not None:
         parser.error(
             f"{end_bound} requires --start-draw, --start-date, or --start-week"
@@ -120,9 +124,14 @@ def create_parser() -> argparse.ArgumentParser:
             "on or before today."
         ),
     )
-    _add_start_arguments(report.add_mutually_exclusive_group(required=True))
-    _add_end_arguments(report)
-    report.add_argument(
+    _add_report_arguments(report)
+    return parser
+
+
+def _add_report_arguments(parser: argparse.ArgumentParser) -> None:
+    _add_start_arguments(parser.add_mutually_exclusive_group(required=True))
+    _add_end_arguments(parser)
+    parser.add_argument(
         "--sigma",
         type=_parse_sigma,
         help=(
@@ -130,7 +139,35 @@ def create_parser() -> argparse.ArgumentParser:
             "positive finite decimal (default: 2.0)"
         ),
     )
-    return parser
+
+
+def _legacy_command(argv: list[str]) -> str | None:
+    for command in ("fetch", "check-odds"):
+        if _recognizes_legacy_command(command, argv):
+            return command
+    return None
+
+
+def _recognizes_legacy_command(command: str, argv: list[str]) -> bool:
+    parser = argparse.ArgumentParser(
+        add_help=False, allow_abbrev=False, exit_on_error=False
+    )
+    if command == "fetch":
+        _add_display_arguments(parser.add_mutually_exclusive_group(required=True))
+    else:
+        _add_report_arguments(parser)
+    try:
+        args = parser.parse_args(argv, namespace=_ParsedArgs())
+        for value in (
+            getattr(args, "date", None),
+            getattr(args, "start_date", None),
+            getattr(args, "end_date", None),
+        ):
+            if value is not None:
+                date.fromisoformat(value)
+        return command != "check-odds" or not _draw_bounds_reversed(args)
+    except (argparse.ArgumentError, ValueError):
+        return False
 
 
 def _add_display_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
@@ -218,9 +255,9 @@ def _parse_week(value: str) -> str:
     return value
 
 
-def _end_bound_without_start(argv: list[str] | None) -> str | None:
+def _end_bound_without_start(argv: list[str]) -> str | None:
     """Return the --end-* flag given without any --start-* bound, else None."""
-    flags = sys.argv[1:] if argv is None else argv
+    flags = argv
     if not flags or flags[0] != "check-odds":
         return None
     normalized = {token.split("=", 1)[0] for token in flags}
@@ -230,12 +267,16 @@ def _end_bound_without_start(argv: list[str] | None) -> str | None:
 
 
 def _validate_report_args(parser: argparse.ArgumentParser, args: _ParsedArgs) -> None:
-    if (
+    if _draw_bounds_reversed(args):
+        parser.error("--start-draw must not be greater than --end-draw")
+
+
+def _draw_bounds_reversed(args: _ParsedArgs) -> bool:
+    return (
         args.end_draw is not None
         and args.start_draw is not None
         and args.start_draw > args.end_draw
-    ):
-        parser.error("--start-draw must not be greater than --end-draw")
+    )
 
 
 def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
