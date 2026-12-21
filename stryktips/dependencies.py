@@ -10,10 +10,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 
-from stryktips.models import DatepickerEntry, Draw
+from stryktips.models import DatepickerEntry, Draw, DrawResult
 
 FetchDraw = Callable[[int], Draw]
 FetchMonthEntries = Callable[[int, int], list[DatepickerEntry]]
+FetchDrawResult = Callable[[int], DrawResult]
 Clock = Callable[[], date]
 Diagnostic = Callable[[str], None]
 
@@ -32,3 +33,4 @@ class Dependencies:
     fetch_month_entries: FetchMonthEntries
     clock: Clock
     diagnostic: Diagnostic
+    fetch_draw_result: FetchDrawResult | None = None

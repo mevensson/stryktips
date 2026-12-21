@@ -68,6 +68,19 @@ class Draw:
     matches: list[Match]
     draw_comment: str | None = None
     reg_close_time: datetime | None = None
+    sales: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class PublishedPrize:
+    amount: Decimal
+    winners: int
+
+
+@dataclass(frozen=True)
+class DrawResult:
+    prizes: dict[int, PublishedPrize]
+    lottery_event_numbers: frozenset[int] = frozenset()
 
 
 @dataclass
