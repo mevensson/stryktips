@@ -150,7 +150,7 @@ def _add_display_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
 
 
 def _add_start_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
-    """Add the report-start ``--start-*`` options to the shared exclusive group."""
+    """Add the report-start ``--start-*`` options."""
     group.add_argument(
         "--start-draw",
         type=int,
@@ -237,10 +237,13 @@ def _validate_report_args(parser: argparse.ArgumentParser, args: _ParsedArgs) ->
 
 def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
     if args.command == "fetch":
-        _display_draw(_display_selector(args), dependencies)
+        _display_draw(_required_selector(args.draw, args.date, args.week), dependencies)
     else:
         _run_report(
-            _start_selector(args), _end_selector(args), args.sigma, dependencies
+            _required_selector(args.start_draw, args.start_date, args.start_week),
+            _selector(args.end_draw, args.end_date, args.end_week),
+            args.sigma,
+            dependencies,
         )
     return 0
 
@@ -286,35 +289,17 @@ def _prepare_report(
     return []
 
 
-def _start_selector(args: _ParsedArgs) -> DrawSelector:
-    """Build the report start selector from parsed arguments."""
-    selector = _forward_selector(args.start_draw, args.start_date, args.start_week)
+def _required_selector(
+    draw_number: int | None, date_text: str | None, week_text: str | None
+) -> DrawSelector:
+    selector = _selector(draw_number, date_text, week_text)
     if selector is None:
-        raise ValueError("No start selector given")  # pragma: no cover
+        # Both display and report-start argument groups require a selector.
+        raise ValueError("No selector given")  # pragma: no cover
     return selector
 
 
-def _end_selector(args: _ParsedArgs) -> DrawSelector | None:
-    """Build the report end selector, honouring date, week, then draw order."""
-    if args.end_date is not None:
-        return DrawByDate(args.end_date)
-    if args.end_week is not None:
-        return DrawByWeek(args.end_week)
-    if args.end_draw is not None:
-        return DrawByNumber(args.end_draw)
-    return None
-
-
-def _display_selector(args: _ParsedArgs) -> DrawSelector:
-    """Build the single-Draw selector from parsed arguments."""
-    selector = _forward_selector(args.draw, args.date, args.week)
-    if selector is None:
-        # The exclusive group requires a display selector.
-        raise ValueError("No display selector given")  # pragma: no cover
-    return selector
-
-
-def _forward_selector(
+def _selector(
     draw_number: int | None, date_text: str | None, week_text: str | None
 ) -> DrawSelector | None:
     if draw_number is not None:
@@ -323,7 +308,7 @@ def _forward_selector(
         return DrawByDate(date_text)
     if week_text is not None:
         return DrawByWeek(week_text)
-    return None  # pragma: no cover - both callers require a selector
+    return None
 
 
 def _diagnostic_to_stderr(message: str) -> None:
