@@ -1,12 +1,12 @@
 """Formatting for prize-sharing comparisons."""
 
 from stryktips.models import PublishedPrize
-from stryktips.prize_comparison import PrizeComparison
+from stryktips.prize_comparison import PrizeComparison, TierComparison
 
 
 def format_prize_comparison(comparison: PrizeComparison) -> str:
     """Render the realized Row and the estimated and published PrizeTiers."""
-    rows = [_tier_row(comparison, correct) for correct in comparison.estimates]
+    rows = [_tier_row(tier) for tier in comparison.tiers]
     headers = ("Correct", "Estimated (kr)", "Published (kr)", "Winners")
     widths = [max(len(value) for value in column) for column in zip(headers, *rows)]
     lines = [
@@ -14,9 +14,8 @@ def format_prize_comparison(comparison: PrizeComparison) -> str:
         f"Result: {comparison.outcome}",
         _format_row(headers, widths),
         *(
-            _format_row(row, widths)
-            + (" *" if int(row[0]) in comparison.above_pool else "")
-            for row in rows
+            _format_row(row, widths) + (" *" if tier.above_pool else "")
+            for row, tier in zip(rows, comparison.tiers)
         ),
     ]
     if any("N/A" in row for row in rows):
@@ -24,16 +23,15 @@ def format_prize_comparison(comparison: PrizeComparison) -> str:
             "N/A: estimate unavailable for a zero hit fraction; published amount "
             "or winners unavailable, or no published winners."
         )
-    if comparison.above_pool:
+    if any(tier.above_pool for tier in comparison.tiers):
         lines.append("* Estimate above the available tier pool; not capped.")
     return "\n".join(lines)
 
 
-def _tier_row(comparison: PrizeComparison, correct: int) -> tuple[str, ...]:
-    estimate = comparison.estimates[correct]
-    estimated = "N/A" if estimate is None else f"{round(estimate):,}"
-    published, winners = _published(comparison.result.prizes.get(correct))
-    return str(correct), estimated, published, winners
+def _tier_row(tier: TierComparison) -> tuple[str, ...]:
+    estimated = "N/A" if tier.estimate is None else f"{round(tier.estimate):,}"
+    published, winners = _published(tier.published)
+    return str(tier.correct), estimated, published, winners
 
 
 def _published(prize: PublishedPrize | None) -> tuple[str, str]:

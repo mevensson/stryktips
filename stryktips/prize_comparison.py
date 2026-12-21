@@ -4,7 +4,14 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from stryktips.hit_counts import hit_weights
-from stryktips.models import Draw, DrawResult, Match, MatchOutcome, match_outcome
+from stryktips.models import (
+    Draw,
+    DrawResult,
+    Match,
+    MatchOutcome,
+    PublishedPrize,
+    match_outcome,
+)
 
 _MINIMUM_PRIZE = 15
 _MATCH_COUNT = 13
@@ -19,12 +26,18 @@ _TIER_SHARES = {
 
 
 @dataclass(frozen=True)
+class TierComparison:
+    correct: int
+    estimate: Fraction | None
+    published: PublishedPrize | None
+    above_pool: bool
+
+
+@dataclass(frozen=True)
 class PrizeComparison:
     draw_number: int
     outcome: str
-    estimates: dict[int, Fraction | None]
-    result: DrawResult
-    above_pool: frozenset[int]
+    tiers: tuple[TierComparison, ...]
 
 
 def compare_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
@@ -32,28 +45,28 @@ def compare_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
     matches = _eligible_matches(draw, result)
     outcomes = [_realized_share(draw.draw_number, match) for match in matches]
     weights, offset = hit_weights([share for _, share in outcomes])
-    estimates = {
-        correct: _estimate(weights, offset, correct, tier_share)
-        for correct, tier_share in _TIER_SHARES.items()
-    }
-    above_pool = (
-        frozenset(
-            correct
-            for correct, estimate in estimates.items()
-            if estimate is not None
-            and estimate
-            > Fraction(draw.sales) * _PRIZE_FUND_SHARE * _TIER_SHARES[correct]
-        )
-        if draw.sales is not None
-        else frozenset()
-    )
     return PrizeComparison(
         draw_number=draw.draw_number,
         outcome="".join(outcome.value for outcome, _ in outcomes),
-        estimates=estimates,
-        result=result,
-        above_pool=above_pool,
+        tiers=_tier_comparisons(draw, result, weights, offset),
     )
+
+
+def _tier_comparisons(
+    draw: Draw, result: DrawResult, weights: list[int], offset: int
+) -> tuple[TierComparison, ...]:
+    rows = []
+    for correct, tier_share in _TIER_SHARES.items():
+        estimate = _estimate(weights, offset, correct, tier_share)
+        above_pool = (
+            draw.sales is not None
+            and estimate is not None
+            and estimate > Fraction(draw.sales) * _PRIZE_FUND_SHARE * tier_share
+        )
+        rows.append(
+            TierComparison(correct, estimate, result.prizes.get(correct), above_pool)
+        )
+    return tuple(rows)
 
 
 def _estimate(
