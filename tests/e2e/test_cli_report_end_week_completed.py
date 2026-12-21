@@ -11,6 +11,7 @@ from tests.e2e.report_support import (
     DRAW_4881_REPORT,
     DRAW_URL,
     DRAWS_4880_TO_4881_REPORT,
+    DRAWS_4882_TO_4883_REPORT,
     inject_clock,
 )
 
@@ -88,22 +89,7 @@ def test_mixed_start_date_end_week_aggregates(svenska_spel, capsys):
 
     assert exit_code == 0
     assert captured.err == ""
-    assert captured.out.splitlines() == [
-        "eligible: 21, excluded: 0, predictions: 63",
-        "",
-        "Range   | Predictions | Mean predicted | Observed | Gap",
-        "0-10%   |           1 |           7.9% |   100.0% | +92.1 pp",
-        "10-20%  |          13 |          15.5% |     0.0% | -15.5 pp",
-        "20-30%  |          24 |          24.6% |    37.5% | +12.9 pp",
-        "30-40%  |           5 |          33.4% |    40.0% |  +6.6 pp",
-        "40-50%  |           6 |          43.6% |    50.0% |  +6.4 pp",
-        "50-60%  |           8 |          56.4% |    25.0% | -31.4 pp",
-        "60-70%  |           3 |          65.4% |    66.7% |  +1.3 pp",
-        "70-80%  |           3 |          74.4% |    66.7% |  -7.8 pp",
-        "",
-        "Weighted mean absolute gap: 15.1 pp",
-        "Largest absolute gap: 92.1 pp",
-    ]
+    assert captured.out.splitlines() == DRAWS_4882_TO_4883_REPORT
     assert set(svenska_spel) == {
         DATEPICKER_URL.format(year=2025, month=1),
         DRAW_URL.format(n=4882),

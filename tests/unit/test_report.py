@@ -80,17 +80,20 @@ def test_single_draw_aggregate_report_marks_eligible_and_excluded():
     )
 
     # Assert
-    assert result == (
-        "eligible: 3, excluded: 1, predictions: 9\n"
-        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
-        "0-10%   |           1 |           5.0% |     0.0% |  -5.0 pp\n"
-        "10-20%  |           1 |          15.0% |   100.0% | +85.0 pp\n"
-        "20-30%  |           4 |          21.2% |     0.0% | -21.2 pp\n"
-        "50-60%  |           1 |          55.0% |   100.0% | +45.0 pp\n"
-        "60-70%  |           1 |          65.0% |     0.0% | -65.0 pp\n"
-        "70-80%  |           1 |          75.0% |   100.0% | +25.0 pp\n"
-        "\nWeighted mean absolute gap: 34.4 pp\n"
-        "Largest absolute gap: 85.0 pp"
+    assert (
+        result
+        == """eligible: 3, excluded: 1, predictions: 9
+
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
+0-10%   |           1 |           5.0% |     0.0% |  -5.0 pp | -0.23 |    0.23
+10-20%  |           1 |          15.0% |   100.0% | +85.0 pp | +2.38 |    0.14
+20-30%  |           4 |          21.2% |     0.0% | -21.2 pp | -1.13 |    0.07
+50-60%  |           1 |          55.0% |   100.0% | +45.0 pp | +0.90 |    0.10
+60-70%  |           1 |          65.0% |     0.0% | -65.0 pp | -1.36 |    0.10
+70-80%  |           1 |          75.0% |   100.0% | +25.0 pp | +0.58 |    0.12
+
+Weighted mean absolute gap: 34.4 pp
+Largest absolute gap: 85.0 pp"""
     )
 
 
@@ -118,16 +121,19 @@ def test_single_draw_aggregate_report_prints_count_mean_observed_gap():
     result = format_aggregate_report([make_draw(matches=[match_a, match_b])])
 
     # Assert
-    assert result == (
-        "eligible: 2, excluded: 0, predictions: 6\n"
-        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
-        "10-20%  |           1 |          15.0% |   100.0% | +85.0 pp\n"
-        "20-30%  |           1 |          25.0% |     0.0% | -25.0 pp\n"
-        "30-40%  |           2 |          30.0% |    50.0% | +20.0 pp\n"
-        "40-50%  |           1 |          40.0% |     0.0% | -40.0 pp\n"
-        "60-70%  |           1 |          60.0% |     0.0% | -60.0 pp\n"
-        "\nWeighted mean absolute gap: 41.7 pp\n"
-        "Largest absolute gap: 85.0 pp"
+    assert (
+        result
+        == """eligible: 2, excluded: 0, predictions: 6
+
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
+10-20%  |           1 |          15.0% |   100.0% | +85.0 pp | +2.38 |    0.14
+20-30%  |           1 |          25.0% |     0.0% | -25.0 pp | -0.58 |    0.12
+30-40%  |           2 |          30.0% |    50.0% | +20.0 pp | +0.82 |    0.00
+40-50%  |           1 |          40.0% |     0.0% | -40.0 pp | -0.82 |    0.00
+60-70%  |           1 |          60.0% |     0.0% | -60.0 pp | -1.22 |    0.00
+
+Weighted mean absolute gap: 41.7 pp
+Largest absolute gap: 85.0 pp"""
     )
 
 
@@ -181,14 +187,17 @@ def test_format_aggregate_report_rounds_gap_from_unrounded_percentages():
     result = format_aggregate_report([draw])
 
     # Assert
-    assert result == (
-        "eligible: 3, excluded: 0, predictions: 9\n"
-        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
-        "20-30%  |           3 |          25.8% |    33.3% |  +7.6 pp\n"
-        "30-40%  |           3 |          34.2% |    33.3% |  -0.9 pp\n"
-        "40-50%  |           3 |          40.0% |    33.3% |  -6.7 pp\n"
-        "\nWeighted mean absolute gap: 5.0 pp\n"
-        "Largest absolute gap: 7.6 pp"
+    assert (
+        result
+        == """eligible: 3, excluded: 0, predictions: 9
+
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
+20-30%  |           3 |          25.8% |    33.3% |  +7.6 pp | +0.30 |    0.17
+30-40%  |           3 |          34.2% |    33.3% |  -0.9 pp | -0.03 |    0.15
+40-50%  |           3 |          40.0% |    33.3% |  -6.7 pp | -0.24 |    0.00
+
+Weighted mean absolute gap: 5.0 pp
+Largest absolute gap: 7.6 pp"""
     )
 
 
@@ -320,18 +329,21 @@ def test_format_aggregate_report_sums_buckets_and_counts_across_draws():
     result = format_aggregate_report([draw_one, draw_two])
 
     # Assert
-    assert result == (
-        "eligible: 5, excluded: 2, predictions: 15\n"
-        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
-        "0-10%   |           1 |           5.0% |     0.0% |  -5.0 pp\n"
-        "10-20%  |           1 |          15.0% |   100.0% | +85.0 pp\n"
-        "20-30%  |           6 |          22.5% |     0.0% | -22.5 pp\n"
-        "30-40%  |           2 |          32.5% |    50.0% | +17.5 pp\n"
-        "40-50%  |           1 |          45.0% |     0.0% | -45.0 pp\n"
-        "50-60%  |           3 |          53.3% |    66.7% | +13.3 pp\n"
-        "70-80%  |           1 |          75.0% |   100.0% | +25.0 pp\n"
-        "\nWeighted mean absolute gap: 24.7 pp\n"
-        "Largest absolute gap: 85.0 pp"
+    assert (
+        result
+        == """eligible: 5, excluded: 2, predictions: 15
+
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
+0-10%   |           1 |           5.0% |     0.0% |  -5.0 pp | -0.23 |    0.23
+10-20%  |           1 |          15.0% |   100.0% | +85.0 pp | +2.38 |    0.14
+20-30%  |           6 |          22.5% |     0.0% | -22.5 pp | -1.47 |    0.16
+30-40%  |           2 |          32.5% |    50.0% | +17.5 pp | +0.53 |    0.08
+40-50%  |           1 |          45.0% |     0.0% | -45.0 pp | -0.90 |    0.10
+50-60%  |           3 |          53.3% |    66.7% | +13.3 pp | +0.46 |    0.12
+70-80%  |           1 |          75.0% |   100.0% | +25.0 pp | +0.58 |    0.12
+
+Weighted mean absolute gap: 24.7 pp
+Largest absolute gap: 85.0 pp"""
     )
 
 
@@ -354,14 +366,17 @@ def test_format_aggregate_report_merges_normalized_odds_across_draws():
 
     result = format_aggregate_report(draws)
 
-    assert result == (
-        "eligible: 3, excluded: 3, predictions: 9\n"
-        "\nRange   | Predictions | Mean predicted | Observed | Gap\n"
-        "10-20%  |           2 |          10.0% |     0.0% | -10.0 pp\n"
-        "20-30%  |           2 |          25.0% |     0.0% | -25.0 pp\n"
-        "30-40%  |           3 |          33.3% |    33.3% |  +0.0 pp\n"
-        "50-60%  |           1 |          50.0% |   100.0% | +50.0 pp\n"
-        "80-90%  |           1 |          80.0% |   100.0% | +20.0 pp\n"
-        "\nWeighted mean absolute gap: 15.6 pp\n"
-        "Largest absolute gap: 50.0 pp"
+    assert (
+        result
+        == """eligible: 3, excluded: 3, predictions: 9
+
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
+10-20%  |           2 |          10.0% |     0.0% | -10.0 pp | -0.50 |    0.00
+20-30%  |           2 |          25.0% |     0.0% | -25.0 pp | -1.00 |    0.20
+30-40%  |           3 |          33.3% |    33.3% |  +0.0 pp |   N/A |     N/A
+50-60%  |           1 |          50.0% |   100.0% | +50.0 pp | +1.00 |    0.00
+80-90%  |           1 |          80.0% |   100.0% | +20.0 pp | +0.50 |    0.00
+
+Weighted mean absolute gap: 15.6 pp
+Largest absolute gap: 50.0 pp"""
     )
