@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
-from itertools import combinations
+from itertools import combinations, pairwise
 from typing import NamedTuple, cast
 
 from stryktips.models import OutcomeProbability
@@ -14,8 +14,12 @@ _POINTS = _GRID + 1
 
 
 @dataclass(frozen=True)
-class _Candidate:
+class Bin:
+    edges: tuple[int, int]
     count: int
+    total: int
+    variance: int
+    scale: int
     fit_squared: Fraction | None  # None represents unconstrained precision.
 
 
@@ -28,7 +32,7 @@ class _Cells(NamedTuple):
 
 def select_partition(
     forecasts: list[OutcomeProbability], sigma: Decimal
-) -> tuple[tuple[int, ...], bool]:
+) -> tuple[list[Bin], bool]:
     """Return the optimal partition and whether it meets the precision target."""
     candidates = _candidates(forecasts)
     occupied = sum(candidates[i][i + 1] is not None for i in range(_GRID))
@@ -36,12 +40,12 @@ def select_partition(
     feasible = _max_bins(candidates, target)
     bins = feasible if feasible >= _MIN_BINS else min(_MIN_BINS, occupied)
     threshold = _best_fit(candidates, bins)
-    return _best_balance(candidates, bins, threshold), _meets_threshold(
-        threshold, target
-    )
+    edges = _best_balance(candidates, bins, threshold)
+    selected = [cast(Bin, candidates[low][high]) for low, high in pairwise(edges)]
+    return selected, _meets_threshold(threshold, target)
 
 
-def _max_bins(candidates: list[list[_Candidate | None]], target: Fraction) -> int:
+def _max_bins(candidates: list[list[Bin | None]], target: Fraction) -> int:
     longest = [-1] * _POINTS
     longest[0] = 0
     for high in range(1, _POINTS):
@@ -56,7 +60,7 @@ def _max_bins(candidates: list[list[_Candidate | None]], target: Fraction) -> in
     return max(0, longest[_GRID])
 
 
-def _candidates(forecasts: list[OutcomeProbability]) -> list[list[_Candidate | None]]:
+def _candidates(forecasts: list[OutcomeProbability]) -> list[list[Bin | None]]:
     values = [(p.home, p.draw, p.away) for p in forecasts]
     places = max(
         (max(0, -cast(int, p.as_tuple().exponent)) for row in values for p in row),
@@ -64,7 +68,7 @@ def _candidates(forecasts: list[OutcomeProbability]) -> list[list[_Candidate | N
     )
     scale = 10 ** max(places, 2)
     data = _cell_data(values, scale)
-    result: list[list[_Candidate | None]] = [[] for _ in range(_POINTS)]
+    result: list[list[Bin | None]] = [[] for _ in range(_POINTS)]
     # Moving the lower edge left adds just the pairs starting in that cell.
     cross_by_high = [0] * _GRID
     for low in range(_GRID - 1, -1, -1):
@@ -79,8 +83,8 @@ def _candidate_row(
     scale: int,
     data: _Cells,
     cross_by_high: list[int],
-) -> list[_Candidate | None]:
-    row: list[_Candidate | None] = [None] * _POINTS
+) -> list[Bin | None]:
+    row: list[Bin | None] = [None] * _POINTS
     count = total = variance = 0
     for high in range(low + 1, _POINTS):
         cell = high - 1
@@ -94,14 +98,14 @@ def _candidate_row(
 
 def _candidate(
     edges: tuple[int, int], count: int, total: int, variance: int, scale: int
-) -> _Candidate:
+) -> Bin:
     low, high = edges
     distance = min(
         total * _GRID - low * scale * count,
         high * scale * count - total * _GRID,
     )
     fit = Fraction(distance * distance, _GRID * _GRID * variance) if variance else None
-    return _Candidate(count, fit)
+    return Bin(edges, count, total, variance, scale, fit)
 
 
 def _cell_data(values: list[tuple[Decimal, Decimal, Decimal]], scale: int) -> _Cells:
@@ -151,7 +155,7 @@ def _weaker(a: Fraction | None, b: Fraction | None) -> Fraction | None:
     return min(a, b)
 
 
-def _best_fit(candidates: list[list[_Candidate | None]], bins: int) -> Fraction | None:
+def _best_fit(candidates: list[list[Bin | None]], bins: int) -> Fraction | None:
     # Reachability is separate from None, which denotes infinite Fit.
     previous: dict[int, Fraction | None] = {0: None}
     for _ in range(bins):
@@ -174,7 +178,7 @@ def _best_fit(candidates: list[list[_Candidate | None]], bins: int) -> Fraction 
 
 
 def _best_balance(
-    candidates: list[list[_Candidate | None]], bins: int, threshold: Fraction | None
+    candidates: list[list[Bin | None]], bins: int, threshold: Fraction | None
 ) -> tuple[int, ...]:
     # At fixed bin count, sum(n²) differs from squared imbalance by a constant.
     previous: dict[int, tuple[int, tuple[int, ...]]] = {0: (0, (0,))}
