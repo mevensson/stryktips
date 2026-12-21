@@ -1,7 +1,8 @@
 """Odds probability calculations."""
 
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from fractions import Fraction
+from typing import cast
 
 from stryktips.models import Odds, OutcomeProbability
 
@@ -24,8 +25,8 @@ def remove_overround(
 ) -> tuple[Decimal, Decimal, Decimal]:
     """Derive outcome probabilities by removing the bookmaker's overround.
 
-    Normalises implied probabilities exactly before rounding each result to
-    the current Decimal precision.
+    Normalises implied probabilities exactly before rounding to the current
+    Decimal precision. A unique inexact largest probability absorbs any residual.
 
     Raises:
         ValueError: If any odds value is non-positive (e.g. zero for a
@@ -38,11 +39,27 @@ def remove_overround(
     implied_away = 1 / Fraction(away_odds)
     total = implied_home + implied_draw + implied_away
 
-    return (
-        _to_decimal(implied_home / total),
-        _to_decimal(implied_draw / total),
-        _to_decimal(implied_away / total),
+    return _round_probabilities(
+        (implied_home / total, implied_draw / total, implied_away / total)
     )
+
+
+def _round_probabilities(
+    exact: tuple[Fraction, Fraction, Fraction],
+) -> tuple[Decimal, Decimal, Decimal]:
+    rounded = [_to_decimal(value) for value in exact]
+    largest = max(exact)
+    index = exact.index(largest)
+    if exact.count(largest) == 1 and Fraction(rounded[index]) != largest:
+        others = [value for i, value in enumerate(rounded) if i != index]
+        with localcontext() as context:
+            context.prec = max(
+                context.prec,
+                *(1 - cast(int, value.as_tuple().exponent) for value in others),
+            )
+            complement = Decimal(1) - sum(others)
+        rounded[index] = complement
+    return rounded[0], rounded[1], rounded[2]
 
 
 def _to_decimal(value: Fraction) -> Decimal:
