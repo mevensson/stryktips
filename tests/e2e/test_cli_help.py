@@ -17,10 +17,12 @@ def test_fetch_help_lists_only_draw_selectors_in_order():
     help_text = _help("fetch")
 
     assert _options(help_text) == ["--help", "--draw", "--date", "--week"]
-    assert "(--draw DRAW | --date DATE | --week WEEK)" in " ".join(help_text.split())
-    assert "YYYY-MM-DD" in help_text
-    assert "YYYY.WW[.N]" in help_text
-    assert "on or after" in " ".join(help_text.split())
+    text = " ".join(help_text.split())
+    assert "(--draw DRAW | --date DATE | --week WEEK)" in text
+    assert "YYYY-MM-DD" in text
+    assert "YYYY.WW[.N]" in text
+    assert "on or after" in text
+    assert "one-based index (default: 1)" in text
 
 
 def test_check_odds_help_lists_bounds_then_precision_target():
@@ -42,10 +44,18 @@ def test_check_odds_help_lists_bounds_then_precision_target():
         in text
     )
     assert "[--end-draw END_DRAW | --end-date END_DATE | --end-week END_WEEK]" in text
-    assert "YYYY-MM-DD" in text
-    assert "YYYY.WW[.N]" in text
+
+
+def test_check_odds_help_explains_formats_and_defaults():
+    text = " ".join(_help("check-odds").split())
+
+    assert text.count("YYYY-MM-DD") == 2
+    assert text.count("YYYY.WW[.N]") == 2
+    assert "one-based index (default: 1)" in text
+    assert "Sunday" in text
     assert "on or before today" in text
     assert "positive finite decimal" in text.lower()
+    assert "standard deviations" in text
     assert "default: 2.0" in text
 
 

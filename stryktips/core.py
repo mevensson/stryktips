@@ -125,7 +125,10 @@ def create_parser() -> argparse.ArgumentParser:
     report.add_argument(
         "--sigma",
         type=_parse_sigma,
-        help="Report bin precision as a positive finite decimal (default: 2.0)",
+        help=(
+            "Bin precision target in standard deviations; "
+            "positive finite decimal (default: 2.0)"
+        ),
     )
     return parser
 
@@ -159,7 +162,7 @@ def _add_start_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
     group.add_argument(
         "--start-date",
         type=str,
-        help="Calendar date (YYYY-MM-DD) of the report start draw",
+        help="First Draw on or after this date (YYYY-MM-DD)",
     )
     group.add_argument(
         "--start-week",
@@ -182,7 +185,7 @@ def _add_end_arguments(parser: argparse.ArgumentParser) -> None:
     group.add_argument(
         "--end-date",
         type=str,
-        help="Calendar date (YYYY-MM-DD) of the report end draw",
+        help="Last Draw on or before this date (YYYY-MM-DD), capped at today",
     )
     group.add_argument(
         "--end-week",
