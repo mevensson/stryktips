@@ -17,11 +17,14 @@ from stryktips.dependencies import (
     Dependencies,
     Diagnostic,
     FetchDraw,
+    FetchDrawResult,
     FetchMonthEntries,
 )
 from stryktips.display import format_header, format_matches
 from stryktips.models import Draw
 from stryktips.months import MAX_SCAN_MONTHS
+from stryktips.prize_comparison import compare_prizes
+from stryktips.prize_display import format_prize_comparison
 from stryktips.report import format_aggregate_report
 from stryktips.resolution import (
     DrawByDate,
@@ -55,6 +58,7 @@ def create_dependencies(
     *,
     fetch_draw: FetchDraw | None = None,
     fetch_month_entries: FetchMonthEntries | None = None,
+    fetch_draw_result: FetchDrawResult | None = None,
     clock: Clock | None = None,
     diagnostic: Diagnostic | None = None,
 ) -> Dependencies:
@@ -73,6 +77,7 @@ def create_dependencies(
         ),
         clock=date.today if clock is None else clock,
         diagnostic=_diagnostic_to_stderr if diagnostic is None else diagnostic,
+        fetch_draw_result=fetch_draw_result,
     )
 
 
@@ -340,7 +345,9 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
             dependencies,
         )
     else:
-        raise ValueError("check-system is not yet implemented")
+        _compare_draw_prizes(
+            _required_selector(args.draw, args.date, args.week), dependencies
+        )
     return 0
 
 
@@ -351,6 +358,15 @@ def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
     lines = format_matches(draw.matches)
     joined = "\n".join([header, *lines])
     print(joined)  # noqa: T201
+
+
+def _compare_draw_prizes(selector: DrawSelector, dependencies: Dependencies) -> None:
+    number = resolve_draw(selector, dependencies)
+    draw = dependencies.fetch_draw(number)
+    if dependencies.fetch_draw_result is None:
+        raise ValueError("Draw result fetching is not yet implemented")
+    result = dependencies.fetch_draw_result(number)
+    print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
 
 
 def _run_report(
