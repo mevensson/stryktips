@@ -73,12 +73,13 @@ def _count_hits(
     cuts = [item.lower_bound for item in bins[1:]]
     hits = [0] * len(bins)
     for forecast, outcome in eligible:
+        home, draw, away = forecast.exact
         probability = {
-            MatchOutcome.HOME: forecast.home,
-            MatchOutcome.DRAW: forecast.draw,
-            MatchOutcome.AWAY: forecast.away,
+            MatchOutcome.HOME: home,
+            MatchOutcome.DRAW: draw,
+            MatchOutcome.AWAY: away,
         }[outcome]
-        hits[bisect_right(cuts, Fraction(probability))] += 1
+        hits[bisect_right(cuts, probability)] += 1
     return [_BucketRow(item, hits[i]) for i, item in enumerate(bins)]
 
 

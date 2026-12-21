@@ -2,7 +2,9 @@
 
 from decimal import Decimal, localcontext
 
-from stryktips.models import Match, OutcomeProbability
+import pytest
+
+from stryktips.models import Match, Odds, OutcomeProbability
 from stryktips.report import format_aggregate_report
 from tests.builders import make_draw, make_match
 
@@ -20,6 +22,39 @@ def test_aggregate_report_explains_grid_limit_and_missed_precision():
         "bins: 2, target precision: 2.00σ, achieved precision: 0.32σ",
         "The probability grid cannot support five populated bins.",
         "Showing the maximum number of bins falls short of the requested precision.",
+        "",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("sigma", "shortfall"),
+    [
+        (Decimal("0.98"), []),
+        (
+            Decimal("0.98000000000000000000000000000001"),
+            [
+                "Showing the maximum number of bins falls short "
+                "of the requested precision."
+            ],
+        ),
+    ],
+)
+def test_aggregate_report_distinguishes_exact_fit_from_precision_shortfall(
+    sigma, shortfall
+):
+    # Arrange
+    odds = Odds(home=Decimal("1.40"), draw=Decimal("5.60"), away=Decimal("5.60"))
+    draw = make_draw(matches=[make_match(odds=odds) for _ in range(2)])
+
+    # Act
+    report = format_aggregate_report([draw], sigma=sigma)
+
+    # Assert
+    assert report.splitlines()[: 4 + len(shortfall)] == [
+        "eligible: 2, excluded: 0, predictions: 6",
+        "bins: 2, target precision: 0.98σ, achieved precision: 0.98σ",
+        "The probability grid cannot support five populated bins.",
+        *shortfall,
         "",
     ]
 

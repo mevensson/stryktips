@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
+from fractions import Fraction
 
 
 @dataclass
@@ -18,11 +19,35 @@ class Odds:
     away: Decimal
 
 
-@dataclass
+@dataclass(frozen=True, init=False)
 class OutcomeProbability:
-    home: Decimal
-    draw: Decimal
-    away: Decimal
+    exact: tuple[Fraction, Fraction, Fraction]
+
+    def __init__(
+        self,
+        home: Decimal | Fraction,
+        draw: Decimal | Fraction,
+        away: Decimal | Fraction,
+    ) -> None:
+        object.__setattr__(
+            self, "exact", (Fraction(home), Fraction(draw), Fraction(away))
+        )
+
+    @property
+    def home(self) -> Decimal:
+        return _decimal_probability(self.exact[0])
+
+    @property
+    def draw(self) -> Decimal:
+        return _decimal_probability(self.exact[1])
+
+    @property
+    def away(self) -> Decimal:
+        return _decimal_probability(self.exact[2])
+
+
+def _decimal_probability(value: Fraction) -> Decimal:
+    return Decimal(value.numerator) / Decimal(value.denominator)
 
 
 @dataclass
