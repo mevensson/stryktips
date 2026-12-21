@@ -15,8 +15,7 @@ def derive_outcome_probability(odds: Odds | None) -> OutcomeProbability | None:
         exact = _normalise(odds.home, odds.draw, odds.away)
     except ValueError:
         return None
-    home, draw, away = _round_probabilities(exact)
-    return OutcomeProbability(home=home, draw=draw, away=away, _exact=exact)
+    return OutcomeProbability(*exact)
 
 
 def remove_overround(
