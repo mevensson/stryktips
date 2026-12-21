@@ -171,7 +171,14 @@ def _precision_summary(
         f"achieved precision: {precision}"
     )
     if len(rows) < _MIN_BINS:
-        return [header, "The probability grid cannot support five populated bins."]
+        return [header, "The probability grid cannot support five populated bins."] + (
+            []
+            if target_met
+            else [
+                "Showing the maximum number of bins falls short of the requested "
+                "precision."
+            ]
+        )
     if not target_met:
         return [
             header,
