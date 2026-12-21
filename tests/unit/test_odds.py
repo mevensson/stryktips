@@ -1,6 +1,7 @@
 """Unit tests for odds probability calculations."""
 
 from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 
@@ -82,6 +83,16 @@ def test_remove_overround_computes_known_probabilities():
         (Decimal("0.3893"), Decimal("0.2631"), Decimal("0.3476")),
         abs=Decimal("0.0001"),
     )
+
+
+def test_remove_overround_preserves_exact_complementarity_for_draw_4880():
+    # Act
+    home, draw, away = remove_overround(
+        Decimal("1.13"), Decimal("10.50"), Decimal("23")
+    )
+
+    # Assert
+    assert Fraction(home) == 1 - Fraction(draw) - Fraction(away)
 
 
 def test_remove_overround_gives_equal_thirds_for_equal_odds():
