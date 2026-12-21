@@ -16,6 +16,8 @@ _EXPECTED_OPTIONS = """\
   --end-draw END_DRAW   End draw number for the prediction-quality report
   --end-date END_DATE   Calendar date (YYYY-MM-DD) of the report end draw
   --end-week END_WEEK   ISO week (YYYY.WW[.N]) of the report end draw
+  --sigma SIGMA         Report bin precision in standard deviations (default:
+                        2.0)
 """
 
 

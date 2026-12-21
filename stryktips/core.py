@@ -1,6 +1,7 @@
 import argparse
 import sys
 from datetime import date
+from decimal import Decimal, InvalidOperation
 
 from requests import RequestException
 
@@ -46,6 +47,7 @@ class _ParsedArgs(argparse.Namespace):
     end_draw: int | None
     end_date: str | None
     end_week: str | None
+    sigma: Decimal | None
 
 
 def create_dependencies(
@@ -102,6 +104,11 @@ def create_parser() -> argparse.ArgumentParser:
     _add_display_arguments(display_or_start)
     _add_start_arguments(display_or_start)
     _add_end_arguments(parser)
+    parser.add_argument(
+        "--sigma",
+        type=_parse_sigma,
+        help="Report bin precision in standard deviations (default: 2.0)",
+    )
     return parser
 
 
@@ -162,6 +169,18 @@ def _add_end_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _parse_sigma(value: str) -> Decimal:
+    try:
+        sigma = Decimal(value)
+    except InvalidOperation:
+        raise argparse.ArgumentTypeError(
+            "sigma must be a positive finite decimal"
+        ) from None
+    if not sigma.is_finite() or sigma <= 0:
+        raise argparse.ArgumentTypeError("sigma must be a positive finite decimal")
+    return sigma
+
+
 def _parse_week(value: str) -> str:
     try:
         DrawByWeek(value)
@@ -180,6 +199,8 @@ def _end_bound_without_start(argv: list[str] | None) -> str | None:
 
 
 def _validate_report_args(parser: argparse.ArgumentParser, args: _ParsedArgs) -> None:
+    if args.sigma is not None and _start_selector(args) is None:
+        parser.error("--sigma requires --start-draw, --start-date, or --start-week")
     if (
         args.end_draw is not None
         and args.start_draw is not None
@@ -193,7 +214,7 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
     if start_selector is None:
         _display_draw(_display_selector(args), dependencies)
     else:
-        _run_report(start_selector, _end_selector(args), dependencies)
+        _run_report(start_selector, _end_selector(args), args.sigma, dependencies)
     return 0
 
 
@@ -209,10 +230,16 @@ def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
 def _run_report(
     start_selector: DrawSelector,
     end_selector: DrawSelector | None,
+    sigma: Decimal | None,
     dependencies: Dependencies,
 ) -> None:
     draws = _prepare_report(start_selector, end_selector, dependencies)
-    print(format_aggregate_report(draws))  # noqa: T201
+    report = (
+        format_aggregate_report(draws)
+        if sigma is None
+        else format_aggregate_report(draws, sigma)
+    )
+    print(report)  # noqa: T201
 
 
 def _prepare_report(

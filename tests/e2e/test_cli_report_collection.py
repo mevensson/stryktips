@@ -23,6 +23,40 @@ def test_start_draw_end_draw_4900_reports_buckets(svenska_spel, capsys):
     assert captured.out.splitlines() == DRAW_4900_REPORT
 
 
+def test_lower_sigma_gives_draw_4900_more_populated_bins(svenska_spel, capsys):
+    inject_clock(date(2025, 5, 20))
+    period = ["--start-draw", "4900", "--end-draw", "4900"]
+
+    exit_code = main([*period, "--sigma", "0.05"])
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.err) == (0, "")
+    lines = captured.out.splitlines()
+    assert lines[:3] == [
+        "eligible: 13, excluded: 0, predictions: 39",
+        "bins: 13, target precision: 0.05σ, achieved precision: 0.06σ",
+        "",
+    ]
+    assert [line.split()[:3] for line in lines if line[0:1].isdigit()] == [
+        [span, "|", str(count)]
+        for span, count in [
+            ("0-10%", 1),
+            ("10-15%", 1),
+            ("15-19%", 2),
+            ("19-23%", 4),
+            ("23-26%", 5),
+            ("26-29%", 7),
+            ("29-34%", 3),
+            ("34-39%", 7),
+            ("39-44%", 2),
+            ("44-52%", 2),
+            ("52-57%", 2),
+            ("57-62%", 2),
+            ("62-100%", 1),
+        ]
+    ]
+
+
 def test_start_draw_end_draw_excludes_played_without_odds(svenska_spel, capsys):
     """--start-draw 4642 --end-draw 4642 counts odds-less played matches as excluded."""
     inject_clock(date(2020, 6, 20))
