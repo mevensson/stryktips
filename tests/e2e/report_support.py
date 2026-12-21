@@ -16,19 +16,19 @@ DATEPICKER_URL = (
 # Literal report expectations for recorded Draws.
 DRAWS_4881_TO_4884_REPORT = [
     "eligible: 47, excluded: 0, predictions: 141",
+    "bins: 5, target precision: 2.00σ, achieved precision: 0.66σ",
+    "The Period cannot support five bins at the requested precision.",
+    "Showing five bins at the best achievable precision.",
     "",
     "Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)",
-    "0-10%   |           1 |           7.9% |   100.0% | +92.1 pp | +3.41 |    0.08",
-    "10-20%  |          24 |          16.1% |     8.3% |  -7.8 pp | -1.10 |    0.55",
-    "20-30%  |          57 |          25.5% |    29.8% |  +4.3 pp | +0.85 |    0.89",
-    "30-40%  |          19 |          34.7% |    36.8% |  +2.2 pp | +0.29 |    0.62",
-    "40-50%  |          14 |          43.9% |    50.0% |  +6.1 pp | +0.46 |    0.29",
-    "50-60%  |          14 |          55.2% |    35.7% | -19.5 pp | -1.47 |    0.36",
-    "60-70%  |           9 |          64.7% |    66.7% |  +2.0 pp | +0.13 |    0.29",
-    "70-80%  |           3 |          74.4% |    66.7% |  -7.8 pp | -0.31 |    0.18",
+    "0-22%   |          32 |          16.9% |    12.5% |  -4.4 pp | -0.70 |    0.82",
+    "22-30%  |          50 |          26.2% |    32.0% |  +5.8 pp | +1.04 |    0.69",
+    "30-41%  |          21 |          35.2% |    42.9% |  +7.6 pp | +1.13 |    0.77",
+    "41-57%  |          21 |          48.2% |    42.9% |  -5.3 pp | -0.49 |    0.66",
+    "57-100% |          17 |          64.7% |    52.9% | -11.8 pp | -1.02 |    0.67",
     "",
-    "Weighted mean absolute gap: 6.9 pp",
-    "Largest absolute gap: 92.1 pp",
+    "Weighted mean absolute gap: 6.4 pp",
+    "Largest absolute gap: 11.8 pp",
 ]
 
 DRAW_4900_REPORT = [
