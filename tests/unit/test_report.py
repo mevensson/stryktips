@@ -7,6 +7,61 @@ from stryktips.report import format_aggregate_report
 from tests.builders import make_draw, make_match
 
 
+def test_aggregate_report_selects_five_best_fit_bins_when_precision_falls_short():
+    # Arrange
+    draw = make_draw(
+        matches=[
+            make_match(
+                home_score=1,
+                away_score=0,
+                outcome_probability=OutcomeProbability(
+                    home=Decimal("0.05"),
+                    draw=Decimal("0.15"),
+                    away=Decimal("0.80"),
+                ),
+            ),
+            make_match(
+                home_score=1,
+                away_score=0,
+                outcome_probability=OutcomeProbability(
+                    home=Decimal("0.25"),
+                    draw=Decimal("0.35"),
+                    away=Decimal("0.40"),
+                ),
+            ),
+        ]
+    )
+
+    # Act
+    report = format_aggregate_report([draw])
+
+    # Assert
+    # The 25% singleton limits Fit to 0.05/sqrt(0.25*0.75) = 0.11547.
+    # The two adjacent 35% and 40% predictions share the remaining bin;
+    # counts (1, 1, 1, 2, 1) minimize imbalance. Among equally fitting
+    # partitions, 8, 20, 30 and 41 are the lexicographically earliest edges.
+    lines = report.splitlines()
+    rows = [line.split("|") for line in lines if "%" in line and "|" in line]
+    assert (
+        lines[:4],
+        [(row[0].strip(), row[1].strip()) for row in rows],
+    ) == (
+        [
+            "eligible: 2, excluded: 0, predictions: 6",
+            "bins: 5, target precision: 2.00σ, achieved precision: 0.12σ",
+            "The Period cannot support five bins at the requested precision.",
+            "Showing five bins at the best achievable precision.",
+        ],
+        [
+            ("0-8%", "1"),
+            ("8-20%", "1"),
+            ("20-30%", "1"),
+            ("30-41%", "2"),
+            ("41-100%", "1"),
+        ],
+    )
+
+
 def test_single_draw_aggregate_report_marks_eligible_and_excluded():
     """Eligible matches fill buckets and played-but-odds-less matches are excluded."""
     # Arrange
