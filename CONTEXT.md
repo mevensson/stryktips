@@ -2,7 +2,12 @@
 
 A CLI tool that fetches and displays Swedish Stryktipset match data, with a planned valuation engine to compute expected values of betting rows.
 
-The CLI requires full long-option names, such as `--start-draw` and `--end-draw`.
+The CLI requires a command and full long-option names. `fetch` displays one
+**Draw** selected by number, date or ISO week. `check-odds` reports **Prediction
+Quality** over a **Period** with one start bound and at most one end bound.
+Without an end bound, the Period ends at the latest Draw dated on or before today.
+There is no compatibility period: `--draw 4900` becomes `fetch --draw 4900`,
+and `--start-draw 4900` becomes `check-odds --start-draw 4900`.
 
 ## Language
 
