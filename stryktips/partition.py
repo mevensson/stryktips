@@ -26,41 +26,55 @@ def select_partition(forecasts: list[OutcomeProbability]) -> tuple[int, ...]:
     return _best_balance(candidates, bins, threshold)
 
 
-def _candidates(forecasts: list[OutcomeProbability]) -> list[list[_Candidate | None]]:  # noqa: PLR0915
+def _candidates(forecasts: list[OutcomeProbability]) -> list[list[_Candidate | None]]:
     values = [(p.home, p.draw, p.away) for p in forecasts]
     places = max(
         (max(0, -cast(int, p.as_tuple().exponent)) for row in values for p in row),
         default=0,
     )
     scale = 10 ** max(places, 2)
-    counts, totals, diagonal, cross = _cell_data(values, scale)
+    data = _cell_data(values, scale)
     result: list[list[_Candidate | None]] = [[None] * 101 for _ in range(101)]
-    for low in range(_GRID):
-        count = total = variance = 0
-        cross_by_high = [
-            sum(cross[cell][high] for cell in range(low, high + 1))
-            for high in range(low, _GRID)
-        ]
-        for high in range(low + 1, 101):
-            cell = high - 1
-            count += counts[cell]
-            total += totals[cell]
-            variance += diagonal[cell] + cross_by_high[cell - low]
-            if count:
-                distance = min(
-                    total * _GRID - low * scale * count,
-                    high * scale * count - total * _GRID,
-                )
-                fit = (
-                    Fraction(distance * distance, _GRID * _GRID * variance)
-                    if variance
-                    else None
-                )
-                result[low][high] = _Candidate(count, fit)
+    cross_by_high = [0] * _GRID
+    for low in range(_GRID - 1, -1, -1):
+        for cell in range(low, _GRID):
+            cross_by_high[cell] += data[3][low][cell]
+        result[low] = _candidate_row(low, scale, data[:3], cross_by_high)
     return result
 
 
-def _cell_data(  # noqa: PLR0915
+def _candidate_row(
+    low: int,
+    scale: int,
+    data: tuple[list[int], list[int], list[int]],
+    cross_by_high: list[int],
+) -> list[_Candidate | None]:
+    counts, totals, diagonal = data
+    row: list[_Candidate | None] = [None] * 101
+    count = total = variance = 0
+    for high in range(low + 1, 101):
+        cell = high - 1
+        count += counts[cell]
+        total += totals[cell]
+        variance += diagonal[cell] + cross_by_high[cell]
+        if count:
+            row[high] = _candidate((low, high), count, total, variance, scale)
+    return row
+
+
+def _candidate(
+    edges: tuple[int, int], count: int, total: int, variance: int, scale: int
+) -> _Candidate:
+    low, high = edges
+    distance = min(
+        total * _GRID - low * scale * count,
+        high * scale * count - total * _GRID,
+    )
+    fit = Fraction(distance * distance, _GRID * _GRID * variance) if variance else None
+    return _Candidate(count, fit)
+
+
+def _cell_data(
     values: list[tuple[Decimal, Decimal, Decimal]], scale: int
 ) -> tuple[list[int], list[int], list[int], list[list[int]]]:
     counts = [0] * _GRID
@@ -68,22 +82,37 @@ def _cell_data(  # noqa: PLR0915
     diagonal = [0] * _GRID
     cross = [[0] * _GRID for _ in range(_GRID)]
     for row in values:
-        amounts = [
-            p.as_integer_ratio()[0] * scale // p.as_integer_ratio()[1] for p in row
-        ]
-        cells = [min(amount * _GRID // scale, _GRID - 1) for amount in amounts]
-        for cell, amount in zip(cells, amounts, strict=True):
-            counts[cell] += 1
-            totals[cell] += amount
-            diagonal[cell] += amount * (scale - amount)
-        for i, j in combinations(range(3), 2):
-            low, high = sorted((cells[i], cells[j]))
-            cross[low][high] -= 2 * amounts[i] * amounts[j]
-        # The three mutually exclusive outcomes exhaust the Match, even when
-        # decimal normalization leaves a tiny residual in their sum.
-        total = sum(amounts)
-        cross[min(cells)][max(cells)] -= total * (scale - total)
+        amounts = [_scaled_amount(p, scale) for p in row]
+        _add_cell_data(amounts, scale, (counts, totals, diagonal), cross)
     return counts, totals, diagonal, cross
+
+
+def _scaled_amount(probability: Decimal, scale: int) -> int:
+    numerator, denominator = probability.as_integer_ratio()
+    return numerator * scale // denominator
+
+
+def _add_cell_data(
+    amounts: list[int],
+    scale: int,
+    data: tuple[list[int], list[int], list[int]],
+    cross: list[list[int]],
+) -> None:
+    counts, totals, diagonal = data
+    cells = [min(amount * _GRID // scale, _GRID - 1) for amount in amounts]
+    for cell, amount in zip(cells, amounts, strict=True):
+        counts[cell] += 1
+        totals[cell] += amount
+        diagonal[cell] += amount * (scale - amount)
+    # Distinct outcomes of a Match are mutually exclusive, so their covariance
+    # is -p_i * p_j; variance of their sum includes each pair twice.
+    for i, j in combinations(range(3), 2):
+        low, high = sorted((cells[i], cells[j]))
+        cross[low][high] -= 2 * amounts[i] * amounts[j]
+    # The three mutually exclusive outcomes exhaust the Match, even when
+    # decimal normalization leaves a tiny residual in their sum.
+    total = sum(amounts)
+    cross[min(cells)][max(cells)] -= total * (scale - total)
 
 
 def _weaker(a: Fraction | None, b: Fraction | None) -> Fraction | None:
