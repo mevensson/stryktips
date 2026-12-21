@@ -7,6 +7,7 @@ import pytest
 from stryktips import odds
 from stryktips.models import Odds, OutcomeProbability
 from stryktips.odds import remove_overround
+from stryktips.partition import select_partition
 
 
 def test_derive_outcome_probability_removes_overround_and_maps_outcomes():
@@ -19,6 +20,31 @@ def test_derive_outcome_probability_removes_overround_and_maps_outcomes():
     # Assert
     assert probability == OutcomeProbability(
         home=Decimal("0.64"), draw=Decimal("0.20"), away=Decimal("0.16")
+    )
+
+
+def test_proportional_odds_produce_equal_probabilities_in_the_same_bins():
+    # Arrange
+    odds_values = [
+        Odds(home=Decimal("3"), draw=Decimal("6"), away=Decimal("6")),
+        Odds(home=Decimal("2"), draw=Decimal("4"), away=Decimal("4")),
+    ]
+
+    # Act
+    probabilities = [odds.derive_outcome_probability(value) for value in odds_values]
+    assert all(probability is not None for probability in probabilities)
+    forecasts = [
+        probability for probability in probabilities if probability is not None
+    ]
+    bins, _ = select_partition(forecasts, Decimal("2"))
+
+    # Assert
+    expected = OutcomeProbability(
+        home=Decimal("0.5"), draw=Decimal("0.25"), away=Decimal("0.25")
+    )
+    assert (probabilities, [(item.edges, item.count) for item in bins]) == (
+        [expected, expected],
+        [((0, 33), 4), ((33, 100), 2)],
     )
 
 
