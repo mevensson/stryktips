@@ -124,6 +124,40 @@ def test_main_week_flag_resolves_and_displays_the_draw(capsys):
     assert fetched == [4900]
 
 
+@pytest.mark.parametrize("suffix", ["", ".1"], ids=["unindexed", "indexed"])
+@pytest.mark.parametrize("flag", ["--week", "--start-week", "--end-week"])
+def test_main_last_representable_week_handles_calendar_limit(flag, suffix, capsys):
+    week = f"9999.52{suffix}"
+    month_calls: list[tuple[int, int]] = []
+    fetched: list[int] = []
+    dependencies = make_dependencies(
+        {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
+        draws={4900: make_draw(draw_number=4900)},
+        today=date(2025, 5, 10),
+        month_calls=month_calls,
+        fetched=fetched,
+    )
+    argv = (
+        ["--start-draw", "4900", flag, week] if flag == "--end-week" else [flag, week]
+    )
+
+    exit_code = run_main(dependencies, argv)
+    captured = capsys.readouterr()
+
+    expected = (
+        (0, _DEFAULT_DRAW_REPORT, "", [(2025, 5)], [4900])
+        if flag == "--end-week"
+        else (
+            1,
+            "",
+            f"No draw found within 12 months of {week}\n",
+            [(9999, 12)],
+            [],
+        )
+    )
+    assert (exit_code, captured.out, captured.err, month_calls, fetched) == expected
+
+
 def test_main_start_draw_end_draw_prints_bucket_report(capsys):
     """--start-draw/--end-draw prints the bucket report for the single draw."""
     dependencies = _may_10_draw_dependencies(today=date(2025, 5, 20))
