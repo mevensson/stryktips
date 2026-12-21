@@ -4,12 +4,13 @@ from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 from itertools import combinations
-from typing import cast
+from typing import NamedTuple, cast
 
 from stryktips.models import OutcomeProbability
 
 _GRID = 100
 _MIN_BINS = 5
+_POINTS = _GRID + 1
 
 
 @dataclass(frozen=True)
@@ -18,8 +19,15 @@ class _Candidate:
     fit_squared: Fraction | None  # None represents unconstrained precision.
 
 
+class _Cells(NamedTuple):
+    counts: list[int]
+    totals: list[int]
+    diagonal: list[int]
+    cross: list[list[int]]
+
+
 def select_partition(
-    forecasts: list[OutcomeProbability], sigma: Decimal = Decimal("2.0")
+    forecasts: list[OutcomeProbability], sigma: Decimal
 ) -> tuple[tuple[int, ...], bool]:
     """Return the optimal partition and whether it meets the precision target."""
     candidates = _candidates(forecasts)
@@ -34,9 +42,9 @@ def select_partition(
 
 
 def _max_bins(candidates: list[list[_Candidate | None]], target: Fraction) -> int:
-    longest = [-1] * (_GRID + 1)
+    longest = [-1] * _POINTS
     longest[0] = 0
-    for high in range(1, _GRID + 1):
+    for high in range(1, _POINTS):
         for low in range(high):
             candidate = candidates[low][high]
             if (
@@ -56,29 +64,29 @@ def _candidates(forecasts: list[OutcomeProbability]) -> list[list[_Candidate | N
     )
     scale = 10 ** max(places, 2)
     data = _cell_data(values, scale)
-    result: list[list[_Candidate | None]] = [[None] * 101 for _ in range(101)]
+    result: list[list[_Candidate | None]] = [[] for _ in range(_POINTS)]
+    # Moving the lower edge left adds just the pairs starting in that cell.
     cross_by_high = [0] * _GRID
     for low in range(_GRID - 1, -1, -1):
         for cell in range(low, _GRID):
-            cross_by_high[cell] += data[3][low][cell]
-        result[low] = _candidate_row(low, scale, data[:3], cross_by_high)
+            cross_by_high[cell] += data.cross[low][cell]
+        result[low] = _candidate_row(low, scale, data, cross_by_high)
     return result
 
 
 def _candidate_row(
     low: int,
     scale: int,
-    data: tuple[list[int], list[int], list[int]],
+    data: _Cells,
     cross_by_high: list[int],
 ) -> list[_Candidate | None]:
-    counts, totals, diagonal = data
-    row: list[_Candidate | None] = [None] * 101
+    row: list[_Candidate | None] = [None] * _POINTS
     count = total = variance = 0
-    for high in range(low + 1, 101):
+    for high in range(low + 1, _POINTS):
         cell = high - 1
-        count += counts[cell]
-        total += totals[cell]
-        variance += diagonal[cell] + cross_by_high[cell]
+        count += data.counts[cell]
+        total += data.totals[cell]
+        variance += data.diagonal[cell] + cross_by_high[cell]
         if count:
             row[high] = _candidate((low, high), count, total, variance, scale)
     return row
@@ -96,17 +104,17 @@ def _candidate(
     return _Candidate(count, fit)
 
 
-def _cell_data(
-    values: list[tuple[Decimal, Decimal, Decimal]], scale: int
-) -> tuple[list[int], list[int], list[int], list[list[int]]]:
-    counts = [0] * _GRID
-    totals = [0] * _GRID
-    diagonal = [0] * _GRID
-    cross = [[0] * _GRID for _ in range(_GRID)]
+def _cell_data(values: list[tuple[Decimal, Decimal, Decimal]], scale: int) -> _Cells:
+    data = _Cells(
+        counts=[0] * _GRID,
+        totals=[0] * _GRID,
+        diagonal=[0] * _GRID,
+        cross=[[0] * _GRID for _ in range(_GRID)],
+    )
     for row in values:
         amounts = [_scaled_amount(p, scale) for p in row]
-        _add_cell_data(amounts, scale, (counts, totals, diagonal), cross)
-    return counts, totals, diagonal, cross
+        _add_cell_data(amounts, scale, data)
+    return data
 
 
 def _scaled_amount(probability: Decimal, scale: int) -> int:
@@ -117,24 +125,22 @@ def _scaled_amount(probability: Decimal, scale: int) -> int:
 def _add_cell_data(
     amounts: list[int],
     scale: int,
-    data: tuple[list[int], list[int], list[int]],
-    cross: list[list[int]],
+    data: _Cells,
 ) -> None:
-    counts, totals, diagonal = data
     cells = [min(amount * _GRID // scale, _GRID - 1) for amount in amounts]
     for cell, amount in zip(cells, amounts, strict=True):
-        counts[cell] += 1
-        totals[cell] += amount
-        diagonal[cell] += amount * (scale - amount)
+        data.counts[cell] += 1
+        data.totals[cell] += amount
+        data.diagonal[cell] += amount * (scale - amount)
     # Distinct outcomes of a Match are mutually exclusive, so their covariance
     # is -p_i * p_j; variance of their sum includes each pair twice.
     for i, j in combinations(range(3), 2):
         low, high = sorted((cells[i], cells[j]))
-        cross[low][high] -= 2 * amounts[i] * amounts[j]
+        data.cross[low][high] -= 2 * amounts[i] * amounts[j]
     # The three mutually exclusive outcomes exhaust the Match, even when
     # decimal normalization leaves a tiny residual in their sum.
     total = sum(amounts)
-    cross[min(cells)][max(cells)] -= total * (scale - total)
+    data.cross[min(cells)][max(cells)] -= total * (scale - total)
 
 
 def _weaker(a: Fraction | None, b: Fraction | None) -> Fraction | None:
@@ -151,7 +157,7 @@ def _best_fit(candidates: list[list[_Candidate | None]], bins: int) -> Fraction 
     for _ in range(bins):
         current: dict[int, Fraction | None] = {}
         for low, fit in previous.items():
-            for high in range(low + 1, 101):
+            for high in range(low + 1, _POINTS):
                 candidate = candidates[low][high]
                 if candidate is None:
                     continue
@@ -164,28 +170,28 @@ def _best_fit(candidates: list[list[_Candidate | None]], bins: int) -> Fraction 
                 ):
                     current[high] = weakest
         previous = current
-    return previous[100]
+    return previous[_GRID]
 
 
-def _best_balance(  # noqa: PLR0915
+def _best_balance(
     candidates: list[list[_Candidate | None]], bins: int, threshold: Fraction | None
 ) -> tuple[int, ...]:
+    # At fixed bin count, sum(n²) differs from squared imbalance by a constant.
     previous: dict[int, tuple[int, tuple[int, ...]]] = {0: (0, (0,))}
     for _ in range(bins):
         current: dict[int, tuple[int, tuple[int, ...]]] = {}
         for low, (balance, edges) in previous.items():
-            for high in range(low + 1, 101):
+            for high in range(low + 1, _POINTS):
                 candidate = candidates[low][high]
-                if candidate is None:
-                    continue
-                fit = candidate.fit_squared
-                if not _meets_threshold(fit, threshold):
+                if candidate is None or not _meets_threshold(
+                    candidate.fit_squared, threshold
+                ):
                     continue
                 choice = (balance + candidate.count**2, (*edges, high))
                 if high not in current or choice < current[high]:
                     current[high] = choice
         previous = current
-    return previous[100][1]
+    return previous[_GRID][1]
 
 
 def _meets_threshold(fit: Fraction | None, threshold: Fraction | None) -> bool:
