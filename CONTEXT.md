@@ -26,13 +26,31 @@ _Avoid_: Juice, vig
 A 13-element prediction vector with one 1/X/2 choice per Match.
 _Avoid_: Rad, ticket, coupon
 
+**System**:
+A set of distinct Rows for the same Draw.
+
 **PrizeTier**:
 A payout bucket for Rows achieving exactly N correct predictions (10, 11, 12, or 13).
 _Avoid_: Prize pool, vinstgrupp
 
 **RowValuation**:
-The expected value of a Row, computed from outcome probabilities, PrizeTier shares, and `svenskaFolket` market share.
+The expected gross payout for one additional Row across all four PrizeTiers (10–13 correct). Expected profit is RowValuation minus the cost of the Row.
 _Avoid_: EV, expected return
+
+**Expected Profit**:
+RowValuation minus the cost of the Row, in kronor.
+
+**Expected Profit from 10–12**:
+The expected gross payout from exactly 10, 11 and 12 correct, less the full cost of the Row. The payout for 13 correct contributes nothing to this measure.
+
+**Qualifying Row**:
+A Row whose Expected Profit from 10–12 is positive and at least the chosen minimum in kronor.
+
+**PrizeTier Hit Probability**:
+The probability that at least one Row in a System has exactly the number of correct predictions for a given PrizeTier. A System can hit several PrizeTiers in the same Draw.
+
+**System Payout Probability**:
+The probability that at least one Row in a System receives money, even if the total payout is less than the cost of the System. A result with 10 or more correct predictions can still pay nothing.
 
 **svenskaFolket**:
 The public betting distribution for a Match, expressed as percentages for 1, X, and 2.
