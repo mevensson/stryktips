@@ -6,6 +6,9 @@ The CLI requires a command and full long-option names. `fetch` displays one
 **Draw** selected by number, date or ISO week. `check-odds` reports **Prediction
 Quality** over a **Period** with one start bound and at most one end bound.
 Without an end bound, the Period ends at the latest Draw dated on or before today.
+`check-system` uses a single `fetch` selector to compare estimated and published
+prizes per **Row** for the actual result. It requires `--min-profit` and `--rows`
+for future **System** selection. Neither affects prize sharing.
 There is no compatibility period: `--draw 4900` becomes `fetch --draw 4900`,
 and `--start-draw 4900` becomes `check-odds --start-draw 4900`.
 When only the command is missing, the CLI suggests which command to insert
@@ -39,6 +42,11 @@ A set of distinct Rows for the same Draw.
 **PrizeTier**:
 A payout bucket for Rows achieving exactly N correct predictions (10, 11, 12, or 13).
 _Avoid_: Prize pool, vinstgrupp
+
+**Public hit fraction**:
+The estimated fraction of public Rows with exactly the number of correct picks
+for a PrizeTier, given the actual result. Each Match contributes the public
+share of its realized pick as an independent hit probability.
 
 **RowValuation**:
 The expected gross payout for one additional Row across all four PrizeTiers (10–13 correct). Expected profit is RowValuation minus the cost of the Row.
