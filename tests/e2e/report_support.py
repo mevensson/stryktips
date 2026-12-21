@@ -20,15 +20,17 @@ DRAWS_4881_TO_4884_REPORT = [
     "The Period cannot support five bins at the requested precision.",
     "Showing five bins at the best achievable precision.",
     "",
-    "Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)",
-    "0-22%   |          32 |          16.9% |    12.5% |  -4.4 pp | -0.70 |    0.82",
-    "22-30%  |          50 |          26.2% |    32.0% |  +5.8 pp | +1.04 |    0.69",
-    "30-41%  |          21 |          35.2% |    42.9% |  +7.6 pp | +1.13 |    0.77",
-    "41-57%  |          21 |          48.2% |    42.9% |  -5.3 pp | -0.49 |    0.66",
-    "57-100% |          17 |          64.7% |    52.9% | -11.8 pp | -1.02 |    0.67",
+    "Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ) | Corrected 95% PI",
+    "0-22%   |          32 |          16.9% |    12.5% |  -4.4 pp | -0.70 |    0.82 | 3.1%–34.4%",
+    "22-30%  |          50 |          26.2% |    32.0% |  +5.8 pp | +1.04 |    0.69 | 12.0%–40.0%",
+    "30-41%  |          21 |          35.2% |    42.9% |  +7.6 pp | +1.13 |    0.77 | 19.0%–52.4%",
+    "41-57%  |          21 |          48.2% |    42.9% |  -5.3 pp | -0.49 |    0.66 | 19.0%–76.2%",
+    "57-100% |          17 |          64.7% |    52.9% | -11.8 pp | -1.02 |    0.67 | 35.3%–94.1%",
     "",
     "Weighted mean absolute gap: 6.4 pp",
     "Largest absolute gap: 11.8 pp",
+    "Significant bins: 0 of 5",
+    "* Observed frequency outside the corrected 95% prediction interval.",
 ]
 
 DRAW_4900_REPORT = [
