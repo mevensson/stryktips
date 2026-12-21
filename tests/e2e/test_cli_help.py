@@ -4,12 +4,13 @@ import subprocess
 import sys
 
 
-def test_top_level_help_describes_both_commands():
+def test_top_level_help_describes_all_commands():
     help_text = _help()
 
-    assert "{fetch,check-odds}" in help_text
+    assert "{fetch,check-odds,check-system}" in help_text
     assert re.search(r"fetch\s+Display a single Draw", help_text)
     assert re.search(r"check-odds\s+Report Prediction Quality", help_text)
+    assert re.search(r"check-system\s+\w+", help_text)
     assert _options(help_text) == ["--help"]
 
 
@@ -23,6 +24,19 @@ def test_fetch_help_lists_only_draw_selectors_in_order():
     assert "YYYY.WW[.N]" in text
     assert "on or after" in text
     assert "one-based index (default: 1)" in text
+
+
+def test_check_system_help_lists_draw_selectors_and_selection_parameters():
+    help_text = _help("check-system")
+
+    assert _options(help_text) == [
+        "--help",
+        "--draw",
+        "--date",
+        "--week",
+        "--min-profit",
+        "--rows",
+    ]
 
 
 def test_check_odds_help_lists_bounds_then_precision_target():
