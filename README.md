@@ -222,56 +222,71 @@ The pipe-separated fields are:
 ### Prediction-quality report
 
 `--start-draw`/`--end-draw` fold the whole `[start, end]` range into a single
-aggregated report. For a single draw, e.g. `--start-draw 4900 --end-draw 4900`:
+aggregated report. For example:
+
+```bash
+python stryktips.py --start-draw 4881 --end-draw 4884
+```
 
 ```
-eligible: 13, excluded: 0, predictions: 39
+eligible: 47, excluded: 0, predictions: 141
+bins: 5, target precision: 2.00σ, achieved precision: 0.66σ
+The Period cannot support five bins at the requested precision.
+Showing five bins at the best achievable precision.
 
 Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ)
-0-10%   |           1 |           7.8% |     0.0% |  -7.8 pp | -0.29 |    0.08
-10-20%  |           4 |          16.8% |    25.0% |  +8.2 pp | +0.44 |    0.17
-20-30%  |          15 |          25.5% |    33.3% |  +7.8 pp | +0.75 |    0.43
-30-40%  |          10 |          35.6% |    30.0% |  -5.6 pp | -0.51 |    0.39
-40-50%  |           3 |          42.3% |    33.3% |  -8.9 pp | -0.31 |    0.08
-50-60%  |           5 |          56.0% |    60.0% |  +4.0 pp | +0.18 |    0.18
-70-80%  |           1 |          79.2% |     0.0% | -79.2 pp | -1.95 |    0.02
+0-22%   |          32 |          16.9% |    12.5% |  -4.4 pp | -0.70 |    0.82
+22-30%  |          50 |          26.2% |    32.0% |  +5.8 pp | +1.04 |    0.69
+30-41%  |          21 |          35.2% |    42.9% |  +7.6 pp | +1.13 |    0.77
+41-57%  |          21 |          48.2% |    42.9% |  -5.3 pp | -0.49 |    0.66
+57-100% |          17 |          64.7% |    52.9% | -11.8 pp | -1.02 |    0.67
 
-Weighted mean absolute gap: 8.7 pp
-Largest absolute gap: 79.2 pp
+Weighted mean absolute gap: 6.4 pp
+Largest absolute gap: 11.8 pp
 ```
 
 Each eligible match contributes three predictions (home win, draw, away win)
-and one observed occurrence. Predictions are grouped into 10-percentage-point
-bins. Each bin includes its lower bound and excludes its upper bound, except
-that the last bin includes 100%. Empty bins are omitted.
+and one observed occurrence. The report fits as many populated bins as possible
+across 0–100% while keeping each predicted mean at least two standard
+deviations (2σ) from both edges. Boundaries depend only on the forecasts and
+which predictions belong to the same match. Each bin includes its lower bound
+and excludes its upper bound, except that the last bin includes 100%.
+
+If fewer than five bins meet the target, the report shows the best precision
+possible with five bins. If the predictions occupy fewer than five distinct
+one-percentage-point ranges, the report shows as many bins as those ranges
+allow. A longer Period may support greater precision. With no eligible matches,
+only the counts appear.
 
 **Mean predicted** averages the probabilities in a bin. **Observed** divides
 the number of outcomes that occurred by the number of predictions in that bin.
-For example, 5 of the 15 predictions in the 20–30% bin came true (33.3%).
+For example, 16 of the 50 predictions in the 22–30% bin came true (32.0%).
 
 **Gap** is observed minus mean predicted, in percentage points (pp). Positive
 gaps mean outcomes occurred more often than predicted. The report rounds only
-for display, so the 40–50% bin shows −8.9 pp even though subtracting the
-displayed percentages gives −9.0 pp.
+for display, so the 30–41% bin shows +7.6 pp even though subtracting the
+displayed percentages gives +7.7 pp.
 
 **Z** expresses the signed gap in standard deviations (σ) of the observed
-frequency under the Odds. In the 20–30% bin, the observed frequency was
-0.75 standard deviations above the predicted mean.
+frequency under the Odds. In the 22–30% bin, the observed frequency was
+1.04 standard deviations above the predicted mean.
 
 **Fit** measures the distance from the predicted mean to the nearer bin edge
-in the same units. In that bin, the upper edge (30%) is only 0.43σ away.
-Changing the results alone changes the gap and Z but leaves Fit unchanged.
+in the same units. **Achieved precision** is the smallest defined Fit.
+Here the 41–57% bin limits precision to 0.66σ. Changing results alone
+leaves the boundaries and Fit unchanged.
 
 Only one outcome can occur per match. If two predictions from a match fall
 in one bin, their probabilities add up to the chance of a single hit. Both
 predictions still count in the denominator. The report treats separate
 matches as independent. When the hit count is certain, σ is zero and both
-Z and Fit display `N/A`.
+Z and Fit display `N/A`. If all bins have certain hit counts, achieved
+precision also displays `N/A`.
 
 The **weighted mean absolute gap** averages the size of each bin's gap,
 weighting it by the number of predictions. The **largest absolute gap** shows
-the biggest discrepancy in either direction. Here it comes from the single
-prediction in the 70–80% bin.
+the biggest discrepancy in either direction. Here it comes from the
+57–100% bin.
 
 ## Development
 
