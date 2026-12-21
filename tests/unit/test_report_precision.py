@@ -2,27 +2,14 @@
 
 from decimal import Decimal
 
-from stryktips.models import OutcomeProbability
+from stryktips.models import Match, OutcomeProbability
 from stryktips.report import format_aggregate_report
 from tests.builders import make_draw, make_match
 
 
 def test_aggregate_report_accepts_edge_exactly_at_precision_target():
     # Arrange
-    draw = make_draw(
-        matches=[
-            make_match(
-                outcome_probability=OutcomeProbability(
-                    home=Decimal("0.01"), draw=Decimal("0.10"), away=Decimal("0.89")
-                )
-            ),
-            make_match(
-                outcome_probability=OutcomeProbability(
-                    home=Decimal("0.04"), draw=Decimal("0.17"), away=Decimal("0.79")
-                )
-            ),
-        ]
-    )
+    draw = make_draw(matches=_six_cell_sample())
 
     # Act
     report = format_aggregate_report([draw], sigma=Decimal("0.1"))
@@ -42,3 +29,31 @@ def test_aggregate_report_accepts_edge_exactly_at_precision_target():
         ],
         ["0-2%", "2-6%", "6-13%", "13-21%", "21-84%", "84-100%"],
     )
+
+
+def test_default_target_uses_unrounded_fit_to_choose_the_finest_partition():
+    # Six singleton cells have weakest Fit 0.1σ per pair of Matches.
+    # At 399 pairs 0.1√399 rounds to 2.00 but misses the target.
+    samples = [make_draw(matches=_six_cell_sample() * n) for n in (399, 400)]
+
+    reports = [format_aggregate_report([draw]) for draw in samples]
+
+    assert [report.splitlines()[1:3] for report in reports] == [
+        ["bins: 5, target precision: 2.00σ, achieved precision: 2.01σ", ""],
+        ["bins: 6, target precision: 2.00σ, achieved precision: 2.00σ", ""],
+    ]
+
+
+def _six_cell_sample() -> list[Match]:
+    return [
+        make_match(
+            outcome_probability=OutcomeProbability(
+                home=Decimal("0.01"), draw=Decimal("0.10"), away=Decimal("0.89")
+            )
+        ),
+        make_match(
+            outcome_probability=OutcomeProbability(
+                home=Decimal("0.04"), draw=Decimal("0.17"), away=Decimal("0.79")
+            )
+        ),
+    ]
