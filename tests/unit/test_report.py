@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from stryktips.models import Draw, Odds, OutcomeProbability
+from stryktips.models import Odds, OutcomeProbability
 from stryktips.report import format_aggregate_report
 from tests.builders import make_draw, make_match
 
@@ -129,7 +129,15 @@ def test_single_draw_aggregate_report_prints_count_mean_observed_gap():
     result = format_aggregate_report([make_draw(matches=[match_a, match_b])])
 
     # Assert
-    assert _statistics_match(result, [make_draw(matches=[match_a, match_b])])
+    assert _rows(result)[2] == (
+        "28-32%",
+        "2",
+        "30.0%",
+        "50.0%",
+        "+20.0 pp",
+        "+0.82",
+        "0.08",
+    )
 
 
 def test_single_draw_aggregate_report_with_only_unplayed_matches_is_empty():
@@ -182,7 +190,15 @@ def test_format_aggregate_report_rounds_gap_from_unrounded_percentages():
     result = format_aggregate_report([draw])
 
     # Assert
-    assert _statistics_match(result, [draw])
+    assert _rows(result)[0] == (
+        "0-29%",
+        "3",
+        "25.8%",
+        "33.3%",
+        "+7.6 pp",
+        "+0.30",
+        "0.13",
+    )
 
 
 def test_format_aggregate_report_uses_match_aware_variance_and_unrounded_values():
@@ -214,7 +230,15 @@ def test_format_aggregate_report_uses_match_aware_variance_and_unrounded_values(
     result = format_aggregate_report([draw])
 
     # Assert
-    assert _statistics_match(result, [draw])
+    assert _rows(result)[0] == (
+        "0-24%",
+        "2",
+        "22.0%",
+        "50.0%",
+        "+28.0 pp",
+        "+0.96",
+        "0.07",
+    )
 
 
 def test_format_aggregate_report_summarizes_unrounded_absolute_gaps():
@@ -326,67 +350,125 @@ def test_format_aggregate_report_merges_normalized_odds_across_draws():
     assert result.splitlines()[0] == "eligible: 3, excluded: 3, predictions: 9"
 
 
-def _statistics_match(report: str, draws: list[Draw]) -> bool:  # noqa: PLR0915
-    """Check statistics from the reported ranges, independently of bin selection."""
-    matches = [match for draw in draws for match in draw.matches]
-    rows = [
-        line.split("|") for line in report.splitlines() if "%" in line and "|" in line
+def test_bin_edges_ignore_results_and_match_order():
+    # Arrange
+    probabilities = [
+        OutcomeProbability(
+            home=Decimal("0.05"), draw=Decimal("0.40"), away=Decimal("0.55")
+        ),
+        OutcomeProbability(
+            home=Decimal("0.10"), draw=Decimal("0.35"), away=Decimal("0.55")
+        ),
+        OutcomeProbability(
+            home=Decimal("0.25"), draw=Decimal("0.35"), away=Decimal("0.40")
+        ),
     ]
-    gaps: list[tuple[Decimal, int]] = []
-    for row in rows:
-        low, high = (
-            Decimal(part) / 100 for part in row[0].strip().rstrip("%").split("-")
-        )
-        total = Decimal(0)
-        observed = count = 0
-        variance = Decimal(0)
-        for match in matches:
-            probabilities = match.outcome_probability
-            assert probabilities is not None
-            assert match.home_score is not None and match.away_score is not None
-            winner = (
-                0
-                if match.home_score > match.away_score
-                else 2
-                if match.home_score < match.away_score
-                else 1
+    home_wins = [
+        make_match(home_score=1, away_score=0, outcome_probability=p)
+        for p in probabilities
+    ]
+    away_wins = [
+        make_match(home_score=0, away_score=1, outcome_probability=p)
+        for p in reversed(probabilities)
+    ]
+
+    # Act
+    reports = [
+        format_aggregate_report([make_draw(matches=matches)])
+        for matches in (home_wins, away_wins)
+    ]
+
+    # Assert
+    assert [[row[:2] for row in _rows(report)] for report in reports] == [
+        [
+            ("0-7%", "1"),
+            ("7-13%", "1"),
+            ("13-36%", "3"),
+            ("36-44%", "2"),
+            ("44-100%", "2"),
+        ],
+    ] * 2
+
+
+def test_bin_selection_prioritizes_fit_then_balance_then_earliest_edges():
+    # Arrange
+    matches = [
+        make_match(
+            outcome_probability=OutcomeProbability(
+                home=Decimal(home), draw=Decimal(draw), away=Decimal(away)
             )
-            values = (probabilities.home, probabilities.draw, probabilities.away)
-            selected = [
-                (i, p)
-                for i, p in enumerate(values)
-                if low <= p < high or (high == 1 and p == 1)
-            ]
-            q = sum((p for _, p in selected), Decimal(0))
-            total += q
-            count += len(selected)
-            observed += sum(i == winner for i, _ in selected)
-            variance += q * (1 - q)
-        mean = total * 100 / count
-        frequency = Decimal(observed) * 100 / count
-        gap = (observed - total) * 100 / count
-        gaps.append((gap, count))
-        if variance:
-            z = f"{(observed - total) / variance.sqrt():+.2f}"
-            distance = min(total - low * count, high * count - total)
-            fit = f"{distance / variance.sqrt():.2f}"
-        else:
-            z = fit = "N/A"
-        expected = [
-            str(count),
-            f"{mean:.1f}%",
-            f"{frequency:.1f}%",
-            f"{gap:+.1f} pp",
-            z,
-            fit,
+        )
+        for home, draw, away in [
+            ("0.05", "0.40", "0.55"),
+            ("0.10", "0.35", "0.55"),
+            ("0.25", "0.35", "0.40"),
         ]
-        if [field.strip() for field in row[1:]] != expected:
-            return False
-    weighted = sum(abs(gap) * count for gap, count in gaps) / sum(
-        count for _, count in gaps
+    ]
+
+    # Act
+    report = format_aggregate_report([make_draw(matches=matches)])
+
+    # Assert
+    # Counts (1, 1, 3, 2, 2) cost 19; two equally fitting partitions
+    # with earlier boundaries cost 23. A cost-17 partition has worse Fit.
+    assert [row[:2] for row in _rows(report)] == [
+        ("0-7%", "1"),
+        ("7-13%", "1"),
+        ("13-36%", "3"),
+        ("36-44%", "2"),
+        ("44-100%", "2"),
+    ]
+
+
+def test_grid_fallback_assigns_edge_and_conserves_predictions_and_hits():
+    # Arrange
+    match = make_match(
+        outcome_probability=OutcomeProbability(
+            home=Decimal("0"), draw=Decimal("0.01"), away=Decimal("0.99")
+        )
     )
-    largest = max(abs(gap) for gap, _ in gaps)
-    return report.splitlines()[-2:] == [
-        f"Weighted mean absolute gap: {weighted:.1f} pp",
-        f"Largest absolute gap: {largest:.1f} pp",
+
+    # Act
+    report = format_aggregate_report([make_draw(matches=[match])])
+
+    # Assert
+    assert (
+        "The probability grid cannot support five populated bins." in report,
+        _rows(report),
+    ) == (
+        True,
+        [
+            ("0-1%", "1", "0.0%", "100.0%", "+100.0 pp", "N/A", "N/A"),
+            ("1-2%", "1", "1.0%", "0.0%", "-1.0 pp", "-0.10", "0.00"),
+            ("2-100%", "1", "99.0%", "0.0%", "-99.0 pp", "-9.95", "0.10"),
+        ],
+    )
+
+
+def test_zero_variance_with_equal_zero_probabilities_and_certain_outcome():
+    # Arrange
+    match = make_match(
+        outcome_probability=OutcomeProbability(
+            home=Decimal("0"), draw=Decimal("0"), away=Decimal("1")
+        )
+    )
+
+    # Act
+    report = format_aggregate_report([make_draw(matches=[match])])
+
+    # Assert
+    assert (report.splitlines()[1], _rows(report)) == (
+        "bins: 2, target precision: 2.00σ, achieved precision: N/A",
+        [
+            ("0-1%", "2", "0.0%", "50.0%", "+50.0 pp", "N/A", "N/A"),
+            ("1-100%", "1", "100.0%", "0.0%", "-100.0 pp", "N/A", "N/A"),
+        ],
+    )
+
+
+def _rows(report: str) -> list[tuple[str, ...]]:
+    return [
+        tuple(field.strip() for field in line.split("|"))
+        for line in report.splitlines()
+        if "%" in line and "|" in line
     ]
