@@ -1,4 +1,4 @@
-"""Unit tests for report probability bucket assignment."""
+"""Prediction Quality reports across a Period."""
 
 from decimal import Decimal
 
@@ -350,7 +350,7 @@ def test_format_aggregate_report_merges_normalized_odds_across_draws():
     assert result.splitlines()[0] == "eligible: 3, excluded: 3, predictions: 9"
 
 
-def test_bin_edges_ignore_results_and_match_order():
+def test_bin_edges_ignore_results_and_draw_and_match_order():
     # Arrange
     probabilities = [
         OutcomeProbability(
@@ -369,25 +369,23 @@ def test_bin_edges_ignore_results_and_match_order():
     ]
     away_wins = [
         make_match(home_score=0, away_score=1, outcome_probability=p)
-        for p in reversed(probabilities)
+        for p in probabilities
+    ]
+    first, second = home_wins[:2], home_wins[2:]
+    periods = [
+        [make_draw(matches=first), make_draw(matches=second)],
+        [make_draw(matches=second), make_draw(matches=first)],
+        [make_draw(matches=first[::-1]), make_draw(matches=second)],
+        [make_draw(matches=away_wins[:2]), make_draw(matches=away_wins[2:])],
     ]
 
     # Act
-    reports = [
-        format_aggregate_report([make_draw(matches=matches)])
-        for matches in (home_wins, away_wins)
-    ]
+    reports = [format_aggregate_report(period) for period in periods]
 
     # Assert
-    assert [[row[:2] for row in _rows(report)] for report in reports] == [
-        [
-            ("0-7%", "1"),
-            ("7-13%", "1"),
-            ("13-36%", "3"),
-            ("36-44%", "2"),
-            ("44-100%", "2"),
-        ],
-    ] * 2
+    assert {tuple(row[0] for row in _rows(report)) for report in reports} == {
+        ("0-7%", "7-13%", "13-36%", "36-44%", "44-100%")
+    }
 
 
 def test_bin_selection_prioritizes_fit_then_balance_then_earliest_edges():
@@ -464,6 +462,15 @@ def test_zero_variance_with_equal_zero_probabilities_and_certain_outcome():
             ("1-100%", "1", "100.0%", "0.0%", "-100.0 pp", "N/A", "N/A"),
         ],
     )
+
+
+def test_all_three_normalized_predictions_in_one_cell_guarantee_one_hit():
+    equal_odds = Odds(home=Decimal(3), draw=Decimal(3), away=Decimal(3))
+    draw = make_draw(matches=[make_match(odds=equal_odds)])
+
+    report = format_aggregate_report([draw])
+
+    assert _rows(report) == [("0-100%", "3", "33.3%", "33.3%", "+0.0 pp", "N/A", "N/A")]
 
 
 def _rows(report: str) -> list[tuple[str, ...]]:
