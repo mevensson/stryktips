@@ -9,12 +9,13 @@ def test_check_system_ranks_requested_rows_for_draw_4900(svenska_spel, capsys):
 
     assert exit_code == 0
     rows = [line.split() for line in output.splitlines() if line.startswith("Row ")]
-    assert len(rows) == 3
-    assert len({row[2] for row in rows}) == 3
-    assert all(len(row[2]) == 13 and set(row[2]) <= set("1X2") for row in rows)
-    profits = [float(row[3]) for row in rows]
-    assert profits == sorted(profits, reverse=True)
-    assert min(profits) >= 0.50
+    # Independently sum the results with one, two or three changed picks
+    # for each Row, then add the exact result for the full valuation.
+    assert [row[:5] for row in rows] == [
+        ["Row", "1:", "12XXX22122122", "2.39", "25.21"],
+        ["Row", "2:", "12XX222122122", "2.37", "24.47"],
+        ["Row", "3:", "12X1X22122122", "2.33", "25.34"],
+    ]
 
 
 def test_check_system_compares_draw_4900_prizes(svenska_spel, capsys):
