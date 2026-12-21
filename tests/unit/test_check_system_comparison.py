@@ -56,6 +56,7 @@ def test_check_system_compares_prizes_for_selected_draw(
 
     assert (exit_code, captured.err, calls) == (0, "", expected_calls)
     assert "Draw 4900" in captured.out
+    assert "System unavailable: missing usable Odds" in captured.out
     assert "1X21X21X21X21" in captured.out
     assert [
         line.split() for line in captured.out.splitlines() if line.strip()[:1].isdigit()
