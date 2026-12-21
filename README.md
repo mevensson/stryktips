@@ -68,6 +68,9 @@ into one report.
   (Monday-Sunday) is returned. An optional `.N` suffix selects the N-th draw
   dated within that week (1-indexed). The same month-by-month forward scan
   applies when no entry is found in the anchor month.
+- The final supported ISO week, `9999.52`, runs from Monday, December 27
+  through the last representable date, Friday, December 31. Forward week
+  lookups stop there. A future `--end-week` still uses today's cutoff.
 - For `--week` and `--start-week`, omitting `.N` is the same as `.1`. A week spanning two months
   considers both monthly responses before selecting, even when the first
   response already lists a draw. Overlapping entries count once by draw number;
