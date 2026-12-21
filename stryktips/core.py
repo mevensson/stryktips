@@ -125,7 +125,33 @@ def create_parser() -> argparse.ArgumentParser:
         ),
     )
     _add_report_arguments(report)
+    system = commands.add_parser(
+        "check-system",
+        help="Compare estimated and published prizes for a Draw",
+        allow_abbrev=False,
+        description=(
+            "Compare estimated and published prizes for a Draw. "
+            "System selection parameters are reserved for future use."
+        ),
+    )
+    _add_system_arguments(system)
     return parser
+
+
+def _add_system_arguments(system: argparse.ArgumentParser) -> None:
+    _add_display_arguments(system.add_mutually_exclusive_group(required=True))
+    system.add_argument(
+        "--min-profit",
+        required=True,
+        type=_parse_min_profit,
+        help="Minimum expected profit per Row in kronor (finite nonnegative decimal)",
+    )
+    system.add_argument(
+        "--rows",
+        required=True,
+        type=_parse_rows,
+        help="Number of Rows to select (positive integer)",
+    )
 
 
 def _add_report_arguments(parser: argparse.ArgumentParser) -> None:
@@ -247,6 +273,30 @@ def _parse_sigma(value: str) -> Decimal:
     return sigma
 
 
+def _parse_min_profit(value: str) -> Decimal:
+    try:
+        profit = Decimal(value)
+    except InvalidOperation:
+        raise argparse.ArgumentTypeError(
+            "min-profit must be a nonnegative finite decimal"
+        ) from None
+    if not profit.is_finite() or profit < 0:
+        raise argparse.ArgumentTypeError(
+            "min-profit must be a nonnegative finite decimal"
+        )
+    return profit
+
+
+def _parse_rows(value: str) -> int:
+    try:
+        rows = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("rows must be a positive integer") from None
+    if rows <= 0:
+        raise argparse.ArgumentTypeError("rows must be a positive integer")
+    return rows
+
+
 def _parse_week(value: str) -> str:
     try:
         DrawByWeek(value)
@@ -282,13 +332,15 @@ def _draw_bounds_reversed(args: _ParsedArgs) -> bool:
 def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
     if args.command == "fetch":
         _display_draw(_required_selector(args.draw, args.date, args.week), dependencies)
-    else:
+    elif args.command == "check-odds":
         _run_report(
             _required_selector(args.start_draw, args.start_date, args.start_week),
             _selector(args.end_draw, args.end_date, args.end_week),
             args.sigma,
             dependencies,
         )
+    else:
+        raise ValueError("check-system is not yet implemented")
     return 0
 
 
