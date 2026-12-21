@@ -9,6 +9,7 @@ from typing import cast
 from stryktips.models import OutcomeProbability
 
 _GRID = 100
+_MIN_BINS = 5
 
 
 @dataclass(frozen=True)
@@ -17,13 +18,34 @@ class _Candidate:
     fit_squared: Fraction | None  # None represents unconstrained precision.
 
 
-def select_partition(forecasts: list[OutcomeProbability]) -> tuple[int, ...]:
-    """Return the best populated five-bin partition, or the largest possible one."""
+def select_partition(
+    forecasts: list[OutcomeProbability], sigma: Decimal = Decimal("2.0")
+) -> tuple[tuple[int, ...], bool]:
+    """Return the optimal partition and whether it meets the precision target."""
     candidates = _candidates(forecasts)
     occupied = sum(candidates[i][i + 1] is not None for i in range(_GRID))
-    bins = min(5, occupied)
+    target = Fraction(sigma) ** 2
+    feasible = _max_bins(candidates, target)
+    bins = feasible if feasible >= _MIN_BINS else min(_MIN_BINS, occupied)
     threshold = _best_fit(candidates, bins)
-    return _best_balance(candidates, bins, threshold)
+    return _best_balance(candidates, bins, threshold), _meets_threshold(
+        threshold, target
+    )
+
+
+def _max_bins(candidates: list[list[_Candidate | None]], target: Fraction) -> int:
+    longest = [-1] * (_GRID + 1)
+    longest[0] = 0
+    for high in range(1, _GRID + 1):
+        for low in range(high):
+            candidate = candidates[low][high]
+            if (
+                longest[low] >= 0
+                and candidate is not None
+                and _meets_threshold(candidate.fit_squared, target)
+            ):
+                longest[high] = max(longest[high], longest[low] + 1)
+    return max(0, longest[_GRID])
 
 
 def _candidates(forecasts: list[OutcomeProbability]) -> list[list[_Candidate | None]]:

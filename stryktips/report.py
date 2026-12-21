@@ -15,7 +15,6 @@ from stryktips.partition import select_partition
 _OUTCOME_COUNT = 3
 _GRID = 100
 _MIN_BINS = 5
-_TARGET = 2
 
 
 @dataclass
@@ -72,8 +71,23 @@ class _BucketRow:
         ) / deviation
 
 
-def format_aggregate_report(draws: list[Draw]) -> str:
+def format_aggregate_report(draws: list[Draw], sigma: Decimal = Decimal("2.0")) -> str:
     """Return a merged prediction quality report across the Period."""
+    eligible, excluded = _classify_matches(draws)
+    if not eligible:
+        return f"eligible: 0, excluded: {excluded}, predictions: 0"
+    edges, target_met = select_partition([forecast for forecast, _ in eligible], sigma)
+    buckets = [BucketStats() for _ in pairwise(edges)]
+    for forecast, outcome in eligible:
+        _accumulate_probabilities(buckets, edges, outcome, forecast)
+    return _format_bucket_report(
+        buckets, edges, len(eligible), excluded, (sigma, target_met)
+    )
+
+
+def _classify_matches(
+    draws: list[Draw],
+) -> tuple[list[tuple[OutcomeProbability, MatchOutcome]], int]:
     eligible: list[tuple[OutcomeProbability, MatchOutcome]] = []
     excluded = 0
     for match in chain.from_iterable(draw.matches for draw in draws):
@@ -84,13 +98,7 @@ def format_aggregate_report(draws: list[Draw]) -> str:
             excluded += 1
         else:
             eligible.append((match.outcome_probability, outcome))
-    if not eligible:
-        return f"eligible: 0, excluded: {excluded}, predictions: 0"
-    edges = select_partition([forecast for forecast, _ in eligible])
-    buckets = [BucketStats() for _ in pairwise(edges)]
-    for forecast, outcome in eligible:
-        _accumulate_probabilities(buckets, edges, outcome, forecast)
-    return _format_bucket_report(buckets, edges, len(eligible), excluded)
+    return eligible, excluded
 
 
 def _accumulate_probabilities(
@@ -116,7 +124,11 @@ def _accumulate_probabilities(
 
 
 def _format_bucket_report(
-    buckets: list[BucketStats], edges: tuple[int, ...], eligible: int, excluded: int
+    buckets: list[BucketStats],
+    edges: tuple[int, ...],
+    eligible: int,
+    excluded: int,
+    target: tuple[Decimal, bool],
 ) -> str:
     """Return a report string of the summary line and non-empty probability buckets."""
     rows = [stats.row_statistics() for stats in buckets]
@@ -124,7 +136,7 @@ def _format_bucket_report(
     summary = f"eligible: {eligible}, excluded: {excluded}, predictions: {predictions}"
     weighted = sum(abs(row.observed - row.total) for row in rows) * 100 / predictions
     largest = max(abs(row.gap_points) for row in rows)
-    info = _precision_summary(rows, edges)
+    info = _precision_summary(rows, edges, target)
     return "\n".join(
         [
             summary,
@@ -143,7 +155,9 @@ def _format_bucket_report(
     )
 
 
-def _precision_summary(rows: list[_BucketRow], edges: tuple[int, ...]) -> list[str]:
+def _precision_summary(
+    rows: list[_BucketRow], edges: tuple[int, ...], target: tuple[Decimal, bool]
+) -> list[str]:
     fits = [
         row.z_and_fit(low, high)
         for (low, high), row in zip(pairwise(edges), rows, strict=True)
@@ -151,12 +165,14 @@ def _precision_summary(rows: list[_BucketRow], edges: tuple[int, ...]) -> list[s
     constrained = [fit for fit in fits if fit is not None]
     achieved = min((fit[1] for fit in constrained), default=None)
     precision = f"{achieved:.2f}σ" if achieved is not None else "N/A"
+    sigma, target_met = target
     header = (
-        f"bins: {len(rows)}, target precision: 2.00σ, achieved precision: {precision}"
+        f"bins: {len(rows)}, target precision: {sigma:.2f}σ, "
+        f"achieved precision: {precision}"
     )
     if len(rows) < _MIN_BINS:
         return [header, "The probability grid cannot support five populated bins."]
-    if achieved is not None and achieved < _TARGET:
+    if not target_met:
         return [
             header,
             "The Period cannot support five bins at the requested precision.",
