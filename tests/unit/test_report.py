@@ -233,7 +233,7 @@ def test_format_aggregate_report_summarizes_unrounded_absolute_gaps():
     result = format_aggregate_report([draw])
 
     # Assert
-    assert result.splitlines()[-2:] == [
+    assert [line for line in result.splitlines() if "absolute gap:" in line] == [
         "Weighted mean absolute gap: 53.4 pp",
         "Largest absolute gap: 80.0 pp",
     ]
@@ -445,6 +445,52 @@ def test_aggregate_report_prints_corrected_intervals_for_shared_match_prediction
         .strip(),
         [row[-1] for row in _rows(report)],
     ) == ("Corrected 95% PI", ["0.0%–25.0%", "50.0%–100.0%"])
+
+
+def test_aggregate_report_marks_only_counts_outside_inclusive_intervals():
+    # Arrange
+    unlikely = OutcomeProbability(Decimal("0.02"), Decimal("0.02"), Decimal("0.96"))
+    certain = OutcomeProbability(Decimal("0"), Decimal("0"), Decimal("1"))
+    draw = make_draw(
+        matches=[
+            make_match(home_score=1, away_score=0, outcome_probability=unlikely),
+            make_match(home_score=1, away_score=0, outcome_probability=unlikely),
+            make_match(home_score=0, away_score=1, outcome_probability=certain),
+        ]
+    )
+
+    # Act
+    report = format_aggregate_report([draw])
+
+    # Assert
+    # For each unlikely Match the low bin has hit probability .04. Across
+    # two Matches P(2) = .0016, below the corrected tail .05 / 8 = .00625.
+    # Thus low counts 0–1 and high counts 1–2 are the inclusive intervals.
+    # The certain bins lie exactly on both of their identical endpoints.
+    assert (
+        report
+        == """\
+eligible: 3, excluded: 0, predictions: 9
+bins: 4, target precision: 2.00σ, achieved precision: 0.14σ
+The probability grid cannot support five populated bins.
+Showing the maximum number of bins falls short of the requested precision.
+
+Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ) \
+| Corrected 95% PI
+0-1%    |           2 |           0.0% |     0.0% |  +0.0 pp |   N/A |     N/A \
+| 0.0%–0.0%
+1-3%    |           4 |           2.0% |    50.0% | +48.0 pp | +6.93 |    0.14 \
+| 0.0%–25.0% *
+3-98%   |           2 |          96.0% |     0.0% | -96.0 pp | -6.93 |    0.14 \
+| 50.0%–100.0% *
+98-100% |           1 |         100.0% |   100.0% |  +0.0 pp |   N/A |     N/A \
+| 100.0%–100.0%
+
+Weighted mean absolute gap: 42.7 pp
+Largest absolute gap: 96.0 pp
+Significant bins: 2 of 4
+* Observed frequency outside the corrected 95% prediction interval."""
+    )
 
 
 def test_interval_uses_unequal_match_probabilities_in_the_same_bin():

@@ -268,6 +268,8 @@ Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ) 
 
 Weighted mean absolute gap: 0.0 pp
 Largest absolute gap: 0.0 pp
+Significant bins: 0 of 2
+* Observed frequency outside the corrected 95% prediction interval.
 """,
         "Warning: could not fetch draw 4883, skipping.\n",
     )
@@ -494,12 +496,14 @@ Showing the maximum number of bins falls short of the requested precision.
 Range   | Predictions | Mean predicted | Observed | Gap      |     Z | Fit (σ) \
 | Corrected 95% PI
 0-33%   |          26 |          25.0% |     0.0% | -25.0 pp | -3.61 |    1.15 \
-| 11.5%–38.5%
+| 11.5%–38.5% *
 33-100% |          13 |          50.0% |   100.0% | +50.0 pp | +3.61 |    1.23 \
-| 23.1%–76.9%
+| 23.1%–76.9% *
 
 Weighted mean absolute gap: 33.3 pp
 Largest absolute gap: 50.0 pp
+Significant bins: 2 of 2
+* Observed frequency outside the corrected 95% prediction interval.
 """
 
 
