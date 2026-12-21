@@ -192,6 +192,50 @@ def test_format_aggregate_report_rounds_gap_from_unrounded_percentages():
     )
 
 
+def test_format_aggregate_report_uses_match_aware_variance_and_unrounded_values():
+    # Arrange
+    draw = make_draw(
+        matches=[
+            make_match(
+                home_score=1,
+                away_score=0,
+                outcome_probability=OutcomeProbability(
+                    home=Decimal("0.2881"),
+                    draw=Decimal("0.2154"),
+                    away=Decimal("0.4965"),
+                ),
+            ),
+            make_match(
+                home_score=1,
+                away_score=0,
+                outcome_probability=OutcomeProbability(
+                    home=Decimal("0.2237"),
+                    draw=Decimal("0.3650"),
+                    away=Decimal("0.4113"),
+                ),
+            ),
+        ]
+    )
+
+    # Act
+    result = format_aggregate_report([draw])
+
+    # Assert
+    assert result == (
+        "eligible: 2, excluded: 0, predictions: 6\n"
+        "\nRange   | Predictions | Mean predicted | Observed | Gap      |"
+        "     Z | Fit (σ)\n"
+        "20-30%  |           3 |          24.2% |    66.7% | +42.4 pp"
+        " | +1.96 |    0.20\n"
+        "30-40%  |           1 |          36.5% |     0.0% | -36.5 pp"
+        " | -0.76 |    0.07\n"
+        "40-50%  |           2 |          45.4% |     0.0% | -45.4 pp"
+        " | -1.29 |    0.13\n"
+        "\nWeighted mean absolute gap: 42.4 pp\n"
+        "Largest absolute gap: 45.4 pp"
+    )
+
+
 def test_format_aggregate_report_summarizes_unrounded_absolute_gaps():
     # Arrange
     draw = make_draw(
