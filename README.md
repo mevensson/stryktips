@@ -44,6 +44,7 @@ instead of `--start-dr`.
 | `--end-draw`    | No       | int  | End draw number N; capped at the latest draw dated on or before today |
 | `--end-date`    | No       | str  | Calendar date (YYYY-MM-DD); the report ends at the latest draw on or before it (capped at today) |
 | `--end-week`    | No       | str  | ISO week (YYYY.WW[.N]); without `.N`, end at the latest draw on or before Sunday (capped at today); `.N` selects the N-th draw in the week |
+| `--sigma`       | No       | decimal | Report bin precision target in standard deviations (positive and finite; default `2.0`) |
 
 *Exactly one of `--draw`, `--date`, `--week`, `--start-draw`, `--start-date`, or
 `--start-week` is required. `--start-draw`/`--start-date`/`--start-week` alone runs
@@ -247,10 +248,23 @@ Largest absolute gap: 11.8 pp
 
 Each eligible match contributes three predictions (home win, draw, away win)
 and one observed occurrence. The report fits as many populated bins as possible
-across 0–100% while keeping each predicted mean at least two standard
-deviations (2σ) from both edges. Boundaries depend only on the forecasts and
+across 0–100% while keeping each predicted mean the requested distance from
+both edges (at least 2σ by default). Boundaries depend only on the forecasts and
 which predictions belong to the same match. Each bin includes its lower bound
 and excludes its upper bound, except that the last bin includes 100%.
+
+Use `--sigma` with any `--start-*` option. A lower target can show more detail;
+a higher target asks for more precision in each bin. For example, these commands
+group the same 39 predictions into five and thirteen bins, respectively:
+
+```bash
+python stryktips.py --start-draw 4900 --end-draw 4900
+python stryktips.py --start-draw 4900 --end-draw 4900 --sigma 0.05
+```
+
+The report uses the full decimal target for bin selection and displays it to
+two decimal places. Single-draw commands (`--draw`, `--date`, `--week`) reject
+`--sigma`.
 
 If fewer than five bins meet the target, the report shows the best precision
 possible with five bins. If the predictions occupy fewer than five distinct

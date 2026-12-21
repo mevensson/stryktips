@@ -61,7 +61,7 @@ One Outcome Probability for one possible Match result. Several predictions from 
 A populated range of **Outcome Probabilities** chosen for the whole **Period**. Boundaries fall on whole percentage points and depend on the forecasts and their **Match** membership.
 
 **Precision Target**:
-The desired minimum **Fit** across all **Adaptive Bins**, normally 2σ. If the target allows fewer than five bins, the report keeps five or as many as the whole-percentage grid supports.
+The desired minimum **Fit** across all **Adaptive Bins**. A **Period** report accepts a positive finite decimal `--sigma` (default `2.0`). Lower targets can yield more bins; higher targets demand greater precision per bin. If the target allows fewer than five bins, the report keeps five or as many as the whole-percentage grid supports. The target controls bin sizing only. Report-wide prediction interval coverage remains at least 95%.
 
 **Achieved Precision**:
 The smallest defined **Fit** in the **Period**. It is `N/A` when all bins have certain hit counts.
