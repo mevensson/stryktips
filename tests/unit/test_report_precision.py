@@ -108,7 +108,9 @@ def test_hit_assignment_keeps_the_exact_13_percent_edge_at_low_decimal_precision
         report = format_aggregate_report([draw], sigma=Decimal("0.1"))
 
     assert [
-        line.split("|")[0].strip() for line in report.splitlines() if "100.0%" in line
+        line.split("|")[0].strip()
+        for line in report.splitlines()
+        if "|" in line and line.split("|")[3].strip() == "100.0%"
     ] == ["6-13%", "13-21%"]
 
 
