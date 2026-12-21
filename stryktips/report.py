@@ -21,6 +21,7 @@ _MIN_BINS = 5
 class _BucketRow:
     bin: Bin
     observed: int
+    interval: tuple[int, int]
 
     @property
     def mean_percent(self) -> Fraction:
@@ -72,15 +73,70 @@ def _count_hits(
     # Search only interior edges so 100% stays in the last bin.
     cuts = [item.lower_bound for item in bins[1:]]
     hits = [0] * len(bins)
+    probabilities: list[list[Fraction]] = [[] for _ in bins]
     for forecast, outcome in eligible:
         home, draw, away = forecast.exact
+        match_probabilities = [Fraction(0) for _ in bins]
+        for value in (home, draw, away):
+            match_probabilities[bisect_right(cuts, value)] += value
+        for values, value in zip(probabilities, match_probabilities, strict=True):
+            values.append(value)
         probability = {
             MatchOutcome.HOME: home,
             MatchOutcome.DRAW: draw,
             MatchOutcome.AWAY: away,
         }[outcome]
         hits[bisect_right(cuts, probability)] += 1
-    return [_BucketRow(item, hits[i]) for i, item in enumerate(bins)]
+    return [
+        _BucketRow(item, hits[i], _prediction_interval(probabilities[i], len(bins)))
+        for i, item in enumerate(bins)
+    ]
+
+
+def _prediction_interval(
+    probabilities: list[Fraction], bin_count: int
+) -> tuple[int, int]:
+    weights, total, offset = _hit_weights(probabilities)
+    scale = 40 * bin_count
+    return (
+        offset + _quantile(weights, total, 1, scale),
+        offset + _quantile(weights, total, scale - 1, scale),
+    )
+
+
+def _hit_weights(probabilities: list[Fraction]) -> tuple[list[int], int, int]:
+    weights = [1]
+    offset = 0
+    total = 1
+    for probability in probabilities:
+        numerator, denominator = probability.numerator, probability.denominator
+        if numerator == 0:
+            continue
+        if numerator == denominator:
+            offset += 1
+            continue
+        weights = _convolve(weights, numerator, denominator)
+        total *= denominator
+    return weights, total, offset
+
+
+def _convolve(weights: list[int], numerator: int, denominator: int) -> list[int]:
+    result = [0] * (len(weights) + 1)
+    for hits, weight in enumerate(weights):
+        result[hits] += weight * (denominator - numerator)
+        result[hits + 1] += weight * numerator
+    return result
+
+
+def _quantile(weights: list[int], total: int, numerator: int, scale: int) -> int:
+    cumulative = 0
+    for hits, weight in enumerate(weights):
+        cumulative += weight
+        if cumulative * scale >= total * numerator:
+            return hits
+    raise AssertionError(
+        "probability weights do not sum to their denominator"
+    )  # pragma: no cover
 
 
 def _classify_matches(
@@ -118,7 +174,7 @@ def _format_bucket_report(
             *info,
             "",
             "Range   | Predictions | Mean predicted | Observed | Gap      |"
-            "     Z | Fit (σ)",
+            "     Z | Fit (σ) | Corrected 95% PI",
             *(_format_bucket_row(row) for row in rows),
             "",
             f"Weighted mean absolute gap: {statistics.weighted_gap:.1f} pp",
@@ -174,8 +230,13 @@ def _format_bucket_row(row: _BucketRow) -> str:
         z, fit = "N/A", "N/A"
     else:
         z, fit = f"{statistics[0]:+.2f}", f"{statistics[1]:.2f}"
+    lower, upper = row.interval
+    interval = (
+        f"{Fraction(lower * 100, row.bin.count):.1f}%–"
+        f"{Fraction(upper * 100, row.bin.count):.1f}%"
+    )
     return (
         f"{label:<7} | {row.bin.count:>11} | {row.mean_percent:>13.1f}% | "
         f"{row.observed_percent:>7.1f}% | {row.gap_points:>+5.1f} pp | "
-        f"{z:>5} | {fit:>7}"
+        f"{z:>5} | {fit:>7} | {interval}"
     )
