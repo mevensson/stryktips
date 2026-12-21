@@ -1,6 +1,7 @@
 import argparse
 import sys
 from datetime import date
+from decimal import Decimal
 
 from requests import RequestException
 
@@ -46,6 +47,7 @@ class _ParsedArgs(argparse.Namespace):
     end_draw: int | None
     end_date: str | None
     end_week: str | None
+    sigma: Decimal
 
 
 def create_dependencies(
@@ -102,6 +104,12 @@ def create_parser() -> argparse.ArgumentParser:
     _add_display_arguments(display_or_start)
     _add_start_arguments(display_or_start)
     _add_end_arguments(parser)
+    parser.add_argument(
+        "--sigma",
+        type=Decimal,
+        default=Decimal("2.0"),
+        help="Report bin precision in standard deviations (default: 2.0)",
+    )
     return parser
 
 
@@ -193,7 +201,7 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
     if start_selector is None:
         _display_draw(_display_selector(args), dependencies)
     else:
-        _run_report(start_selector, _end_selector(args), dependencies)
+        _run_report(start_selector, _end_selector(args), args.sigma, dependencies)
     return 0
 
 
@@ -209,10 +217,11 @@ def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
 def _run_report(
     start_selector: DrawSelector,
     end_selector: DrawSelector | None,
+    sigma: Decimal,
     dependencies: Dependencies,
 ) -> None:
     draws = _prepare_report(start_selector, end_selector, dependencies)
-    print(format_aggregate_report(draws))  # noqa: T201
+    print(format_aggregate_report(draws, sigma))  # noqa: T201
 
 
 def _prepare_report(
