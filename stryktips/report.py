@@ -25,6 +25,11 @@ class _BucketRow:
     interval: tuple[int, int]
 
     @property
+    def significant(self) -> bool:
+        lower, upper = self.interval
+        return not lower <= self.observed <= upper
+
+    @property
     def mean_percent(self) -> Fraction:
         return self.bin.total * 100 / self.bin.count
 
@@ -134,6 +139,8 @@ def _format_bucket_report(
             "",
             f"Weighted mean absolute gap: {statistics.weighted_gap:.1f} pp",
             f"Largest absolute gap: {statistics.largest_gap:.1f} pp",
+            f"Significant bins: {sum(row.significant for row in rows)} of {len(rows)}",
+            "* Observed frequency outside the corrected 95% prediction interval.",
         ]
     )
 
@@ -190,8 +197,9 @@ def _format_bucket_row(row: _BucketRow) -> str:
         f"{Fraction(lower * 100, row.bin.count):.1f}%–"
         f"{Fraction(upper * 100, row.bin.count):.1f}%"
     )
+    marker = " *" if row.significant else ""
     return (
         f"{label:<7} | {row.bin.count:>11} | {row.mean_percent:>13.1f}% | "
         f"{row.observed_percent:>7.1f}% | {row.gap_points:>+5.1f} pp | "
-        f"{z:>5} | {fit:>7} | {interval}"
+        f"{z:>5} | {fit:>7} | {interval}{marker}"
     )
