@@ -38,6 +38,7 @@ from stryktips.resolution import (
     resolve_end,
 )
 from stryktips.resolver import DrawNotFound
+from stryktips.system_selection import format_selection, select_rows
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
@@ -352,7 +353,10 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
         )
     else:
         _compare_draw_prizes(
-            _required_selector(args.draw, args.date, args.week), dependencies
+            _required_selector(args.draw, args.date, args.week),
+            dependencies,
+            args.min_profit,
+            args.rows,
         )
     return 0
 
@@ -366,11 +370,19 @@ def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
     print(joined)  # noqa: T201
 
 
-def _compare_draw_prizes(selector: DrawSelector, dependencies: Dependencies) -> None:
+def _compare_draw_prizes(
+    selector: DrawSelector,
+    dependencies: Dependencies,
+    minimum: Decimal | None,
+    count: int | None,
+) -> None:
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
     print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
+    if minimum is None or count is None:
+        raise ValueError("System selection requires a minimum profit and Row count")
+    print(format_selection(select_rows(draw, minimum, count)))  # noqa: T201
 
 
 def _run_report(
