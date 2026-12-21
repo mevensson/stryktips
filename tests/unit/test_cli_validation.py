@@ -257,7 +257,7 @@ def test_main_requires_known_command_before_lookup(argv, expected_command, capsy
     captured = capsys.readouterr()
 
     assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
-    assert "usage: stryktips.py [-h] {fetch,check-odds}" in " ".join(
+    assert "usage: stryktips.py [-h] {fetch,check-odds,check-system}" in " ".join(
         captured.err.split()
     )
     final_error = captured.err.splitlines()[-1]
