@@ -1,7 +1,8 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
+from fractions import Fraction
 
 
 @dataclass
@@ -18,11 +19,20 @@ class Odds:
     away: Decimal
 
 
-@dataclass
+@dataclass(frozen=True)
 class OutcomeProbability:
     home: Decimal
     draw: Decimal
     away: Decimal
+    _exact: tuple[Fraction, Fraction, Fraction] | None = field(
+        default=None, repr=False, compare=False
+    )
+
+    @property
+    def exact(self) -> tuple[Fraction, Fraction, Fraction]:
+        if self._exact is not None:
+            return self._exact
+        return Fraction(self.home), Fraction(self.draw), Fraction(self.away)
 
 
 @dataclass

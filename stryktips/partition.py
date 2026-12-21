@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 from itertools import combinations, pairwise
+from math import lcm
 from typing import NamedTuple, cast
 
 from stryktips.models import OutcomeProbability
@@ -73,12 +74,8 @@ def _max_bins(candidates: list[list[Bin | None]], target: Fraction) -> int:
 
 
 def _candidates(forecasts: list[OutcomeProbability]) -> list[list[Bin | None]]:
-    values = [(p.home, p.draw, p.away) for p in forecasts]
-    places = max(
-        (max(0, -cast(int, p.as_tuple().exponent)) for row in values for p in row),
-        default=0,
-    )
-    scale = 10 ** max(places, 2)
+    values = [p.exact for p in forecasts]
+    scale = lcm(_GRID, *(p.denominator for row in values for p in row))
     data = _cell_data(values, scale)
     result: list[list[Bin | None]] = [[] for _ in range(_POINTS)]
     # Moving the lower edge left adds just the pairs starting in that cell.
@@ -120,7 +117,7 @@ def _candidate(
     return Bin(edges, count, total, variance, scale, fit)
 
 
-def _cell_data(values: list[tuple[Decimal, Decimal, Decimal]], scale: int) -> _Cells:
+def _cell_data(values: list[tuple[Fraction, Fraction, Fraction]], scale: int) -> _Cells:
     data = _Cells(
         counts=[0] * _GRID,
         totals=[0] * _GRID,
@@ -133,9 +130,8 @@ def _cell_data(values: list[tuple[Decimal, Decimal, Decimal]], scale: int) -> _C
     return data
 
 
-def _scaled_amount(probability: Decimal, scale: int) -> int:
-    numerator, denominator = probability.as_integer_ratio()
-    return numerator * scale // denominator
+def _scaled_amount(probability: Fraction, scale: int) -> int:
+    return probability.numerator * (scale // probability.denominator)
 
 
 def _add_cell_data(
