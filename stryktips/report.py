@@ -13,6 +13,7 @@ from stryktips.models import (
     match_outcome,
 )
 from stryktips.partition import Bin, select_partition
+from stryktips.prediction_interval import prediction_interval
 
 _MIN_BINS = 5
 
@@ -88,52 +89,9 @@ def _count_hits(
         }[outcome]
         hits[bisect_right(cuts, probability)] += 1
     return [
-        _BucketRow(item, hits[i], _prediction_interval(probabilities[i], len(bins)))
+        _BucketRow(item, hits[i], prediction_interval(probabilities[i], len(bins)))
         for i, item in enumerate(bins)
     ]
-
-
-def _prediction_interval(
-    probabilities: list[Fraction], bin_count: int
-) -> tuple[int, int]:
-    weights, total, offset = _hit_weights(probabilities)
-    scale = 40 * bin_count
-    return (
-        offset + _quantile(weights, total, 1, scale),
-        offset + _quantile(weights, total, scale - 1, scale),
-    )
-
-
-def _hit_weights(probabilities: list[Fraction]) -> tuple[list[int], int, int]:
-    weights = [1]
-    offset = sum(probability == 1 for probability in probabilities)
-    total = 1
-    for probability in probabilities:
-        numerator, denominator = probability.numerator, probability.denominator
-        if numerator in (0, denominator):
-            continue
-        weights = _convolve(weights, numerator, denominator)
-        total *= denominator
-    return weights, total, offset
-
-
-def _convolve(weights: list[int], numerator: int, denominator: int) -> list[int]:
-    result = [0] * (len(weights) + 1)
-    for hits, weight in enumerate(weights):
-        result[hits] += weight * (denominator - numerator)
-        result[hits + 1] += weight * numerator
-    return result
-
-
-def _quantile(weights: list[int], total: int, numerator: int, scale: int) -> int:
-    cumulative = 0
-    for hits, weight in enumerate(weights):
-        cumulative += weight
-        if cumulative * scale >= total * numerator:
-            return hits
-    raise AssertionError(
-        "probability weights do not sum to their denominator"
-    )  # pragma: no cover
 
 
 def _classify_matches(
