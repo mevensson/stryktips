@@ -37,9 +37,10 @@ def _read_recording(stem: str, url: str) -> tuple[int, bytes]:
 def _recording_stem(url: str) -> str:
     parts = _validate_svenska_spel_url(url)
 
-    draw = re.fullmatch(r"/draw/1/stryktipset/draws/([0-9]+)", parts.path)
+    draw = re.fullmatch(r"/draw/1/stryktipset/draws/([0-9]+)(/result)?", parts.path)
     if draw and "?" not in url and draw[1].strip("0"):
-        return f"draw_{draw[1].lstrip('0')}"
+        prefix = "result" if draw[2] else "draw"
+        return f"{prefix}_{draw[1].lstrip('0')}"
 
     if parts.path == "/draw/1/results/datepicker/":
         stem = _datepicker_stem(parts.query)
