@@ -29,6 +29,8 @@ def test_fetch_help_lists_only_draw_selectors_in_order():
 def test_check_system_help_lists_draw_selectors_and_selection_parameters():
     help_text = _help("check-system")
 
+    assert "10–12" in help_text
+    assert "positive" in help_text
     assert _options(help_text) == [
         "--help",
         "--draw",

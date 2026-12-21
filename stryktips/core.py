@@ -137,11 +137,11 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Compare estimated and published prizes for a Draw",
+        help="Rank Rows and compare estimated and published prizes for a Draw",
         allow_abbrev=False,
         description=(
-            "Compare estimated and published prizes for a Draw. "
-            "System selection parameters are reserved for future use."
+            "Rank distinct Rows by expected profit from 10–12 correct after "
+            "the 1 kr stake. Compare estimated and published prizes for the Draw."
         ),
     )
     _add_system_arguments(system)
@@ -154,7 +154,8 @@ def _add_system_arguments(system: argparse.ArgumentParser) -> None:
         "--min-profit",
         required=True,
         type=_parse_min_profit,
-        help="Minimum expected profit per Row in kronor (finite nonnegative decimal)",
+        help="Minimum profit in kr (finite nonnegative decimal); "
+        "expected profit must always be positive",
     )
     system.add_argument(
         "--rows",
