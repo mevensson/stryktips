@@ -19,6 +19,14 @@ pick up the change.
 - Use repository-specific context when making code suggestions
 - Explain assumptions and suggest revisions when requirements are missing
 
+## Svenska Spel API assumptions
+
+Follow [ADR 0006](docs/adr/0006-trust-svenska-spel-api-responses.md) during
+implementation and review. Do not flag hypothetical violations of those
+assumptions as defects or recommend defensive handling without evidence that
+Svenska Spel can produce such responses. Preserve existing behavior for known
+exceptions. Continue to report defects that occur with valid inputs.
+
 ## Python Development Standards
 
 - **Code organization**: Order functions top-down — public/high-level functions first, helpers they call below. This lets the reader trace the flow from top to bottom.
