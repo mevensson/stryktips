@@ -5,6 +5,21 @@ import pytest
 from stryktips import create_parser
 
 
+@pytest.mark.parametrize(
+    ("argv", "command"),
+    [
+        (["fetch", "--draw", "4900"], "fetch"),
+        (["check-odds", "--start-draw", "4900"], "check-odds"),
+    ],
+)
+def test_create_parser_exposes_explicit_command(argv, command):
+    parser = create_parser()
+
+    args = parser.parse_args(argv)
+
+    assert args.command == command
+
+
 def test_create_parser_uses_program_name():
     """The parser identifies the CLI as stryktips.py."""
     # Act
