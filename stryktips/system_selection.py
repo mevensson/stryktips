@@ -40,8 +40,7 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
         return None
     public, probabilities = _selection_inputs(matches)
     result_probability, hits = _accumulate_probabilities(public, probabilities)
-    sales = float(draw.sales) if draw.sales is not None else None
-    values = _price_tiers(result_probability, hits, public, sales)
+    values = _price_tiers(result_probability, hits, public, draw.sales)
     ordered = _rank_exact_rows(values[0] - 1, minimum, public, probabilities)
     chosen = ordered[:count] if len(ordered) >= count else ordered[:0]
     return Selection(
@@ -91,7 +90,7 @@ def _price_tiers(
     result_probability: FloatArray,
     hits: list[FloatArray],
     public: list[Picks],
-    sales: float | None,
+    sales: Decimal | None,
 ) -> tuple[FloatArray, FloatArray, FloatArray]:
     gross, full, above = (np.zeros_like(result_probability) for _ in range(3))
     for misses in range(min(3, result_probability.ndim) + 1):
@@ -104,9 +103,22 @@ def _price_tiers(
         else:
             gross += shell
             if sales is not None:
-                pool = sales * float(PRIZE_FUND_SHARE * TIER_SHARES[13 - misses])
-                above += _shell(np.where(prize > pool, weighted, 0), misses)
+                exceeds = _above_pool(prize, public, misses, sales)
+                above += _shell(np.where(exceeds, weighted, 0), misses)
     return gross.ravel(), full.ravel(), above.ravel()
+
+
+def _above_pool(
+    prize: FloatArray, public: list[Picks], misses: int, sales: Decimal
+) -> npt.NDArray[np.bool_]:
+    pool = Fraction(sales) * PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]
+    exceeds = prize > float(pool)
+    close = (prize > 0) & np.isclose(prize, float(pool), rtol=1e-12, atol=0)
+    for index in np.argwhere(close):
+        picks = tuple(index)
+        shares = tuple(row[i] for row, i in zip(public, picks, strict=True))
+        exceeds[picks] = _exact_prize(shares, misses) > pool
+    return exceeds
 
 
 def _tier_contributions(
