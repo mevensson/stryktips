@@ -53,11 +53,9 @@ def compare_systems(  # noqa: PLR0915
     ):
         return None
     public, probabilities = _selection_inputs(matches)
-    result_probability, hits = _accumulate_probabilities(public, probabilities)
-    values = _price_tiers(result_probability, hits, public, draw.sales)
-    forecasts = _zip_forecasts(public, probabilities)
-    profit = values[0] - 1
-    ordered = _rank_exact_rows(profit, minimum, forecasts, count, draw.sales)
+    result_probability, hits, values, forecasts, ordered = _price_and_rank(
+        public, probabilities, draw.sales, minimum, count
+    )
     if len(ordered) < count:
         return Selection((), len(ordered), count)
     masks = []
@@ -94,6 +92,46 @@ def compare_systems(  # noqa: PLR0915
         profit_probability,
         greedy_probability,
     )
+
+
+def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
+    """Rank in 1, X, 2 order; missing Odds prevent selection."""
+    matches = sorted(draw.matches, key=lambda match: match.event_number)
+    if any(match.outcome_probability is None for match in matches):
+        return None
+    public, probabilities = _selection_inputs(matches)
+    if draw.sales is None:
+        return None
+    _, _, values, forecasts, ordered = _price_and_rank(
+        public, probabilities, draw.sales, minimum, count
+    )
+    if len(ordered) < count:
+        return Selection((), len(ordered), count)
+    return Selection(
+        _construct_rows(ordered[:count], values, forecasts, draw.sales),
+        len(ordered),
+        count,
+    )
+
+
+def _price_and_rank(
+    public: list[Picks],
+    probabilities: list[Picks],
+    sales: Decimal,
+    minimum: Decimal,
+    count: int,
+) -> tuple[
+    FloatArray,
+    list[FloatArray],
+    tuple[FloatArray, FloatArray],
+    list[MatchForecast],
+    npt.NDArray[np.intp],
+]:
+    result_probability, hits = _accumulate_probabilities(public, probabilities)
+    values = _price_tiers(result_probability, hits, public, sales)
+    forecasts = _zip_forecasts(public, probabilities)
+    ordered = _rank_exact_rows(values[0] - 1, minimum, forecasts, count, sales)
+    return result_probability, hits, values, forecasts, ordered
 
 
 def _neighborhood_offsets(n: int) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]:
@@ -222,32 +260,6 @@ def _exact_gain(
             for result in results
         ),
         start=Fraction(0),
-    )
-
-
-def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
-    """Rank in 1, X, 2 order; missing Odds prevent selection."""
-    matches = sorted(draw.matches, key=lambda match: match.event_number)
-    if any(match.outcome_probability is None for match in matches):
-        return None
-    public, probabilities = _selection_inputs(matches)
-    if draw.sales is None:
-        return None
-    result_probability, hits = _accumulate_probabilities(public, probabilities)
-    values = _price_tiers(result_probability, hits, public, draw.sales)
-    forecasts = _zip_forecasts(public, probabilities)
-    ordered = _rank_exact_rows(values[0] - 1, minimum, forecasts, count, draw.sales)
-    if len(ordered) < count:
-        return Selection((), len(ordered), count)
-    return Selection(
-        _construct_rows(
-            ordered[:count],
-            values,
-            forecasts,
-            draw.sales,
-        ),
-        len(ordered),
-        count,
     )
 
 
