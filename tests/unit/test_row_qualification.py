@@ -107,6 +107,25 @@ def test_full_valuation_rounds_the_exact_half_cent_including_13():
     assert "Row 1: X 0.50 33.52" in report
 
 
+def test_13_only_cap_displays_exact_half_even_valuation_and_qualification_legend():
+    match = make_match(
+        odds=Odds(Decimal(455), Decimal(56), Decimal(520)),
+        svenska_folket=SvenskaFolket(
+            Decimal("99.35"), Decimal("0.000001"), Decimal("0.649999")
+        ),
+    )
+    draw = replace(make_draw(matches=[match]), sales=Decimal(5000052))
+
+    report = format_selection(select_rows(draw, Decimal("0.50"), 1))
+
+    assert report == (
+        "Selected Rows: expected profit from 10–12 (kr), RowValuation (kr)\n"
+        "Row 1: X 0.50 1056262.48 *\n"
+        "* Payments capped at the available tier pool for 10–12 may affect "
+        "qualification; a cap for 13 alone cannot."
+    )
+
+
 def test_cap_below_floor_prevents_qualification():
     draw = replace(_draw(), sales=Decimal(10))
 
