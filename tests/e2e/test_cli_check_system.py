@@ -29,6 +29,7 @@ def test_check_system_compares_draw_4900_prizes(svenska_spel, capsys):
     assert svenska_spel == [draw_url, f"{draw_url}/result"]
     assert "Draw 4900" in output
     assert "22X222X1X121X" in output
+    assert output.count("\nRow ") == 100
     assert [
         line.split() for line in output.splitlines() if line.strip()[:1].isdigit()
     ] == [
