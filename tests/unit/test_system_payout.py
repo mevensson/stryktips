@@ -102,6 +102,24 @@ def test_only_the_13_correct_payment_separates_nearly_equal_gains():
     assert systems.greedy_probability == pytest.approx(0.55)
 
 
+def test_greedy_breaks_zero_gain_ties_after_all_results_are_covered():
+    matches = [
+        make_match(
+            event_number=number,
+            odds=Odds(Decimal(3), Decimal(3), Decimal(3)),
+            svenska_folket=SvenskaFolket(*map(Decimal, ("99.8", ".1", ".1"))),
+        )
+        for number in (1, 2)
+    ]
+    draw = replace(make_draw(matches=matches), sales=Decimal("1000000000"))
+
+    systems = compare_systems(draw, Decimal(0), 4)
+
+    # XX and 22 cover all results; the remaining equal-profit Rows use 1/X/2 order.
+    assert isinstance(systems, SystemComparison)
+    assert [row.picks for row in systems.greedy.rows] == ["XX", "22", "X2", "2X"]
+
+
 @pytest.mark.parametrize(
     ("odds", "sales"),
     [(None, Decimal(1000)), (Odds(Decimal(3), Decimal(3), Decimal(3)), None)],
