@@ -10,6 +10,9 @@ def test_check_system_compares_equal_budgets_for_draw_4900(svenska_spel, capsys)
     assert exit_code == 0
     profit, greedy = output.split("Greedy System")
     assert "Highest-profit System" in profit
+    # Enumerating up to three misses per Row gives 6,307 distinct paying
+    # results with total probability 0.0008873510923.
+    assert "System Payout Probability: 0.09%" in profit
     assert "no guarantee of a global optimum" in greedy
     for system in (profit, greedy):
         assert "System Payout Probability:" in system

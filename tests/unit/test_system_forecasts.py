@@ -27,7 +27,13 @@ def test_forecast_weights_both_missed_outcomes_independently_of_history(
     # For m misses among the last 12, probability C(12,m)/2**12, public hits
     # are Bin(12-m,.2) + Bin(m,.4) plus the first Match's Bernoulli trial.
     # Expected tier payments: 75.218409, 228.698510, 2095.862993, 46491.622925.
-    assert "Row 1: X222222222222 2398.78 48891.40" in output
+    profit, greedy = output.split("Greedy System")
+    assert "Row 1: X222222222222 2398.78 48891.40" in profit
+    assert "Row 1: 1222222222222 " in greedy
+    # At most two misses in the last 12, or three and a correct first pick:
+    # (79 + 220 * p) / 4096 with p = .3 and .5 respectively.
+    assert "System Payout Probability: 3.54%" in profit
+    assert "System Payout Probability: 4.61%" in greedy
 
 
 def _historical_draw(home_score: int, prize: int) -> Dependencies:
