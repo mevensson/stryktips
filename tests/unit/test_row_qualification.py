@@ -91,6 +91,20 @@ def test_distinct_exact_profits_with_identical_float_values_rank_by_profit():
     assert selection.rows[0].picks == "22"
 
 
+def test_full_valuation_rounds_the_exact_half_cent_including_13():
+    # Probabilities 800/8000, 6403/8000 and 797/8000.
+    odds = Odds(Decimal(6403 * 797), Decimal(800 * 797), Decimal(800 * 6403))
+    match = make_match(
+        odds=odds,
+        svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
+    )
+
+    report = format_selection(select_rows(make_draw(matches=[match]), Decimal(0), 1))
+
+    # 1.50 for 12 plus 40 * 6403/8000 for 13 is exactly 33.515.
+    assert "Row 1: X 0.50 33.52" in report
+
+
 def test_exact_minimum_qualifies_and_above_pool_contribution_is_flagged():
     draw = replace(_draw(), sales=Decimal(10))
 
