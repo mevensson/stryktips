@@ -8,6 +8,7 @@ def test_check_system_ranks_requested_rows_for_draw_4900(svenska_spel, capsys):
     output = capsys.readouterr().out
 
     assert exit_code == 0
+    assert "capped at the available tier pool" in output
     rows = [line.split() for line in output.splitlines() if line.startswith("Row ")]
     # Independently sum the results with one, two or three changed picks
     # for each Row, then add the exact result for the full valuation.
