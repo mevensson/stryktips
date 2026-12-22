@@ -3,10 +3,18 @@
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from fractions import Fraction
 
 from requests.exceptions import JSONDecodeError
 
-from stryktips.models import DatepickerEntry, DrawResult, PublishedPrize, SvenskaFolket
+from stryktips.models import (
+    DatepickerEntry,
+    Draw,
+    DrawResult,
+    PublishedPrize,
+    SvenskaFolket,
+)
+from stryktips.period_prizes import PeriodTier, aggregate_period_prizes
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
@@ -48,7 +56,9 @@ def test_period_start_after_latest_draw_has_no_pairs(capsys):
     assert captured.out.count("N/A") == 8
 
 
-def test_check_system_period_reports_omissions_and_retains_available_pairs(capsys):  # noqa: PLR0915 - complete CLI journey
+def make_period_scenario() -> tuple[
+    list[DatepickerEntry], dict[int, Draw], dict[int, DrawResult]
+]:
     start = date(2025, 5, 1)
     entries = [
         DatepickerEntry(date=start + timedelta(days=index), draw_number=4900 + index)
@@ -93,6 +103,29 @@ def test_check_system_period_reports_omissions_and_retains_available_pairs(capsy
         ),
         4904: DrawResult({}),
     }
+    return entries, draws, results
+
+
+def test_period_prizes_average_only_available_pairs():
+    _, draws, results = make_period_scenario()
+
+    def fetch_result(number: int) -> DrawResult:
+        if number == 4905:
+            raise ValueError("Result for Draw 4905 is unavailable")
+        return results[number]
+
+    period = aggregate_period_prizes(list(draws.values()), fetch_result)
+
+    assert period.tiers == (
+        PeriodTier(10, 0, None, None),
+        PeriodTier(11, 0, None, None),
+        PeriodTier(12, 2, Fraction(0), Fraction(25, 2)),
+        PeriodTier(13, 2, Fraction(1300), Fraction(10)),
+    )
+
+
+def test_check_system_period_reports_omissions_and_retains_available_pairs(capsys):  # noqa: PLR0915 - complete CLI journey
+    entries, draws, results = make_period_scenario()
     fetched: list[int] = []
     result_calls: list[int] = []
     months: list[tuple[int, int]] = []
