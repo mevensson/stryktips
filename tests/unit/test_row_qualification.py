@@ -121,6 +121,23 @@ def test_selection_requires_public_shares_even_when_odds_are_available():
         select_rows(draw, Decimal(0), 1)
 
 
+def test_tied_single_one_rows_are_ranked_in_1x2_order():
+    shares = SvenskaFolket(Decimal(70), Decimal(15), Decimal(15))
+    draw = make_draw(
+        matches=[
+            make_match(event_number=number, svenska_folket=shares)
+            for number in range(1, 14)
+        ]
+    )
+
+    selection = select_rows(draw, Decimal(0), 8193)
+
+    assert selection is not None
+    assert next(row.picks for row in selection.rows if row.picks.count("1") == 1) == (
+        "1XXXXXXXXXXXX"
+    )
+
+
 def _draw() -> Draw:
     match = make_match(
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
