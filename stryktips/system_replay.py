@@ -43,6 +43,6 @@ def replay_system(
 
 def _gross(tier: TierComparison, matching: tuple[str, ...]) -> Decimal | None:
     prize = tier.published
-    if prize is None or prize.amount is None or not prize.winners:
+    if prize is None or prize.amount is None or prize.winners == 0:
         return None
     return prize.amount * len(matching)
