@@ -213,8 +213,11 @@ def _exact_forecasts_near_half_cent(
     }
     for lower, upper in ((10, 13), (10, 12)):
         included = [f for f in forecasts if lower <= f.correct <= upper]
-        if all(f.gross is not None for f in included) and _near_half_cent(
-            sum(float(f.gross) for f in included if f.gross is not None)
+        if not all(f.gross is not None for f in included):
+            continue
+        gross = sum(float(f.gross) for f in included if f.gross is not None)
+        if _near_half_cent(gross) or (
+            len(rows) > 0 and _near_half_cent(gross / len(rows) * 100)
         ):
             exact_tiers.update(f.correct for f in included)
     return tuple(
