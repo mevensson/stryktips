@@ -25,6 +25,27 @@ def test_main_help_exits_successfully_before_lookup(command, capsys):
     assert "usage:" in captured.out
 
 
+def test_check_system_help_explains_replay_results(capsys):
+    dependencies = make_dependencies()
+
+    with pytest.raises(SystemExit):
+        run_main(dependencies, ["check-system", "--help"])
+    text = " ".join(capsys.readouterr().out.split()).lower()
+
+    assert all(
+        phrase in text
+        for phrase in (
+            "exact-tier hits",
+            "forecast",
+            "historical winnings",
+            "10–13",
+            "10–12",
+            "full cost",
+            "return on cost",
+        )
+    )
+
+
 @pytest.mark.parametrize(
     "argv",
     [
