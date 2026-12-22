@@ -46,6 +46,12 @@ def _historical_draw(home_score: int, prize: int) -> Dependencies:
     ]
     result = DrawResult({12: PublishedPrize(Decimal(prize), 1)})
     return replace(
-        make_dependencies(draws={1: make_draw(matches=[*rest, first])}),
+        make_dependencies(
+            draws={
+                1: replace(
+                    make_draw(matches=[*rest, first]), sales=Decimal("1000000000000")
+                )
+            }
+        ),
         fetch_draw_result=lambda number: result,
     )

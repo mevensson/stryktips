@@ -8,13 +8,14 @@ def test_check_system_ranks_requested_rows_for_draw_4900(svenska_spel, capsys):
     output = capsys.readouterr().out
 
     assert exit_code == 0
+    assert "cap" not in output.lower()
     rows = [line.split() for line in output.splitlines() if line.startswith("Row ")]
     # Independently sum the results with one, two or three changed picks
     # for each Row, then add the exact result for the full valuation.
-    assert [row[:5] for row in rows] == [
-        ["Row", "1:", "12XXX22122122", "2.39", "25.21"],
-        ["Row", "2:", "12XX222122122", "2.37", "24.47"],
-        ["Row", "3:", "12X1X22122122", "2.33", "25.34"],
+    assert rows == [
+        ["Row", "1:", "12X2222122122", "1.80", "3.17"],
+        ["Row", "2:", "12X2X22122122", "1.72", "2.98"],
+        ["Row", "3:", "12XX22212X122", "1.69", "2.88"],
     ]
 
 

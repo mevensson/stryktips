@@ -12,7 +12,8 @@ from stryktips.models import (
     PublishedPrize,
     match_outcome,
 )
-from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
+from stryktips.prize_constants import TIER_SHARES
+from stryktips.prize_model import tier_prize
 
 _MATCH_COUNT = 13
 _PERCENT = 100
@@ -23,7 +24,6 @@ class TierComparison:
     correct: int
     estimate: Fraction | None
     published: PublishedPrize | None
-    above_pool: bool
 
 
 @dataclass(frozen=True)
@@ -49,28 +49,15 @@ def _tier_comparisons(
     draw: Draw, result: DrawResult, weights: list[int], offset: int
 ) -> tuple[TierComparison, ...]:
     rows = []
-    for correct, tier_share in TIER_SHARES.items():
-        estimate = _estimate(weights, offset, correct, tier_share)
-        above_pool = (
-            draw.sales is not None
-            and estimate is not None
-            and estimate > Fraction(draw.sales) * PRIZE_FUND_SHARE * tier_share
-        )
-        rows.append(
-            TierComparison(correct, estimate, result.prizes.get(correct), above_pool)
-        )
+    for correct in TIER_SHARES:
+        index = correct - offset
+        weight = weights[index] if 0 <= index < len(weights) else 0
+        estimate = None
+        if weight and draw.sales is not None:
+            fraction = Fraction(weight, sum(weights))
+            estimate = tier_prize(fraction, correct, draw.sales)
+        rows.append(TierComparison(correct, estimate, result.prizes.get(correct)))
     return tuple(rows)
-
-
-def _estimate(
-    weights: list[int], offset: int, correct: int, tier_share: Fraction
-) -> Fraction | None:
-    index = correct - offset
-    weight = weights[index] if 0 <= index < len(weights) else 0
-    if not weight:
-        return None
-    estimate = PRIZE_FUND_SHARE * tier_share * sum(weights) / weight
-    return Fraction(0) if estimate < MINIMUM_PRIZE else estimate
 
 
 def _eligible_matches(draw: Draw, result: DrawResult) -> list[Match]:

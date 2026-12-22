@@ -13,18 +13,14 @@ def format_prize_comparison(comparison: PrizeComparison) -> str:
         f"Draw {comparison.draw_number}",
         f"Result: {comparison.outcome}",
         _format_row(headers, widths),
-        *(
-            _format_row(row, widths) + (" *" if tier.above_pool else "")
-            for row, tier in zip(rows, comparison.tiers)
-        ),
+        *(_format_row(row, widths) for row in rows),
     ]
     if any("N/A" in row for row in rows):
         lines.append(
-            "N/A: estimate unavailable for a zero hit fraction; published amount "
+            "N/A: estimate unavailable for missing sales or a zero hit fraction; "
+            "published amount "
             "or winners unavailable, or no published winners."
         )
-    if any(tier.above_pool for tier in comparison.tiers):
-        lines.append("* Estimate above the available tier pool; not capped.")
     return "\n".join(lines)
 
 

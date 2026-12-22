@@ -81,17 +81,20 @@ and qualification use the amounts before display rounding.
 
 For each possible result, the forecast multiplies the 13 outcome probabilities
 derived from archived `startOdds`. It estimates each prize from `svenskaFolket`
-for the entire result, including matches the row misses. We cannot verify
-whether these archived values were available when a player had to decide.
+for the entire result, including matches the row misses. Sales (`currentNetSale`)
+limit the prize for each tier. Historical sales are finalized; sales on an open
+draw are still accumulating. Using final sales can introduce hindsight bias,
+and we cannot verify when the archived odds and public shares were available.
 The actual scores and published prizes feed the separate historical comparison.
 
 The command explains why it cannot build a system if odds or public shares
 are missing, a match was unplayed or decided by lottery, or too few rows
 qualify. It keeps both the requested size and the profit threshold fixed.
 
-An asterisk beside a selected row means it would fail qualification if
-payments above the available tier pool were omitted. The forecast includes
-those payments in full. A zero public hit fraction makes that payment
+Capping payments for 10–12 correct can change rank or prevent qualification.
+A cap affecting only 13 correct reduces RowValuation alone.
+Missing sales prevent selection and leave estimates unavailable; known zero
+sales mean empty pools. A zero public hit fraction makes that payment
 unknown. If it affects 10–12 correct, the row cannot qualify. If it affects
 only 13 correct, the row can qualify and its RowValuation reads `N/A`.
 
@@ -299,9 +302,10 @@ times the tier share (25%, 12%, 15%, 40% respectively) by that fraction.
 The remaining 8% goes to the fund. This comparison can still run when
 missing odds prevent System selection.
 
-A zero fraction means the prize cannot be estimated. Estimates below 15 kr
-pay zero; exactly 15 kr pays. When sales are known, the report flags estimates
-above the money available for the tier without capping them. The model omits
+A zero fraction means the prize cannot be estimated. For both forecasts and
+the actual result, limit each estimate to `currentNetSale × 0.65 × tier share`
+before applying the minimum: below 15 kr pays zero; exactly 15 kr pays.
+The [model](docs/adr/0007-cap-prizes-at-tier-pools.md) omits
 carryovers, guarantees and redistribution. Published prizes reflect the actual
 winners; adding a hypothetical winner could have changed the split.
 
