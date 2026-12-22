@@ -23,4 +23,5 @@ def test_qualification_warning_compares_payout_to_known_pool(sales, affected):
     # The 12-correct payout is .0975 / .005 = 19.50, the pool at sales of 200.
     assert selection is not None
     row = selection.rows[0]
-    assert (row.above_pool, row.profit) == (affected, pytest.approx(0.95))
+    assert row.above_pool is affected
+    assert row.profit == pytest.approx(0.95)
