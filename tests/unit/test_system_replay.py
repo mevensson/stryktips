@@ -64,6 +64,13 @@ from stryktips.system_replay import SystemSettlement, TierSettlement, replay_sys
             SystemSettlement((TierSettlement(13, ("1111111111111",), None),), None),
         ),
         (
+            ("1111111111111",),
+            {13: PublishedPrize(Decimal("100.25"), None)},
+            SystemSettlement(
+                (TierSettlement(13, ("1111111111111",), Decimal("100.25")),), True
+            ),
+        ),
+        (
             ("1111111111111", "X111111111111"),
             {13: PublishedPrize(None, 1), 12: PublishedPrize(Decimal(5), 1)},
             SystemSettlement(
@@ -83,6 +90,7 @@ from stryktips.system_replay import SystemSettlement, TierSettlement, replay_sys
         "missing-amount",
         "missing-prize",
         "zero-winners",
+        "missing-winners",
         "known-payment-with-unknown",
     ],
 )
