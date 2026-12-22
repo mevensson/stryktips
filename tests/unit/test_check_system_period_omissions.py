@@ -17,7 +17,7 @@ def test_check_system_period_reports_omissions_and_retains_available_pairs(capsy
     ]
     draws = {}
     for index, entry in enumerate(entries):
-        share = Decimal(("99.34", "99.35", "99.35", "100", "99.35", "99.35")[index])
+        share = Decimal(("99.34", "99.35", "99.35", "0.001", "99.35", "99.35")[index])
         matches = [
             make_match(
                 event_number=number,
@@ -107,7 +107,9 @@ def test_check_system_period_reports_omissions_and_retains_available_pairs(capsy
         ["10", "0", "N/A", "N/A"],
         ["11", "0", "N/A", "N/A"],
         ["12", "2", "0", "12"],
-        ["13", "1", "2,600", "0"],
+        # 4900 pays below the floor; 4903's 26,000 kr estimate is limited
+        # to 2,600 kr. A missing winner count still permits the known 20 kr.
+        ["13", "2", "1,300", "10"],
     ]
     report = "\n".join([captured.out, *diagnostics]).lower()
     assert all(
@@ -127,5 +129,5 @@ def test_check_system_period_reports_omissions_and_retains_available_pairs(capsy
     assert "2 draws omitted" in report
     assert all(
         line in report
-        for line in ("10: 6 omitted", "11: 6 omitted", "12: 4 omitted", "13: 5 omitted")
+        for line in ("10: 6 omitted", "11: 6 omitted", "12: 4 omitted", "13: 4 omitted")
     )
