@@ -1,44 +1,36 @@
 """Formatting for prize-sharing comparisons."""
 
-from fractions import Fraction
-
 from stryktips.models import PublishedPrize
+from stryktips.period_prizes import PeriodPrizes, PeriodTier
 from stryktips.prize_comparison import PrizeComparison, TierComparison
 
 
-def format_period_comparison(comparisons: list[PrizeComparison]) -> str:
+def format_period_comparison(period: PeriodPrizes) -> str:
     """Render paired mean prizes for each PrizeTier across a Period."""
-    rows = [_period_tier_row(comparisons, correct) for correct in range(10, 14)]
+    rows = [_period_tier_row(tier) for tier in period.tiers]
     headers = ("Correct", "Draws", "Mean estimated (kr)", "Mean published (kr)")
     widths = [max(len(value) for value in column) for column in zip(headers, *rows)]
     return "\n".join(
         [
-            f"Draws collected: {len(comparisons)}",
+            f"Draws collected: {period.collected}",
             _format_row(headers, widths),
             *(_format_row(row, widths) for row in rows),
+            f"Whole Draw omissions: {len(period.omissions)} Draws omitted",
+            *period.omissions,
+            *(
+                f"Tier {tier.correct}: {period.collected - tier.count} omitted"
+                for tier in period.tiers
+            ),
+            "Tier omissions include Draws with missing sales, a zero hit fraction, "
+            "missing published amounts, or no published winners.",
         ]
     )
 
 
-def _period_tier_row(
-    comparisons: list[PrizeComparison], correct: int
-) -> tuple[str, ...]:
-    pairs = [
-        (tier.estimate, Fraction(tier.published.amount))
-        for comparison in comparisons
-        for tier in comparison.tiers
-        if tier.correct == correct
-        and tier.estimate is not None
-        and tier.published is not None
-        and tier.published.amount is not None
-        and tier.published.winners != 0
-    ]
-    if not pairs:
-        return str(correct), "0", "N/A", "N/A"
-    count = len(pairs)
-    estimated = f"{round(sum(pair[0] for pair in pairs) / count):,}"
-    published = f"{round(sum(pair[1] for pair in pairs) / count):,}"
-    return str(correct), str(count), estimated, published
+def _period_tier_row(tier: PeriodTier) -> tuple[str, ...]:
+    estimated = "N/A" if tier.estimated is None else f"{round(tier.estimated):,}"
+    published = "N/A" if tier.published is None else f"{round(tier.published):,}"
+    return str(tier.correct), str(tier.count), estimated, published
 
 
 def format_prize_comparison(comparison: PrizeComparison) -> str:

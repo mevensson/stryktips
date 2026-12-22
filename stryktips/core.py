@@ -27,6 +27,7 @@ from stryktips.dependencies import (
 from stryktips.display import format_header, format_matches
 from stryktips.models import DatepickerEntry, Draw
 from stryktips.months import MAX_SCAN_MONTHS
+from stryktips.period_prizes import aggregate_period_prizes
 from stryktips.prize_comparison import compare_prizes
 from stryktips.prize_display import format_period_comparison, format_prize_comparison
 from stryktips.report import format_aggregate_report
@@ -384,11 +385,8 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
             dependencies,
             reuse_resolution_months=True,
         )
-        comparisons = [
-            compare_prizes(draw, dependencies.fetch_draw_result(draw.draw_number))
-            for draw in draws
-        ]
-        print(format_period_comparison(comparisons))  # noqa: T201
+        period = aggregate_period_prizes(draws, dependencies.fetch_draw_result)
+        print(format_period_comparison(period))  # noqa: T201
     else:
         _compare_draw_prizes(
             _required_selector(args.draw, args.date, args.week),
