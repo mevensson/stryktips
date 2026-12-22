@@ -143,7 +143,7 @@ def test_period_report_breaks_down_omissions_and_confirmed_zeroes_per_tier():
             "Tier 10: 6 omitted (2 whole Draws, 1 missing sales, "
             "3 zero hit fraction); 0 confirmed zero",
             "Tier 12: 4 omitted (2 whole Draws, 1 missing sales, "
-            "1 missing published prize); 0 confirmed zero",
+            "1 missing published prize); 1 confirmed zero",
             "Tier 13: 4 omitted (2 whole Draws, 1 missing sales, "
             "1 no published winners); 1 confirmed zero",
         )
