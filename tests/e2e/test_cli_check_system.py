@@ -51,10 +51,45 @@ def test_check_system_compares_draw_4900_prizes(svenska_spel, capsys):
     assert "22X222X1X121X" in output
     assert output.count("\nRow ") == 200
     assert [
-        line.split() for line in output.splitlines() if line.strip()[:1].isdigit()
+        line.split()
+        for line in output.partition("Highest-profit System")[0].splitlines()
+        if line.strip()[:1].isdigit()
     ] == [
         ["10", "110", "136", "25,703"],
         ["11", "506", "625", "2,684"],
         ["12", "10,935", "12,876", "163"],
         ["13", "1,241,598", "1,119,407", "5"],
     ]
+    _assert_replay(output)
+
+
+def _assert_replay(output: str):
+    profit, greedy = output.split("Greedy System")
+    for system in (profit, greedy):
+        _assert_tier_report(system)
+    # Comparing all 13 picks against 22X222X1X121X gives two greedy hits
+    # worth 136 kr each, and none among the highest-profit Rows.
+    assert "Any payment: no" in profit
+    assert "Any payment: yes" in greedy
+    assert "10 correct: X2X222X12111X 22X222X121112" in greedy
+    for span in ("10–13", "10–12"):
+        assert (
+            f"Historical {span}: gross 0.00 kr, cost 100.00 kr, "
+            "net -100.00 kr, return -100.00%" in profit
+        )
+        assert (
+            f"Historical {span}: gross 272.00 kr, cost 100.00 kr, "
+            "net 172.00 kr, return 172.00%" in greedy
+        )
+
+
+def _assert_tier_report(system: str):
+    assert "Hit probability" in system
+    assert "Expected Rows" in system
+    assert "Actual Rows" in system
+    assert "Expected gross" in system
+    assert "Actual gross" in system
+    for tier in range(10, 14):
+        assert f"{tier} correct" in system
+    for span in ("10–13", "10–12"):
+        assert f"Forecast {span}" in system
