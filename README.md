@@ -114,6 +114,9 @@ Missing sales prevent selection and leave estimates unavailable; known zero
 sales mean empty pools. A zero public hit fraction makes that payment
 unknown. If it affects 10–12 correct, the row cannot qualify. If it affects
 only 13 correct, the row can qualify and its RowValuation reads `N/A`.
+Greedy selection counts only known positive payments. When a selected
+row has an unpriceable prize, read System Payout Probability as a lower
+bound: the unknown prize might also pay.
 
 #### Reading the replay
 
