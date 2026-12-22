@@ -1,7 +1,7 @@
 """Public CLI prize-comparison journeys with deterministic I/O."""
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 import pytest
@@ -19,6 +19,97 @@ from stryktips.models import (
 )
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
+
+
+def test_check_system_compares_paired_prizes_across_inclusive_period(capsys):  # noqa: PLR0915 - complete CLI journey
+    calls: list[tuple[str, int] | tuple[str, int, int]] = []
+    entries = [
+        DatepickerEntry(date=date(2025, 5, 8), draw_number=4899),
+        DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
+        DatepickerEntry(date=date(2025, 5, 17), draw_number=4902),
+        DatepickerEntry(date=date(2025, 5, 24), draw_number=4903),
+    ]
+    draws = {
+        entry.draw_number: replace(
+            make_draw(
+                draw_number=entry.draw_number,
+                reg_close_time=datetime.combine(entry.date, datetime.min.time()),
+                matches=_matches(7),
+            ),
+            sales=Decimal("1000000000"),
+        )
+        for entry in entries
+    }
+
+    def fetch_month(year: int, month: int) -> list[DatepickerEntry]:
+        calls.append(("month", year, month))
+        return entries
+
+    def fetch_draw(number: int) -> Draw:
+        calls.append(("draw", number))
+        return draws[number]
+
+    def fetch_result(number: int) -> DrawResult:
+        calls.append(("result", number))
+        amounts = {4900: 100, 4902: 200, 4903: 300}
+        return DrawResult(
+            prizes={
+                tier: PublishedPrize(
+                    None if tier == 10 and number == 4902 else Decimal(amounts[number]),
+                    1,
+                )
+                for tier in range(10, 14)
+            }
+        )
+
+    dependencies = replace(
+        make_dependencies(today=date(2025, 5, 31)),
+        fetch_month_entries=fetch_month,
+        fetch_draw=fetch_draw,
+        fetch_draw_result=fetch_result,
+    )
+
+    exit_code = run_main(
+        dependencies,
+        [
+            "check-system",
+            "--start-week",
+            "2025.19.2",
+            "--end-draw",
+            "4903",
+            "--min-profit",
+            "999999999999",
+            "--rows",
+            "1",
+        ],
+    )
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.err, calls) == (
+        0,
+        "",
+        [
+            ("month", 2025, 5),
+            ("draw", 4900),
+            ("month", 2025, 5),
+            ("draw", 4902),
+            ("draw", 4903),
+            ("result", 4900),
+            ("result", 4902),
+            ("result", 4903),
+        ],
+    )
+    assert "Draws collected: 3" in captured.out
+    assert [
+        line.split()[:4]
+        for line in captured.out.splitlines()
+        if line.strip()[:1].isdigit()
+    ] == [
+        ["10", "2", "64", "200"],
+        ["11", "3", "459", "200"],
+        ["12", "3", "15,476", "200"],
+        ["13", "3", "2,600,000", "200"],
+    ]
 
 
 @pytest.mark.parametrize(

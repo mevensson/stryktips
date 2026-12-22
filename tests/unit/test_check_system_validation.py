@@ -11,7 +11,8 @@ from tests.cli_harness import run_main
     [
         (
             ["--min-profit", "0", "--rows", "1"],
-            "one of the arguments --draw --date --week is required",
+            "one of the arguments --draw --date --week --start-draw "
+            "--start-date --start-week is required",
         ),
         (
             [
@@ -74,7 +75,7 @@ from tests.cli_harness import run_main
                 "--start-draw",
                 "4899",
             ],
-            "unrecognized arguments: --start-draw",
+            "argument --start-draw: not allowed with argument --draw",
         ),
         (
             [
@@ -87,7 +88,7 @@ from tests.cli_harness import run_main
                 "--end-date",
                 "2025-05-10",
             ],
-            "unrecognized arguments: --end-date",
+            "--end-date requires --start-draw",
         ),
         (["--draw", "4900", "--min-prof", "0", "--rows", "1"], "--min-profit"),
         (
