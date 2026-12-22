@@ -4,9 +4,48 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from requests.exceptions import JSONDecodeError
+
 from stryktips.models import DatepickerEntry, DrawResult, PublishedPrize, SvenskaFolket
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
+
+
+def test_period_result_request_failure_is_fatal_even_for_invalid_json(capsys):
+    today = date(2025, 5, 10)
+    dependencies = make_dependencies(
+        {(2025, 5): [DatepickerEntry(date=today, draw_number=4900)]},
+        today=today,
+        draws={4900: make_draw(draw_number=4900)},
+    )
+    # requests' JSONDecodeError is also a ValueError.
+    error = JSONDecodeError("Invalid response", "?", 0)
+
+    def failed_result(number: int) -> DrawResult:
+        raise error
+
+    args = "check-system --start-draw 4900 --min-profit 0 --rows 1"
+
+    status = run_main(
+        replace(dependencies, fetch_draw_result=failed_result), args.split()
+    )
+    captured = capsys.readouterr()
+
+    assert (status, captured.out, captured.err) == (1, "", f"{error}\n")
+
+
+def test_period_start_after_latest_draw_has_no_pairs(capsys):
+    today = date(2025, 5, 10)
+    dependencies = make_dependencies(
+        {(2025, 5): [DatepickerEntry(date=today, draw_number=4900)]}, today=today
+    )
+    args = "check-system --start-draw 4901 --min-profit 0 --rows 1"
+
+    status = run_main(dependencies, args.split())
+    captured = capsys.readouterr()
+
+    assert (status, captured.err, "Draws collected: 0" in captured.out) == (0, "", True)
+    assert captured.out.count("N/A") == 8
 
 
 def test_check_system_period_reports_omissions_and_retains_available_pairs(capsys):  # noqa: PLR0915 - complete CLI journey
