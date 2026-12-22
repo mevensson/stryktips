@@ -61,7 +61,7 @@ class _PricingAndRanking:
     ordered: npt.NDArray[np.intp]
 
 
-def compare_systems(  # noqa: PLR0915
+def compare_systems(
     draw: Draw, minimum: Decimal, count: int
 ) -> SystemComparison | Selection | None:
     """Compare equal-sized Systems using the same qualifying population."""
@@ -75,14 +75,14 @@ def compare_systems(  # noqa: PLR0915
     pricing = _price_and_rank(public, probabilities, draw.sales, minimum, count)
     if len(pricing.ordered) < count:
         return Selection((), len(pricing.ordered), count)
-    masks = []
-    bounds = np.zeros_like(pricing.result_probability)
-    for misses in range(min(3, len(matches)) + 1):
-        prizes = _tier_prizes(pricing.hits[misses], misses, public)
-        mask = (prizes > 0) & (tier_pool(13 - misses, draw.sales) >= MINIMUM_PRIZE)
-        masks.append(mask.ravel())
-        bounds += _shell(pricing.result_probability * mask, misses)
-    neighborhoods = _neighborhood_offsets(len(matches))
+    return _compare_priced_systems(pricing, public, draw.sales, count)
+
+
+def _compare_priced_systems(
+    pricing: _PricingAndRanking, public: list[Picks], sales: Decimal, count: int
+) -> SystemComparison:
+    masks, bounds = _payout_coverage(pricing, public, sales)
+    neighborhoods = _neighborhood_offsets(len(public))
     greedy, greedy_probability = _greedy_rows(
         pricing.ordered,
         bounds.ravel(),
@@ -90,7 +90,7 @@ def compare_systems(  # noqa: PLR0915
         masks,
         neighborhoods,
         pricing.forecasts,
-        draw.sales,
+        sales,
         count,
     )
     profit_indices = pricing.ordered[:count]
@@ -99,32 +99,43 @@ def compare_systems(  # noqa: PLR0915
         pricing.result_probability.ravel(),
         masks,
         neighborhoods,
-        len(matches),
+        len(public),
     )
     return SystemComparison(
-        Selection(
-            _construct_rows(
-                profit_indices, pricing.values, pricing.forecasts, draw.sales
-            ),
-            len(pricing.ordered),
-            count,
-            _system_tier_forecasts(
-                profit_indices,
-                pricing.result_probability,
-                pricing.tier_values,
-                neighborhoods,
-            ),
-        ),
-        Selection(
-            _construct_rows(greedy, pricing.values, pricing.forecasts, draw.sales),
-            len(pricing.ordered),
-            count,
-            _system_tier_forecasts(
-                greedy, pricing.result_probability, pricing.tier_values, neighborhoods
-            ),
-        ),
+        _assemble_system(profit_indices, pricing, sales, count, neighborhoods),
+        _assemble_system(greedy, pricing, sales, count, neighborhoods),
         profit_probability,
         greedy_probability,
+    )
+
+
+def _payout_coverage(
+    pricing: _PricingAndRanking, public: list[Picks], sales: Decimal
+) -> tuple[list[npt.NDArray[np.bool_]], FloatArray]:
+    masks = []
+    bounds = np.zeros_like(pricing.result_probability)
+    for misses in range(min(3, len(public)) + 1):
+        prizes = _tier_prizes(pricing.hits[misses], misses, public)
+        mask = (prizes > 0) & (tier_pool(13 - misses, sales) >= MINIMUM_PRIZE)
+        masks.append(mask.ravel())
+        bounds += _shell(pricing.result_probability * mask, misses)
+    return masks, bounds
+
+
+def _assemble_system(
+    rows: npt.NDArray[np.intp],
+    pricing: _PricingAndRanking,
+    sales: Decimal,
+    count: int,
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+) -> Selection:
+    return Selection(
+        _construct_rows(rows, pricing.values, pricing.forecasts, sales),
+        len(pricing.ordered),
+        count,
+        _system_tier_forecasts(
+            rows, pricing.result_probability, pricing.tier_values, neighborhoods
+        ),
     )
 
 
