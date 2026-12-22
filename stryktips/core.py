@@ -386,9 +386,10 @@ def _compare_draw_prizes(
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
-    print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
+    comparison = compare_prizes(draw, result)
+    print(format_prize_comparison(comparison))  # noqa: T201
     selection = compare_systems(draw, minimum, count)
-    print(format_system_comparison(selection))  # noqa: T201
+    print(format_system_comparison(selection, comparison))  # noqa: T201
 
 
 def _run_report(
