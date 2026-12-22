@@ -18,12 +18,23 @@ def format_period_comparison(period: PeriodPrizes) -> str:
             f"Whole Draw omissions: {len(period.omissions)} Draws omitted",
             *period.omissions,
             *(
-                f"Tier {tier.correct}: {period.collected - tier.count} omitted"
-                for tier in period.tiers
+                _period_omissions(tier, reasons, zeros, period.collected)
+                for tier, reasons, zeros in zip(
+                    period.tiers, period.reasons, period.confirmed_zeros
+                )
             ),
-            "Tier omissions include Draws with missing sales, a zero hit fraction, "
-            "missing published amounts, or no published winners.",
         ]
+    )
+
+
+def _period_omissions(
+    tier: PeriodTier, reasons: tuple[tuple[str, int], ...], zeros: int, collected: int
+) -> str:
+    details = ", ".join(f"{count} {reason}" for reason, count in reasons)
+    breakdown = f" ({details})" if details else ""
+    return (
+        f"Tier {tier.correct}: {collected - tier.count} omitted{breakdown}; "
+        f"{zeros} confirmed zero"
     )
 
 
