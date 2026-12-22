@@ -20,11 +20,12 @@ def format_prize_comparison(comparison: PrizeComparison) -> str:
     ]
     if any("N/A" in row for row in rows):
         lines.append(
-            "N/A: estimate unavailable for a zero hit fraction; published amount "
+            "N/A: estimate unavailable for missing sales or a zero hit fraction; "
+            "published amount "
             "or winners unavailable, or no published winners."
         )
     if any(tier.above_pool for tier in comparison.tiers):
-        lines.append("* Estimate above the available tier pool; not capped.")
+        lines.append("* Estimate capped at the available tier pool.")
     return "\n".join(lines)
 
 

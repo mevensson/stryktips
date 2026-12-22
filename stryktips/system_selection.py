@@ -39,9 +39,13 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     if any(match.outcome_probability is None for match in matches):
         return None
     public, probabilities = _selection_inputs(matches)
+    if draw.sales is None:
+        return None
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values = _price_tiers(result_probability, hits, public, draw.sales)
-    ordered = _rank_exact_rows(values[0] - 1, minimum, public, probabilities, count)
+    ordered = _rank_exact_rows(
+        values[0] - 1, minimum, public, probabilities, count, draw.sales
+    )
     if len(ordered) < count:
         return Selection((), len(ordered), count)
     return Selection(
@@ -95,43 +99,29 @@ def _accumulate_probabilities(
     return result_probability, hits
 
 
-def _price_tiers(
+def _price_tiers(  # noqa: PLR0915
     result_probability: FloatArray,
     hits: list[FloatArray],
     public: list[Picks],
-    sales: Decimal | None,
+    sales: Decimal,
 ) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
     gross, full, above, remaining = (
         np.zeros_like(result_probability) for _ in range(4)
     )
     for misses in range(min(3, result_probability.ndim) + 1):
-        prize, weighted = _tier_contributions(
-            result_probability, hits[misses], misses, public
-        )
+        prize, _ = _tier_contributions(result_probability, hits[misses], misses, public)
+        exceeds = _above_pool(prize, public, misses, sales)
+        pool = Fraction(sales) * PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]
+        capped = np.minimum(prize, float(pool)) if pool >= MINIMUM_PRIZE else prize * 0
+        weighted = capped * result_probability
+        weighted[(hits[misses] == 0) & (result_probability > 0)] = np.nan
         shell = _shell(weighted, misses)
+        above += _shell(np.where(exceeds, result_probability, 0), misses)
         if misses == 0:
             full = shell
         else:
             gross += shell
-            if sales is not None:
-                excluded, included = _pool_contributions(
-                    prize, weighted, public, misses, sales
-                )
-                above, remaining = above + excluded, remaining + included
     return gross.ravel(), full.ravel(), above.ravel(), remaining.ravel()
-
-
-def _pool_contributions(
-    prize: FloatArray,
-    weighted: FloatArray,
-    public: list[Picks],
-    misses: int,
-    sales: Decimal,
-) -> tuple[FloatArray, FloatArray]:
-    exceeds = _above_pool(prize, public, misses, sales)
-    return _shell(np.where(exceeds, weighted, 0), misses), _shell(
-        np.where(exceeds, 0, weighted), misses
-    )
 
 
 def _above_pool(
@@ -189,12 +179,13 @@ def _shell(values: FloatArray, distance: int) -> FloatArray:
     return shells[distance]
 
 
-def _rank_exact_rows(
+def _rank_exact_rows(  # noqa: PLR0913
     profit: FloatArray,
     minimum: Decimal,
     public: list[Picks],
     probabilities: list[Picks],
     count: int,
+    sales: Decimal,
 ) -> npt.NDArray[np.intp]:
     eligible = (profit > 0) & (profit >= float(minimum))
     # This window only selects candidates for exact re-evaluation; it does not
@@ -205,14 +196,14 @@ def _rank_exact_rows(
     )
     forecasts = _zip_forecasts(public, probabilities)
     for index in np.flatnonzero(close):
-        exact = _exact_profit(int(index), forecasts)
+        exact = _exact_profit(int(index), forecasts, sales)
         eligible[index] = exact > 0 and exact >= minimum
         profit[index] = float(exact)
     ordered = np.flatnonzero(eligible)
     if len(ordered) < count:
         return ordered
     ordered = ordered[np.argsort(-profit[ordered], kind="stable")]
-    _resolve_close_ranks(ordered, profit, forecasts, count)
+    _resolve_close_ranks(ordered, profit, forecasts, count, sales)
     return ordered
 
 
@@ -230,6 +221,7 @@ def _resolve_close_ranks(
     profit: FloatArray,
     forecasts: list[MatchForecast],
     count: int,
+    sales: Decimal,
 ) -> None:
     values = profit[ordered]
     adjacent = np.isclose(values[:-1], values[1:], rtol=1e-12, atol=1e-12)
@@ -240,11 +232,11 @@ def _resolve_close_ranks(
         if start >= count:
             break
         if end - start > 1 and np.isfinite(values[start]):
-            ordered[start:end] = _exact_order(ordered[start:end], forecasts)
+            ordered[start:end] = _exact_order(ordered[start:end], forecasts, sales)
 
 
 def _exact_order(
-    indices: npt.NDArray[np.intp], forecasts: list[MatchForecast]
+    indices: npt.NDArray[np.intp], forecasts: list[MatchForecast], sales: Decimal
 ) -> npt.NDArray[np.intp]:
     match_codes = _match_codes(forecasts)
     digits = np.array(np.unravel_index(indices, (3,) * len(forecasts))).T
@@ -252,7 +244,7 @@ def _exact_order(
     _, representatives, groups = np.unique(
         signatures, axis=0, return_index=True, return_inverse=True
     )
-    exact = [_exact_profit(int(indices[i]), forecasts) for i in representatives]
+    exact = [_exact_profit(int(indices[i]), forecasts, sales) for i in representatives]
     positions = sorted(
         range(len(indices)), key=lambda i: (-exact[groups[i]], int(indices[i]))
     )
@@ -301,20 +293,22 @@ def _exact_signature_gross(
                 for axis, choice in zip(axes, choices, strict=True):
                     result[axis] = signature[axis][choice]
                 probability = prod((p for _, p in result), start=Fraction(1))
-                prize = _exact_prize(tuple(s for s, _ in result), misses)
-                if sales is None or prize <= (
-                    Fraction(sales) * PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]
-                ):
+                if probability:
+                    prize = _exact_prize(tuple(s for s, _ in result), misses, sales)
                     gross += probability * prize
     return gross
 
 
-def _exact_prize(shares: Picks, misses: int) -> Fraction:
+def _exact_prize(shares: Picks, misses: int, sales: Decimal | None = None) -> Fraction:
     hits = [Fraction(1)] + [Fraction(0) for _ in range(misses)]
     for share in shares:
         for m in range(misses, -1, -1):
             hits[m] = hits[m] * share + (hits[m - 1] * (1 - share) if m else 0)
     prize = PRIZE_FUND_SHARE * TIER_SHARES[13 - misses] / hits[misses]
+    if sales is not None:
+        prize = min(
+            prize, Fraction(sales) * PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]
+        )
     return prize if prize >= MINIMUM_PRIZE else Fraction(0)
 
 
@@ -333,15 +327,13 @@ def _construct_rows(
             "1X2"[int(digit)]
             for digit in np.unravel_index(int(index), (3,) * len(forecasts))
         )
-        affected = _warning(
-            int(index), (above[index], remaining[index]), minimum, forecasts, sales
-        )
+        affected = above[index] > 0
         rows.append(
             SelectedRow(
                 picks,
-                _display_profit(float(profit[index]), int(index), forecasts),
+                _display_profit(float(profit[index]), int(index), forecasts, sales),
                 _display_valuation(
-                    float(gross[index] + full[index]), int(index), forecasts
+                    float(gross[index] + full[index]), int(index), forecasts, sales
                 ),
                 bool(affected),
             )
@@ -350,13 +342,13 @@ def _construct_rows(
 
 
 def _display_profit(
-    value: float, index: int, forecasts: list[MatchForecast]
+    value: float, index: int, forecasts: list[MatchForecast], sales: Decimal | None
 ) -> float | Fraction:
-    return _exact_profit(index, forecasts) if _near_half_cent(value) else value
+    return _exact_profit(index, forecasts, sales) if _near_half_cent(value) else value
 
 
 def _display_valuation(
-    value: float, index: int, forecasts: list[MatchForecast]
+    value: float, index: int, forecasts: list[MatchForecast], sales: Decimal | None
 ) -> float | Fraction | None:
     if np.isnan(value):
         return None
@@ -370,31 +362,13 @@ def _display_valuation(
     )
     probability = prod((p for _, p in result), start=Fraction(1))
     full = (
-        probability * _exact_prize(tuple(s for s, _ in result), 0)
+        probability * _exact_prize(tuple(s for s, _ in result), 0, sales)
         if probability
         else Fraction(0)
     )
-    return _exact_profit(index, forecasts) + 1 + full
+    return _exact_profit(index, forecasts, sales) + 1 + full
 
 
 def _near_half_cent(value: float) -> bool:
     cents = value * 100
     return bool(np.isclose(cents % 1, 0.5, rtol=0, atol=1e-10))
-
-
-def _warning(
-    index: int,
-    contributions: tuple[float, float],
-    minimum: Decimal,
-    forecasts: list[MatchForecast],
-    sales: Decimal | None,
-) -> bool:
-    above, remaining = contributions
-    profit = remaining - 1
-    if above > 0 and (
-        np.isclose(profit, 0, rtol=0, atol=1e-12)
-        or np.isclose(profit, float(minimum), rtol=1e-12, atol=1e-12)
-    ):
-        exact = _exact_profit(index, forecasts, sales)
-        return exact <= 0 or exact < minimum
-    return bool(above > 0 and (profit <= 0 or profit < float(minimum)))

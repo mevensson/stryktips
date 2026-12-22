@@ -1,6 +1,7 @@
 """Estimate prize sharing for the realized outcomes of a Draw."""
 
 from dataclasses import dataclass
+from decimal import Decimal
 from fractions import Fraction
 
 from stryktips.hit_counts import hit_weights
@@ -50,11 +51,16 @@ def _tier_comparisons(
 ) -> tuple[TierComparison, ...]:
     rows = []
     for correct, tier_share in TIER_SHARES.items():
-        estimate = _estimate(weights, offset, correct, tier_share)
+        estimate = (
+            _estimate(weights, offset, correct, tier_share, draw.sales)
+            if draw.sales is not None
+            else None
+        )
         above_pool = (
             draw.sales is not None
             and estimate is not None
-            and estimate > Fraction(draw.sales) * PRIZE_FUND_SHARE * tier_share
+            and _estimate(weights, offset, correct, tier_share, None) is not None
+            and _estimate(weights, offset, correct, tier_share, None) != estimate
         )
         rows.append(
             TierComparison(correct, estimate, result.prizes.get(correct), above_pool)
@@ -63,13 +69,19 @@ def _tier_comparisons(
 
 
 def _estimate(
-    weights: list[int], offset: int, correct: int, tier_share: Fraction
+    weights: list[int],
+    offset: int,
+    correct: int,
+    tier_share: Fraction,
+    sales: Decimal | None,
 ) -> Fraction | None:
     index = correct - offset
     weight = weights[index] if 0 <= index < len(weights) else 0
     if not weight:
         return None
     estimate = PRIZE_FUND_SHARE * tier_share * sum(weights) / weight
+    if sales is not None:
+        estimate = min(estimate, Fraction(sales) * PRIZE_FUND_SHARE * tier_share)
     return Fraction(0) if estimate < MINIMUM_PRIZE else estimate
 
 

@@ -145,7 +145,9 @@ def create_parser() -> argparse.ArgumentParser:
         allow_abbrev=False,
         description=(
             "Rank distinct Rows by expected profit from 10–12 correct after "
-            "the 1 kr stake. Compare estimated and published prizes for the Draw."
+            "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
+            "available tier pool, which can reduce qualification. "
+            "Compare estimated and published prizes for the Draw."
         ),
     )
     _add_system_arguments(system)
@@ -383,7 +385,10 @@ def _compare_draw_prizes(
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
     print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
-    print(format_selection(select_rows(draw, minimum, count)))  # noqa: T201
+    selection = select_rows(draw, minimum, count)
+    print(format_selection(selection))  # noqa: T201
+    if selection is not None and selection.qualifying_count < selection.requested:
+        print("Capping payments at the available tier pool can reduce qualification.")  # noqa: T201
 
 
 def _run_report(

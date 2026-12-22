@@ -6,7 +6,7 @@ from stryktips.system_selection import Selection
 def format_selection(selection: Selection | None) -> str:
     """Render selection without changing its requested size or threshold."""
     if selection is None:
-        return "System unavailable: missing usable Odds."
+        return "System unavailable: missing usable Odds or sales."
     if selection.qualifying_count < selection.requested:
         return (
             f"System unavailable: {selection.qualifying_count} qualifying Rows; "
@@ -21,7 +21,6 @@ def format_selection(selection: Selection | None) -> str:
         )
     if any(row.above_pool for row in selection.rows):
         lines.append(
-            "* Qualification depends on estimates above the available tier pool; "
-            "not capped."
+            "* Payments capped at the available tier pool may reduce qualification."
         )
     return "\n".join(lines)
