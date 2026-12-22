@@ -169,10 +169,11 @@ A confirmed zero counts in the mean. Missing amounts and prizes with no
 published winners are unknown. Missing sales or a zero public hit fraction
 leave the estimate unavailable. These exclusions apply separately to each
 tier. If only the winner count is missing, a known amount still counts.
-The report lists skipped draws and breaks down omissions by tier. It also
-counts confirmed zero published prizes so you can distinguish them from
-unknown payments. If no pairs remain, both means show `N/A`. A failed
-network request stops the report.
+The report lists skipped draws and breaks down omissions by tier. Each
+omitted draw counts once per tier: a skipped draw takes precedence, then
+an unavailable estimate, then an unknown published prize. The confirmed
+zero count covers published prizes in the paired sample. If no pairs
+remain, both means show `N/A`. A failed network request stops the report.
 
 ### `check-odds`
 
