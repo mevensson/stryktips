@@ -9,8 +9,10 @@ Without an end bound, the Period ends at the latest Draw dated on or before toda
 `check-system` uses a single `fetch` selector to compare estimated and published
 prizes per **Row** for the actual result. It also selects exactly `--rows`
 distinct **Qualifying Rows** ranked by **Expected Profit from 10–12**, using
-`--min-profit` as the minimum. Forecasts use archived `startOdds` and
-`svenskaFolket`; their availability at decision time is uncertain.
+`--min-profit` as the minimum. Forecasts use archived `startOdds`,
+`svenskaFolket` and `currentNetSale`. Final sales can introduce hindsight
+bias because sales accumulate until close. Scores and published prizes
+are used only for the historical comparison on eligible Draws.
 There is no compatibility period: `--draw 4900` becomes `fetch --draw 4900`,
 and `--start-draw 4900` becomes `check-odds --start-draw 4900`.
 When only the command is missing, the CLI suggests which command to insert
@@ -53,6 +55,13 @@ share of its realized pick as an independent hit probability.
 **RowValuation**:
 The expected gross payout for one additional Row across all four PrizeTiers (10–13 correct). Expected profit is RowValuation minus the cost of the Row.
 _Avoid_: EV, expected return
+
+**Available tier pool**:
+The maximum estimated payment for a Row in a PrizeTier: sales × 65% ×
+the tier share (25%, 12%, 15%, 40% for 10–13 respectively). For a positive
+public hit fraction, cap the per-Row estimate at this amount, then pay zero
+below 15 kr. Missing sales prevent selection and estimates; known zero sales
+give empty pools. A zero hit fraction remains unpriceable.
 
 **Expected Profit**:
 RowValuation minus the cost of the Row, in kronor.
