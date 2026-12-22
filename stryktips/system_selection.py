@@ -41,7 +41,7 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     public, probabilities = _selection_inputs(matches)
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values = _price_tiers(result_probability, hits, public, draw.sales)
-    ordered = _rank_exact_rows(values[0] - 1, minimum, public, probabilities)
+    ordered = _rank_exact_rows(values[0] - 1, minimum, public, probabilities, count)
     chosen = ordered[:count] if len(ordered) >= count else ordered[:0]
     return Selection(
         _construct_rows(chosen, len(matches), values, minimum), len(ordered), count
@@ -168,6 +168,7 @@ def _rank_exact_rows(
     minimum: Decimal,
     public: list[Picks],
     probabilities: list[Picks],
+    count: int,
 ) -> npt.NDArray[np.intp]:
     eligible = (profit > 0) & (profit >= float(minimum))
     # This window only selects candidates for exact re-evaluation; it does not
@@ -185,15 +186,68 @@ def _rank_exact_rows(
         eligible[index] = exact > 0 and exact >= minimum
         profit[index] = float(exact)
     ordered = np.flatnonzero(eligible)
-    return ordered[np.argsort(-profit[ordered], kind="stable")]
+    ordered = ordered[np.argsort(-profit[ordered], kind="stable")]
+    _resolve_close_ranks(ordered, profit, forecasts, count)
+    return ordered
+
+
+def _resolve_close_ranks(
+    ordered: npt.NDArray[np.intp],
+    profit: FloatArray,
+    forecasts: list[MatchForecast],
+    count: int,
+) -> None:
+    values = profit[ordered]
+    adjacent = np.isclose(values[:-1], values[1:], rtol=1e-12, atol=1e-12)
+    boundaries = np.flatnonzero(~adjacent) + 1
+    starts = np.concatenate(([0], boundaries))
+    ends = np.concatenate((boundaries, [len(ordered)]))
+    for start, end in zip(starts, ends, strict=True):
+        if start >= count:
+            break
+        if end - start > 1 and np.isfinite(values[start]):
+            ordered[start:end] = _exact_order(ordered[start:end], forecasts)
+
+
+def _exact_order(
+    indices: npt.NDArray[np.intp], forecasts: list[MatchForecast]
+) -> npt.NDArray[np.intp]:
+    match_codes = _match_codes(forecasts)
+    digits = np.array(np.unravel_index(indices, (3,) * len(forecasts))).T
+    signatures = np.sort(match_codes[np.arange(len(forecasts)), digits], axis=1)
+    _, representatives, groups = np.unique(
+        signatures, axis=0, return_index=True, return_inverse=True
+    )
+    exact = [_exact_profit(int(indices[i]), forecasts) for i in representatives]
+    positions = sorted(
+        range(len(indices)), key=lambda i: (-exact[groups[i]], int(indices[i]))
+    )
+    return indices[positions]
+
+
+def _match_codes(forecasts: list[MatchForecast]) -> npt.NDArray[np.intp]:
+    # Equivalent chosen picks and alternatives receive the same code.
+    codes: dict[MatchForecast, int] = {}
+    match_codes = []
+    for pairs in forecasts:
+        row = []
+        for pick in range(3):
+            signature = (pairs[pick], *sorted(pairs[i] for i in range(3) if i != pick))
+            if signature not in codes:
+                codes[signature] = len(codes)
+            row.append(codes[signature])
+        match_codes.append(row)
+    return np.asarray(match_codes, dtype=np.intp)
 
 
 def _exact_profit(index: int, forecasts: list[MatchForecast]) -> Fraction:
     # Put the chosen pick first so equivalent Rows share a cached valuation.
     picks = np.unravel_index(index, (3,) * len(forecasts))
     signature = tuple(
-        (pairs[pick], *sorted(pairs[i] for i in range(3) if i != pick))
-        for pick, pairs in zip(picks, forecasts, strict=True)
+        sorted(
+            (pairs[pick], *sorted(pairs[i] for i in range(3) if i != pick))
+            for pick, pairs in zip(picks, forecasts, strict=True)
+        )
     )
     return _exact_signature_gross(signature) - 1
 
