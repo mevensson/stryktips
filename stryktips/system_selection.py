@@ -145,8 +145,9 @@ def _shell(values: FloatArray, distance: int) -> FloatArray:
         for d in range(distance, 0, -1):
             previous = shells[d - 1]
             # Positive sums avoid cancellation when one pick dominates.
-            shells[d] += np.take(previous, [1, 2, 0], axis=axis)
-            shells[d] += np.take(previous, [2, 0, 1], axis=axis)
+            shells[d] += np.take(previous, [1, 2, 0], axis=axis) + np.take(
+                previous, [2, 0, 1], axis=axis
+            )
     return shells[distance]
 
 
