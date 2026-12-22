@@ -142,10 +142,15 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Rank Rows and compare estimated and published prizes for a Draw",
+        help="Replay Systems for a Draw or compare prizes across a Period",
         allow_abbrev=False,
         description=(
-            "Compare a highest-profit System with a greedy System selected for "
+            "Use a start bound for a Period and optionally an inclusive end "
+            "(default: latest Draw on or before today). Compare mean estimated "
+            "and published prizes per Row for each tier where both are known. "
+            "The Period sample is independent of --min-profit and --rows. "
+            "For a single Draw, compare a highest-profit System with a greedy "
+            "System selected for "
             "System Payout Probability. Rank distinct Rows by expected profit "
             "from 10–12 correct after "
             "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
@@ -245,7 +250,7 @@ def _add_start_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
     group.add_argument(
         "--start-draw",
         type=int,
-        help="Start draw number for the prediction-quality report",
+        help="First Draw number in the Period",
     )
     group.add_argument(
         "--start-date",
@@ -268,7 +273,7 @@ def _add_end_arguments(parser: argparse.ArgumentParser) -> None:
     group.add_argument(
         "--end-draw",
         type=int,
-        help="End draw number for the prediction-quality report",
+        help="Last Draw number in the Period",
     )
     group.add_argument(
         "--end-date",

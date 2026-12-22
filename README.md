@@ -1,8 +1,8 @@
 # stryktips
 
 Use `fetch` to display a Stryktipset draw, `check-odds` to report Prediction
-Quality over a period, or `check-system` to rank rows and compare estimated
-and published prizes for one draw. All three commands use data from the Svenska Spel API.
+Quality over a period, or `check-system` to replay systems for one draw or
+compare prizes across a period. All three commands use data from the Svenska Spel API.
 
 ## Prerequisites
 
@@ -66,9 +66,11 @@ Choose exactly one draw selector.
 python stryktips.py check-system --draw 4900 --min-profit 0.50 --rows 100
 ```
 
-Choose one `fetch` selector and supply both `--min-profit` (a finite,
-nonnegative decimal amount in kr per row) and `--rows` (a positive integer).
-Period bounds and `--sigma` are unavailable.
+Choose one `fetch` selector for a detailed replay or use the `check-odds`
+bounds for a [period comparison](#comparing-prizes-across-a-period).
+Both forms require `--min-profit` (a finite, nonnegative decimal amount in
+kr per row) and `--rows` (a positive integer). You cannot mix the two forms
+or use `--sigma`.
 
 The example requests 100 distinct rows with at least 0.50 kr expected profit
 each from exactly 10, 11 and 12 correct. That requires 1.50 kr expected gross
@@ -144,6 +146,28 @@ If only the winner count is missing, the published amount still applies.
 A confirmed zero pays zero, and a tier with no hits contributes zero even
 when the prize is unknown. A known positive payment establishes **yes**
 even if another hit has an unknown prize.
+
+#### Comparing prizes across a period
+
+```bash
+python stryktips.py check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --rows 3
+```
+
+Choose one start and optionally one end using the inclusive draw, date or
+indexed week bounds described under `check-odds`. Without an end, the period
+runs through the latest draw dated on or before today.
+
+For each exact tier, compare the mean estimated and published prizes in kr
+per row. Both means use the same draws: each actual result with two known
+amounts counts once, regardless of how many rows won. For example, the
+single draw above gives 110 kr estimated and 136 kr published for 10 correct.
+The comparison requires no odds or system wins. Changing either selection
+parameter leaves the sample unchanged.
+
+A confirmed zero counts in the mean. Missing amounts and prizes with no
+published winners are unknown. Missing sales or a zero public hit fraction
+leave the estimate unavailable. These exclusions apply separately to each
+tier. The report explains skipped draws and shows when no pairs remain.
 
 ### `check-odds`
 

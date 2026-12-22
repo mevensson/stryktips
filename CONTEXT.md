@@ -6,7 +6,13 @@ The CLI requires a command and full long-option names. `fetch` displays one
 **Draw** selected by number, date or ISO week. `check-odds` reports **Prediction
 Quality** over a **Period** with one start bound and at most one end bound.
 Without an end bound, the Period ends at the latest Draw dated on or before today.
-`check-system` uses a single `fetch` selector to compare estimated and published
+`check-system` accepts the same Period bounds to compare mean estimated and
+published prizes per **Row** for actual results. Each **PrizeTier** uses
+Draws with both amounts known, including confirmed zeros. Neither Odds nor
+System selection or payment determines the sample. Both forms require
+`--rows` and `--min-profit`.
+
+With a single `fetch` selector, `check-system` compares estimated and published
 prizes per **Row** for the actual result. It compares two **Systems** of
 exactly `--rows` distinct **Qualifying Rows** each, using `--min-profit`
 as the common minimum. The highest-profit System ranks by **Expected Profit
