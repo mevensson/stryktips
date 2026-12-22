@@ -15,6 +15,7 @@ from stryktips.models import (
     SvenskaFolket,
 )
 from stryktips.period_prizes import PeriodTier, aggregate_period_prizes
+from stryktips.prize_display import format_period_comparison
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
@@ -121,6 +122,31 @@ def test_period_prizes_average_only_available_pairs():
         PeriodTier(11, 0, None, None),
         PeriodTier(12, 2, Fraction(0), Fraction(25, 2)),
         PeriodTier(13, 2, Fraction(1300), Fraction(10)),
+    )
+
+
+def test_period_report_breaks_down_omissions_and_confirmed_zeroes_per_tier():
+    _, draws, results = make_period_scenario()
+
+    def fetch_result(number: int) -> DrawResult:
+        if number == 4905:
+            raise ValueError("Result for Draw 4905 is unavailable")
+        return results[number]
+
+    report = format_period_comparison(
+        aggregate_period_prizes(list(draws.values()), fetch_result)
+    )
+
+    assert all(
+        line in report
+        for line in (
+            "Tier 10: 6 omitted (2 whole Draws, 1 missing sales, "
+            "3 zero hit fraction); 0 confirmed zero",
+            "Tier 12: 4 omitted (2 whole Draws, 1 missing sales, "
+            "1 missing published prize); 0 confirmed zero",
+            "Tier 13: 4 omitted (2 whole Draws, 1 missing sales, "
+            "1 no published winners); 1 confirmed zero",
+        )
     )
 
 
