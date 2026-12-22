@@ -53,7 +53,7 @@ def test_check_system_compares_draw_4900_prizes(svenska_spel, capsys):
     _assert_replay(output)
 
 
-def _assert_prize_table(table: str):
+def _assert_prize_table(table: str) -> None:
     assert [
         line.split() for line in table.splitlines() if line.strip()[:1].isdigit()
     ] == [
@@ -64,7 +64,7 @@ def _assert_prize_table(table: str):
     ]
 
 
-def _assert_replay(output: str):
+def _assert_replay(output: str) -> None:
     profit, greedy = output.split("Greedy System")
     for system in (profit, greedy):
         _assert_tier_report(system)
@@ -84,7 +84,7 @@ def _assert_replay(output: str):
         )
 
 
-def _assert_tier_report(system: str):
+def _assert_tier_report(system: str) -> None:
     assert "Hit probability" in system
     assert "Expected Rows" in system
     assert "Actual Rows" in system
