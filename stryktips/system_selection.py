@@ -32,7 +32,7 @@ class Selection:
     rows: tuple[SelectedRow, ...]
     qualifying_count: int
     requested: int
-    tier_forecasts: tuple[tuple[int, float, float, float], ...] = ()
+    tier_forecasts: tuple[tuple[int, float, float, float | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ def compare_systems(  # noqa: PLR0915
     ):
         return None
     public, probabilities = _selection_inputs(matches)
-    result_probability, hits, values, forecasts, ordered = _price_and_rank(
+    result_probability, hits, values, tier_values, forecasts, ordered = _price_and_rank(
         public, probabilities, draw.sales, minimum, count
     )
     if len(ordered) < count:
@@ -86,9 +86,17 @@ def compare_systems(  # noqa: PLR0915
             _construct_rows(profit_indices, values, forecasts, draw.sales),
             len(ordered),
             count,
+            _system_tier_forecasts(
+                profit_indices, result_probability, tier_values, neighborhoods
+            ),
         ),
         Selection(
-            _construct_rows(greedy, values, forecasts, draw.sales), len(ordered), count
+            _construct_rows(greedy, values, forecasts, draw.sales),
+            len(ordered),
+            count,
+            _system_tier_forecasts(
+                greedy, result_probability, tier_values, neighborhoods
+            ),
         ),
         profit_probability,
         greedy_probability,
@@ -103,7 +111,7 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     public, probabilities = _selection_inputs(matches)
     if draw.sales is None:
         return None
-    _, _, values, forecasts, ordered = _price_and_rank(
+    _, _, values, _, forecasts, ordered = _price_and_rank(
         public, probabilities, draw.sales, minimum, count
     )
     if len(ordered) < count:
@@ -125,14 +133,59 @@ def _price_and_rank(
     FloatArray,
     list[FloatArray],
     tuple[FloatArray, FloatArray],
+    list[FloatArray],
     list[MatchForecast],
     npt.NDArray[np.intp],
 ]:
     result_probability, hits = _accumulate_probabilities(public, probabilities)
-    values = _price_tiers(result_probability, hits, public, sales)
+    values, tier_values = _price_tiers(result_probability, hits, public, sales)
     forecasts = _zip_forecasts(public, probabilities)
     ordered = _rank_exact_rows(values[0] - 1, minimum, forecasts, count, sales)
-    return result_probability, hits, values, forecasts, ordered
+    return result_probability, hits, values, tier_values, forecasts, ordered
+
+
+def _system_tier_forecasts(
+    rows: npt.NDArray[np.intp],
+    probability: FloatArray,
+    tier_values: list[FloatArray],
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+) -> tuple[tuple[int, float, float, float | None], ...]:
+    flat_probability = probability.ravel()
+    covered, counts = _tier_hits(rows, probability, neighborhoods, len(tier_values))
+    forecasts: list[tuple[int, float, float, float | None]] = []
+    for tier in range(10, 14):
+        misses = 13 - tier
+        if misses >= len(tier_values):
+            forecasts.append((tier, 0.0, 0.0, 0.0))
+            continue
+        gross = float(np.sum(tier_values[misses][rows]))
+        forecasts.append(
+            (
+                tier,
+                float(np.sum(flat_probability[covered[misses]])),
+                counts[misses],
+                None if np.isnan(gross) else gross,
+            )
+        )
+    return tuple(forecasts)
+
+
+def _tier_hits(
+    rows: npt.NDArray[np.intp],
+    probability: FloatArray,
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    tier_count: int,
+) -> tuple[list[npt.NDArray[np.bool_]], list[float]]:
+    flat_probability = probability.ravel()
+    covered = [np.zeros(flat_probability.size, dtype=bool) for _ in range(tier_count)]
+    counts = [0.0] * tier_count
+    for row in rows:
+        results = _neighborhood_results(int(row), neighborhoods, probability.ndim)
+        for misses, tier_covered in enumerate(covered):
+            tier_results = results[neighborhoods[1] == misses]
+            tier_covered[tier_results] = True
+            counts[misses] += float(np.sum(flat_probability[tier_results]))
+    return covered, counts
 
 
 def _neighborhood_offsets(n: int) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]:
@@ -155,14 +208,23 @@ def _paying_results(
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
     n: int,
 ) -> npt.NDArray[np.intp]:
-    offsets, distances = neighborhoods
-    digits = np.asarray(np.unravel_index(index, (3,) * n))
-    indices = ((offsets + digits) % 3) @ (3 ** np.arange(n - 1, -1, -1))
+    distances = neighborhoods[1]
+    indices = _neighborhood_results(index, neighborhoods, n)
     paying = np.zeros(len(indices), dtype=bool)
     for distance, mask in enumerate(masks):
         positions = distances == distance
         paying[positions] = mask[indices[positions]]
     return indices[paying]
+
+
+def _neighborhood_results(
+    index: int,
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    n: int,
+) -> npt.NDArray[np.intp]:
+    offsets, _ = neighborhoods
+    digits = np.asarray(np.unravel_index(index, (3,) * n))
+    return ((offsets + digits) % 3) @ (3 ** np.arange(n - 1, -1, -1))
 
 
 def _system_probability(
@@ -307,16 +369,18 @@ def _price_tiers(
     hits: list[FloatArray],
     public: list[Picks],
     sales: Decimal,
-) -> tuple[FloatArray, FloatArray]:
+) -> tuple[tuple[FloatArray, FloatArray], list[FloatArray]]:
     gross = np.zeros_like(result_probability)
     full = np.zeros_like(result_probability)
+    tiers = []
     for misses in range(min(3, result_probability.ndim) + 1):
         shell = _price_shell(result_probability, hits[misses], public, misses, sales)
+        tiers.append(shell.ravel())
         if misses == 0:
             full = shell
         else:
             gross += shell
-    return gross.ravel(), full.ravel()
+    return (gross.ravel(), full.ravel()), tiers
 
 
 def _price_shell(
