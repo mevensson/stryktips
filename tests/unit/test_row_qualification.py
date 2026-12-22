@@ -104,6 +104,19 @@ def test_exact_minimum_qualifies_and_above_pool_contribution_is_flagged():
     ]
 
 
+def test_exact_half_cent_profit_at_minimum_displays_rounded_up():
+    match = make_match(
+        odds=Odds(Decimal(2797), Decimal(406), Decimal(406)),
+        svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
+    )
+    draw = make_draw(matches=[match])
+
+    report = format_selection(select_rows(draw, Decimal("0.015"), 1))
+
+    # A home result has probability 203/3000 and pays 15 kr for 12 hits.
+    assert report.splitlines()[1].startswith("Row 1: X 0.02 ")
+
+
 @pytest.mark.parametrize(
     ("minimum", "count", "available"), [("0.51", 1, 0), ("0", 3, 2)]
 )
