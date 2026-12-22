@@ -25,6 +25,37 @@ class FinancialSummary:
 
 def summarize_financials(
     selection: Selection, settlement: SystemSettlement
-) -> FinancialSummary | None:
+) -> FinancialSummary:
     """Summarize forecast and historical System finances."""
-    return None
+    cost = Decimal(len(selection.rows))
+    forecasts = {tier.correct: tier.gross for tier in selection.tier_forecasts}
+    historical = {tier.correct: tier.gross for tier in settlement.tiers}
+    return FinancialSummary(
+        cost,
+        _forecast_figures(forecasts, cost, range(10, 14)),
+        _forecast_figures(forecasts, cost, range(10, 13)),
+        _historical_figures(historical, cost, range(10, 14)),
+        _historical_figures(historical, cost, range(10, 13)),
+    )
+
+
+def _forecast_figures(
+    tiers: dict[int, float | None], cost: Decimal, included: range
+) -> FinancialFigures:
+    amounts = [tiers.get(tier) for tier in included]
+    if any(amount is None for amount in amounts):
+        return FinancialFigures(None, None, None)
+    gross = sum(amount for amount in amounts if amount is not None)
+    net = gross - float(cost)
+    return FinancialFigures(gross, net, net / float(cost) if cost else None)
+
+
+def _historical_figures(
+    tiers: dict[int, Decimal | None], cost: Decimal, included: range
+) -> FinancialFigures:
+    amounts = [tiers.get(tier, Decimal(0)) for tier in included]
+    if any(amount is None for amount in amounts):
+        return FinancialFigures(None, None, None)
+    gross = sum((amount for amount in amounts if amount is not None), Decimal(0))
+    net = gross - cost
+    return FinancialFigures(gross, net, net / cost if cost else None)
