@@ -22,6 +22,120 @@ from tests.cli_harness import run_main
 
 
 @pytest.mark.parametrize(
+    (
+        "score",
+        "prize",
+        "tier",
+        "payment",
+        "actual_rows",
+        "historical_full",
+        "historical_lower",
+    ),
+    [
+        (
+            (0, 0),
+            Decimal("25"),
+            13,
+            "yes",
+            (
+                "12 correct 20.000000% 0.200000 0 1.50 kr 0.00 kr",
+                "13 correct 80.000000% 0.800000 1 32.00 kr 25.00 kr",
+            ),
+            "gross 25.00 kr, cost 1.00 kr, net 24.00 kr, return 2400.00%",
+            "gross 0.00 kr, cost 1.00 kr, net -1.00 kr, return -100.00%",
+        ),
+        (
+            (0, 0),
+            Decimal(0),
+            13,
+            "no",
+            (
+                "12 correct 20.000000% 0.200000 0 1.50 kr 0.00 kr",
+                "13 correct 80.000000% 0.800000 1 32.00 kr 0.00 kr",
+            ),
+            "gross 0.00 kr, cost 1.00 kr, net -1.00 kr, return -100.00%",
+            "gross 0.00 kr, cost 1.00 kr, net -1.00 kr, return -100.00%",
+        ),
+        (
+            (0, 0),
+            None,
+            13,
+            "N/A",
+            (
+                "12 correct 20.000000% 0.200000 0 1.50 kr 0.00 kr",
+                "13 correct 80.000000% 0.800000 1 32.00 kr N/A",
+            ),
+            "gross N/A, cost 1.00 kr, net N/A, return N/A",
+            "gross 0.00 kr, cost 1.00 kr, net -1.00 kr, return -100.00%",
+        ),
+        (
+            (1, 0),
+            None,
+            12,
+            "N/A",
+            (
+                "12 correct 20.000000% 0.200000 1 1.50 kr N/A",
+                "13 correct 80.000000% 0.800000 0 32.00 kr 0.00 kr",
+            ),
+            "gross N/A, cost 1.00 kr, net N/A, return N/A",
+            "gross N/A, cost 1.00 kr, net N/A, return N/A",
+        ),
+    ],
+    ids=["known-payment", "confirmed-zero", "missing-13", "missing-12"],
+)
+def test_check_system_renders_complete_replay(  # noqa: PLR0913 - explicit scenario fields
+    score, prize, tier, payment, actual_rows, historical_full, historical_lower, capsys
+):
+    draw = _sales_draw(Decimal(200), score)
+    dependencies = replace(
+        make_dependencies(draws={4900: draw}),
+        fetch_draw_result=lambda number: DrawResult({tier: PublishedPrize(prize, 1)}),
+    )
+    report = [
+        "Hit probability Expected Rows Actual Rows Expected gross Actual gross",
+        "10 correct 0.000000% 0.000000 0 0.00 kr 0.00 kr",
+        "11 correct 0.000000% 0.000000 0 0.00 kr 0.00 kr",
+        *actual_rows,
+        f"{tier} correct: X111111111111",
+        f"Any payment: {payment}",
+        "Forecast 10–13: gross 33.50 kr, cost 1.00 kr, net 32.50 kr, return 3250.00%",
+        "Forecast 10–12: gross 1.50 kr, cost 1.00 kr, net 0.50 kr, return 50.00%",
+        f"Historical 10–13: {historical_full}",
+        f"Historical 10–12: {historical_lower}",
+        "Historical prizes assume unchanged payouts; "
+        "an additional winner could change the split.",
+    ]
+
+    exit_code = run_main(
+        dependencies,
+        ["check-system", "--draw", "4900", "--min-profit", "0", "--rows", "1"],
+    )
+    captured = capsys.readouterr()
+
+    assert (
+        exit_code,
+        captured.err,
+        [
+            " ".join(line.split())
+            for line in captured.out.splitlines()
+            if line.strip().startswith(
+                (
+                    "Hit probability",
+                    "10 correct",
+                    "11 correct",
+                    "12 correct",
+                    "13 correct",
+                    "Any payment:",
+                    "Forecast 10–",
+                    "Historical 10–",
+                    "Historical prizes assume",
+                )
+            )
+        ],
+    ) == (0, "", report * 2)
+
+
+@pytest.mark.parametrize(
     ("sales", "selected", "estimates"),
     [
         (None, False, ["N/A", "N/A", "N/A", "N/A"]),
@@ -33,24 +147,7 @@ from tests.cli_harness import run_main
 def test_check_system_uses_sales_for_selection_and_actual_prizes(
     sales, selected, estimates, capsys
 ):
-    match = make_match(
-        odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
-        svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
-    )
-    matches = [
-        match,
-        *[
-            make_match(
-                event_number=number,
-                svenska_folket=SvenskaFolket(Decimal(100), Decimal(0), Decimal(0)),
-                outcome_probability=OutcomeProbability(
-                    Decimal(1), Decimal(0), Decimal(0)
-                ),
-            )
-            for number in range(2, 14)
-        ],
-    ]
-    draw = replace(make_draw(draw_number=4900, matches=matches), sales=sales)
+    draw = _sales_draw(sales)
     prizes = {tier: PublishedPrize(Decimal(25), 7) for tier in range(10, 14)}
     dependencies = replace(
         make_dependencies(draws={4900: draw}),
@@ -130,6 +227,29 @@ def test_check_system_compares_prizes_for_selected_draw(
         ["12", estimated[2], "12,876", "163"],
         ["13", estimated[3], "1,119,407", "5"],
     ]
+
+
+def _sales_draw(sales: Decimal | None, score: tuple[int, int] = (1, 0)) -> Draw:
+    match = make_match(
+        home_score=score[0],
+        away_score=score[1],
+        odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
+        svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
+    )
+    matches = [
+        match,
+        *[
+            make_match(
+                event_number=number,
+                svenska_folket=SvenskaFolket(Decimal(100), Decimal(0), Decimal(0)),
+                outcome_probability=OutcomeProbability(
+                    Decimal(1), Decimal(0), Decimal(0)
+                ),
+            )
+            for number in range(2, 14)
+        ],
+    ]
+    return replace(make_draw(draw_number=4900, matches=matches), sales=sales)
 
 
 def _comparison_dependencies(
