@@ -10,6 +10,53 @@ from stryktips.system_selection import SystemComparison, compare_systems, select
 from tests.builders import make_draw, make_match
 
 
+@pytest.mark.parametrize(
+    ("strategy", "expected"),
+    [
+        (
+            "profit",
+            [
+                (10, 0, 0, 0),
+                (11, 6 / 9, 8 / 9, 34.684017350684),
+                (12, 7 / 9, 8 / 9, 21.688355021688),
+                (13, 2 / 9, 2 / 9, 520 / 9),
+            ],
+        ),
+        (
+            "greedy",
+            [
+                (10, 0, 0, 0),
+                (11, 7 / 9, 8 / 9, 34.684017350684),
+                (12, 6 / 9, 8 / 9, 21.688355021688),
+                (13, 2 / 9, 2 / 9, 520 / 9),
+            ],
+        ),
+    ],
+)
+def test_selected_system_forecasts_exact_tier_hits_and_gross(strategy, expected):
+    matches = [
+        make_match(
+            event_number=number,
+            odds=Odds(Decimal(3), Decimal(3), Decimal(3)),
+            svenska_folket=SvenskaFolket(*map(Decimal, ("99.8", ".1", ".1"))),
+        )
+        for number in (1, 2)
+    ]
+    draw = replace(make_draw(matches=matches), sales=Decimal(1000))
+
+    systems = compare_systems(draw, Decimal(0), 2)
+
+    # Enumerating nine equiprobable results: profit selects XX/X2, greedy
+    # selects XX/22. Both have eight row-hits at each of 11 and 12; overlap
+    # changes the union. An exact XX or X2/22 pays the capped 260 kr.
+    # Unpaid hits still count in the first two columns.
+    assert isinstance(systems, SystemComparison)
+    actual = getattr(systems, strategy).tier_forecasts
+    assert [value for tier in actual for value in tier] == pytest.approx(
+        [value for tier in expected for value in tier]
+    )
+
+
 def test_equal_coverage_favors_profit_then_stable_order_before_adding_new_results():
     matches = [
         make_match(

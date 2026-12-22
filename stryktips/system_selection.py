@@ -32,6 +32,7 @@ class Selection:
     rows: tuple[SelectedRow, ...]
     qualifying_count: int
     requested: int
+    tier_forecasts: tuple[tuple[int, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)
