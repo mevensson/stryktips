@@ -12,11 +12,73 @@ from stryktips.models import (
     Draw,
     DrawResult,
     Match,
+    Odds,
+    OutcomeProbability,
     PublishedPrize,
     SvenskaFolket,
 )
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
+
+
+@pytest.mark.parametrize(
+    ("sales", "selected", "estimates"),
+    [
+        (None, False, ["N/A", "N/A", "N/A", "N/A"]),
+        (Decimal(0), False, ["N/A", "N/A", "0", "0"]),
+        (Decimal(200), True, ["N/A", "N/A", "15", "0"]),
+    ],
+    ids=["missing-sales", "zero-sales", "positive-sales"],
+)
+def test_check_system_uses_sales_for_selection_and_actual_prizes(
+    sales, selected, estimates, capsys
+):
+    match = make_match(
+        odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
+        svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
+    )
+    matches = [
+        match,
+        *[
+            make_match(
+                event_number=number,
+                svenska_folket=SvenskaFolket(Decimal(100), Decimal(0), Decimal(0)),
+                outcome_probability=OutcomeProbability(
+                    Decimal(1), Decimal(0), Decimal(0)
+                ),
+            )
+            for number in range(2, 14)
+        ],
+    ]
+    draw = replace(make_draw(draw_number=4900, matches=matches), sales=sales)
+    prizes = {tier: PublishedPrize(Decimal(25), 7) for tier in range(10, 14)}
+    dependencies = replace(
+        make_dependencies(draws={4900: draw}),
+        fetch_draw_result=lambda number: DrawResult(prizes=prizes),
+    )
+
+    exit_code = run_main(
+        dependencies,
+        ["check-system", "--draw", "4900", "--min-profit", "0", "--rows", "1"],
+    )
+    captured = capsys.readouterr()
+
+    rows = [
+        line.split()
+        for line in captured.out.splitlines()
+        if line.startswith(("10 ", "11 ", "12 ", "13 "))
+    ]
+    assert (
+        exit_code,
+        captured.err,
+        [line for line in captured.out.splitlines() if line.startswith("Row 1:")],
+        [row[1:4] for row in rows],
+    ) == (
+        0,
+        "",
+        ["Row 1: X111111111111 0.50 33.50"] if selected else [],
+        [[estimate, "25", "7"] for estimate in estimates],
+    )
 
 
 @pytest.mark.parametrize(
@@ -71,7 +133,10 @@ def test_check_system_compares_prizes_for_selected_draw(
 def _comparison_dependencies(
     rare_matches: int, calls: list[tuple[str, int] | tuple[str, int, int]]
 ) -> Dependencies:
-    draw = make_draw(draw_number=4900, matches=_matches(rare_matches))
+    draw = replace(
+        make_draw(draw_number=4900, matches=_matches(rare_matches)),
+        sales=Decimal("1000000000"),
+    )
     result = DrawResult(
         prizes={
             10: PublishedPrize(Decimal(136), 25703),

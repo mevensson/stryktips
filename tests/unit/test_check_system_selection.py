@@ -15,7 +15,9 @@ def test_check_system_selects_distinct_highest_profit_rows_in_stable_order(capsy
         make_match(event_number=number, svenska_folket=shares, odds=odds)
         for number in range(1, 14)
     ]
-    draw = make_draw(draw_number=4900, matches=matches)
+    draw = replace(
+        make_draw(draw_number=4900, matches=matches), sales=Decimal("1000000000")
+    )
     dependencies = replace(
         make_dependencies(draws={4900: draw}),
         fetch_draw_result=lambda number: DrawResult(prizes={}),

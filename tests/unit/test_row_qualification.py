@@ -64,7 +64,7 @@ from tests.builders import make_draw, make_match
 def test_qualification_requires_positive_profit_at_least_minimum(
     matches, minimum, expected_count
 ):
-    draw = make_draw(matches=matches)
+    draw = replace(make_draw(matches=matches), sales=Decimal("1000000000"))
 
     selection = select_rows(draw, Decimal(minimum), 1)
 
@@ -82,7 +82,8 @@ def test_distinct_exact_profits_with_identical_float_values_rank_by_profit():
         for number in (1, 2)
     ]
 
-    selection = select_rows(make_draw(matches=matches), Decimal(0), 1)
+    draw = replace(make_draw(matches=matches), sales=Decimal("1000000000"))
+    selection = select_rows(draw, Decimal(0), 1)
 
     # X is slightly more likely than 2. Both have the same public share.
     # For 22, the paying 11-correct results include 1X and X1 instead of 12
@@ -99,23 +100,20 @@ def test_full_valuation_rounds_the_exact_half_cent_including_13():
         svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
     )
 
-    report = format_selection(select_rows(make_draw(matches=[match]), Decimal(0), 1))
+    draw = replace(make_draw(matches=[match]), sales=Decimal("1000000000"))
+    report = format_selection(select_rows(draw, Decimal(0), 1))
 
     # 1.50 for 12 plus 40 * 6403/8000 for 13 is exactly 33.515.
     assert "Row 1: X 0.50 33.52" in report
 
 
-def test_exact_minimum_qualifies_and_above_pool_contribution_is_flagged():
+def test_cap_below_floor_prevents_qualification():
     draw = replace(_draw(), sales=Decimal(10))
 
     report = format_selection(select_rows(draw, Decimal("0.50"), 2))
 
-    # Missing 1 pays .0975 / .0065 = 15 kr with probability .1.
-    # Only X has a priceable 13-correct fraction (.0065).
-    assert report.splitlines()[1:3] == [
-        "Row 1: X 0.50 33.50 *",
-        "Row 2: 2 0.50 N/A *",
-    ]
+    # The 12-correct pool is .975 kr, below the 15 kr floor.
+    assert report == "System unavailable: 0 qualifying Rows; 2 requested."
 
 
 def test_exact_half_cent_profit_at_minimum_displays_rounded_up():
@@ -123,7 +121,7 @@ def test_exact_half_cent_profit_at_minimum_displays_rounded_up():
         odds=Odds(Decimal(2797), Decimal(406), Decimal(406)),
         svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
     )
-    draw = make_draw(matches=[match])
+    draw = replace(make_draw(matches=[match]), sales=Decimal("1000000000"))
 
     report = format_selection(select_rows(draw, Decimal("0.015"), 1))
 
@@ -154,7 +152,8 @@ def test_unpriceable_11_correct_prevents_qualification_despite_12_correct_profit
         svenska_folket=SvenskaFolket(Decimal(100), Decimal(0), Decimal(0)),
     )
 
-    selection = select_rows(make_draw(matches=[first, match]), Decimal(0), 1)
+    draw = replace(make_draw(matches=[first, match]), sales=Decimal("1000000000"))
+    selection = select_rows(draw, Decimal(0), 1)
 
     assert selection is not None
     assert selection.qualifying_count == 1
@@ -169,11 +168,14 @@ def test_selection_requires_public_shares_even_when_odds_are_available():
 
 def test_tied_single_one_rows_are_ranked_in_1x2_order():
     shares = SvenskaFolket(Decimal(70), Decimal(15), Decimal(15))
-    draw = make_draw(
-        matches=[
-            make_match(event_number=number, svenska_folket=shares)
-            for number in range(1, 14)
-        ]
+    draw = replace(
+        make_draw(
+            matches=[
+                make_match(event_number=number, svenska_folket=shares)
+                for number in range(1, 14)
+            ]
+        ),
+        sales=Decimal("1000000000"),
     )
 
     selection = select_rows(draw, Decimal(0), 8193)
@@ -189,4 +191,4 @@ def _draw() -> Draw:
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
         svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
     )
-    return make_draw(matches=[match])
+    return replace(make_draw(matches=[match]), sales=Decimal("1000000000"))
