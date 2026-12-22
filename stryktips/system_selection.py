@@ -6,7 +6,7 @@ from decimal import Decimal
 import numpy as np
 import numpy.typing as npt
 
-from stryktips.models import Draw
+from stryktips.models import Draw, Match
 from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
 
 FloatArray = npt.NDArray[np.float64]
@@ -27,7 +27,7 @@ class Selection:
     requested: int
 
 
-def evaluate_rows(  # noqa: PLR0915 (the vectorized recurrence is kept together)
+def evaluate_rows(
     public: list[tuple[float, float, float]],
     probabilities: list[tuple[float, float, float]],
     sales: float | None = None,
@@ -38,6 +38,14 @@ def evaluate_rows(  # noqa: PLR0915 (the vectorized recurrence is kept together)
     contribution when a positive-probability result has a zero hit fraction.
     This boundary also accepts fewer Matches for small model examples.
     """
+    result_probability, hits = _accumulate_probabilities(public, probabilities)
+    return _price_tiers(result_probability, hits, sales)
+
+
+def _accumulate_probabilities(
+    public: list[tuple[float, float, float]],
+    probabilities: list[tuple[float, float, float]],
+) -> tuple[FloatArray, list[FloatArray]]:
     n = len(public)
     shape = (3,) * n
     result_probability = np.ones(shape)
@@ -52,33 +60,40 @@ def evaluate_rows(  # noqa: PLR0915 (the vectorized recurrence is kept together)
                 hits[misses - 1] * (1 - share) if misses else 0
             )
 
-    gross = np.zeros(shape)
-    full = np.zeros(shape)
-    above = np.zeros(shape)
-    for misses in range(min(3, n) + 1):
-        correct = 13 - misses
-        fraction = hits[misses]
-        prize = np.zeros(shape)
-        np.divide(
-            float(PRIZE_FUND_SHARE * TIER_SHARES[correct]),
-            fraction,
-            out=prize,
-            where=fraction > 0,
-        )
-        prize[prize < MINIMUM_PRIZE] = 0
-        unavailable = (fraction == 0) & (result_probability > 0)
-        weighted = prize * result_probability
+    return result_probability, hits
+
+
+def _price_tiers(
+    result_probability: FloatArray, hits: list[FloatArray], sales: float | None
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    gross, full, above = (np.zeros_like(result_probability) for _ in range(3))
+    for misses in range(min(3, result_probability.ndim) + 1):
+        prize, weighted = _tier_contributions(result_probability, hits[misses], misses)
         shell = _shell(weighted, misses)
-        missing = _shell(unavailable.astype(float), misses) > 0
-        shell[missing] = np.nan
         if misses == 0:
             full = shell
         else:
             gross += shell
             if sales is not None:
-                pool = sales * float(PRIZE_FUND_SHARE * TIER_SHARES[correct])
+                pool = sales * float(PRIZE_FUND_SHARE * TIER_SHARES[13 - misses])
                 above += _shell(np.where(prize > pool, weighted, 0), misses)
     return gross.ravel(), full.ravel(), above.ravel()
+
+
+def _tier_contributions(
+    result_probability: FloatArray, fraction: FloatArray, misses: int
+) -> tuple[FloatArray, FloatArray]:
+    prize = np.zeros_like(result_probability)
+    np.divide(
+        float(PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]),
+        fraction,
+        out=prize,
+        where=fraction > 0,
+    )
+    prize[prize < MINIMUM_PRIZE] = 0
+    weighted = prize * result_probability
+    weighted[(fraction == 0) & (result_probability > 0)] = np.nan
+    return prize, weighted
 
 
 def _shell(values: FloatArray, distance: int) -> FloatArray:
@@ -92,11 +107,24 @@ def _shell(values: FloatArray, distance: int) -> FloatArray:
     return shells[distance]
 
 
-def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:  # noqa: PLR0915 (selection pipeline)
+def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     """Select qualifying Rows, or return None if outcome probabilities are missing."""
     matches = sorted(draw.matches, key=lambda match: match.event_number)
     if any(match.outcome_probability is None for match in matches):
         return None
+    public, probabilities = _selection_inputs(matches)
+    gross, full, above = evaluate_rows(
+        public, probabilities, float(draw.sales) if draw.sales is not None else None
+    )
+    profit = gross - 1
+    ordered = _rank_rows(profit, minimum)
+    rows = _construct_rows(ordered[:count], len(matches), (gross, full, above), minimum)
+    return Selection(rows, len(ordered), count)
+
+
+def _selection_inputs(
+    matches: list[Match],
+) -> tuple[list[tuple[float, float, float]], list[tuple[float, float, float]]]:
     public = []
     probabilities = []
     for match in matches:
@@ -110,17 +138,27 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:  
         )
         exact = match.outcome_probability.exact
         probabilities.append((float(exact[0]), float(exact[1]), float(exact[2])))
-    gross, full, above = evaluate_rows(
-        public, probabilities, float(draw.sales) if draw.sales is not None else None
-    )
-    profit = gross - 1
+    return public, probabilities
+
+
+def _rank_rows(profit: FloatArray, minimum: Decimal) -> npt.NDArray[np.intp]:
     eligible = np.flatnonzero((profit > 0) & (profit >= float(minimum)))
-    ordered = eligible[np.argsort(-profit[eligible], kind="stable")]
+    return eligible[np.argsort(-profit[eligible], kind="stable")]
+
+
+def _construct_rows(
+    ordered: npt.NDArray[np.intp],
+    match_count: int,
+    contributions: tuple[FloatArray, FloatArray, FloatArray],
+    minimum: Decimal,
+) -> tuple[SelectedRow, ...]:
+    gross, full, above = contributions
+    profit = gross - 1
     rows = []
-    for index in ordered[:count]:
+    for index in ordered:
         picks = "".join(
             "1X2"[int(digit)]
-            for digit in np.unravel_index(int(index), (3,) * len(matches))
+            for digit in np.unravel_index(int(index), (3,) * match_count)
         )
         valuation = gross[index] + full[index]
         rows.append(
@@ -137,28 +175,4 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:  
                 ),
             )
         )
-    return Selection(tuple(rows), len(eligible), count)
-
-
-def format_selection(selection: Selection | None) -> str:
-    """Render selection without changing its requested size or threshold."""
-    if selection is None:
-        return "System unavailable: missing usable Odds."
-    if selection.qualifying_count < selection.requested:
-        return (
-            f"System unavailable: {selection.qualifying_count} qualifying Rows; "
-            f"{selection.requested} requested."
-        )
-    lines = ["Selected Rows: expected profit from 10–12 (kr), RowValuation (kr)"]
-    for number, row in enumerate(selection.rows, 1):
-        valuation = "N/A" if row.valuation is None else f"{row.valuation:.2f}"
-        lines.append(
-            f"Row {number}: {row.picks} {row.profit:.2f} {valuation}"
-            + (" *" if row.above_pool else "")
-        )
-    if any(row.above_pool for row in selection.rows):
-        lines.append(
-            "* Qualification depends on estimates above the available tier pool; "
-            "not capped."
-        )
-    return "\n".join(lines)
+    return tuple(rows)

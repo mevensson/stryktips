@@ -38,7 +38,8 @@ from stryktips.resolution import (
     resolve_end,
 )
 from stryktips.resolver import DrawNotFound
-from stryktips.system_selection import format_selection, select_rows
+from stryktips.selection_format import format_selection
+from stryktips.system_selection import select_rows
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")

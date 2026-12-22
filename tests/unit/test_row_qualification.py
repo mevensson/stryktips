@@ -5,8 +5,9 @@ from decimal import Decimal
 
 import pytest
 
-from stryktips.models import Odds, SvenskaFolket
-from stryktips.system_selection import format_selection, select_rows
+from stryktips.models import Draw, Odds, SvenskaFolket
+from stryktips.selection_format import format_selection
+from stryktips.system_selection import select_rows
 from tests.builders import make_draw, make_match
 
 
@@ -59,7 +60,7 @@ def test_selection_requires_public_shares_even_when_odds_are_available():
         select_rows(draw, Decimal(0), 1)
 
 
-def _draw():
+def _draw() -> Draw:
     match = make_match(
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
         svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
