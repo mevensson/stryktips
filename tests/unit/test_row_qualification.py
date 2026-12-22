@@ -11,6 +11,67 @@ from stryktips.system_selection import select_rows
 from tests.builders import make_draw, make_match
 
 
+# For result 11, the public 11-correct fraction is .0052 and the prize is
+# exactly 15 kr. Rows XX, X2, 2X and 22 each have gross 1.50 kr.
+# In the one-Match example, X and 2 have gross exactly 1 kr.
+@pytest.mark.parametrize(
+    ("matches", "minimum", "expected_count"),
+    [
+        (
+            [
+                make_match(
+                    odds=Odds(Decimal(2), Decimal(4), Decimal(4)),
+                    svenska_folket=SvenskaFolket(Decimal(98), Decimal(1), Decimal(1)),
+                ),
+                make_match(
+                    event_number=2,
+                    odds=Odds(Decimal(5), Decimal("2.5"), Decimal("2.5")),
+                    svenska_folket=SvenskaFolket(Decimal(74), Decimal(13), Decimal(13)),
+                ),
+            ],
+            "0.50",
+            4,
+        ),
+        (
+            [
+                make_match(
+                    odds=Odds(Decimal(2), Decimal(4), Decimal(4)),
+                    svenska_folket=SvenskaFolket(Decimal(98), Decimal(1), Decimal(1)),
+                ),
+                make_match(
+                    event_number=2,
+                    odds=Odds(Decimal(5), Decimal("2.5"), Decimal("2.5")),
+                    svenska_folket=SvenskaFolket(Decimal(74), Decimal(13), Decimal(13)),
+                ),
+            ],
+            "0.50000000000000000001",
+            0,
+        ),
+        (
+            [
+                make_match(
+                    odds=Odds(Decimal(15), Decimal("1.25"), Decimal("7.5")),
+                    svenska_folket=SvenskaFolket(
+                        Decimal("99.35"), Decimal("0.65"), Decimal(0)
+                    ),
+                )
+            ],
+            "0",
+            0,
+        ),
+    ],
+)
+def test_qualification_requires_positive_profit_at_least_minimum(
+    matches, minimum, expected_count
+):
+    draw = make_draw(matches=matches)
+
+    selection = select_rows(draw, Decimal(minimum), 1)
+
+    assert selection is not None
+    assert selection.qualifying_count == expected_count
+
+
 def test_exact_minimum_qualifies_and_above_pool_contribution_is_flagged():
     draw = replace(_draw(), sales=Decimal(10))
 
