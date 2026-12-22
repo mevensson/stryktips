@@ -1,6 +1,21 @@
 """Render selected Rows."""
 
-from stryktips.system_selection import Selection
+from stryktips.system_selection import Selection, SystemComparison
+
+
+def format_system_comparison(comparison: SystemComparison | Selection | None) -> str:
+    if not isinstance(comparison, SystemComparison):
+        return format_selection(comparison)
+    return "\n".join(
+        [
+            "Highest-profit System",
+            format_selection(comparison.profit),
+            f"System Payout Probability: {comparison.profit_probability:.2%}",
+            "Greedy System (no guarantee of a global optimum)",
+            format_selection(comparison.greedy),
+            f"System Payout Probability: {comparison.greedy_probability:.2%}",
+        ]
+    )
 
 
 def format_selection(selection: Selection | None) -> str:
