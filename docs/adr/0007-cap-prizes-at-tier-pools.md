@@ -18,8 +18,8 @@ sales `S` in kronor from `currentNetSale` and tier share `t` (25%, 12%, 15%,
 3. Pay zero below 15 kr and the full capped amount from 15 kr inclusive.
 
 Use the same payment for the actual result comparison and all forecasts.
-Only a reduction in payment warrants a cap marker. Equality with the pool
-leaves the estimate unchanged. Apply the cap before probability weighting
+The cap is part of every estimate, so the report shows the resulting amounts
+without special markers. Apply the cap before probability weighting
 and round only for display. Expected Profit from 10–12 still deducts the
 1 kr stake once. A reduction confined to 13 changes RowValuation without
 affecting qualification or rank.

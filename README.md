@@ -91,8 +91,7 @@ The command explains why it cannot build a system if odds or public shares
 are missing, a match was unplayed or decided by lottery, or too few rows
 qualify. It keeps both the requested size and the profit threshold fixed.
 
-An asterisk marks a selected row or estimated prize affected by the cap.
-Lower payments for 10–12 correct can change rank or prevent qualification.
+Capping payments for 10–12 correct can change rank or prevent qualification.
 A cap affecting only 13 correct reduces RowValuation alone.
 Missing sales prevent selection and leave estimates unavailable; known zero
 sales mean empty pools. A zero public hit fraction makes that payment
