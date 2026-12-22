@@ -379,4 +379,5 @@ def _display_valuation(
 
 def _near_half_cent(value: float) -> bool:
     cents = value * 100
-    return bool(np.isclose(cents % 1, 0.5, rtol=0, atol=1e-10))
+    tolerance = 1e-10 + abs(cents) * np.finfo(float).eps * 16
+    return bool(np.isclose(cents % 1, 0.5, rtol=0, atol=tolerance))

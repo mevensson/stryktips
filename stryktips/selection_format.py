@@ -21,6 +21,7 @@ def format_selection(selection: Selection | None) -> str:
         )
     if any(row.above_pool for row in selection.rows):
         lines.append(
-            "* Payments capped at the available tier pool may reduce qualification."
+            "* Payments capped at the available tier pool for 10–12 may affect "
+            "qualification; a cap for 13 alone cannot."
         )
     return "\n".join(lines)
