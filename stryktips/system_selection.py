@@ -21,8 +21,8 @@ type MatchForecast = tuple[tuple[Fraction, Fraction], ...]
 @dataclass(frozen=True)
 class SelectedRow:
     picks: str
-    profit: float
-    valuation: float | None
+    profit: float | Fraction
+    valuation: float | Fraction | None
     above_pool: bool
 
 
@@ -333,19 +333,53 @@ def _construct_rows(
             "1X2"[int(digit)]
             for digit in np.unravel_index(int(index), (3,) * len(forecasts))
         )
-        valuation = gross[index] + full[index]
         affected = _warning(
             int(index), (above[index], remaining[index]), minimum, forecasts, sales
         )
         rows.append(
             SelectedRow(
                 picks,
-                float(profit[index]),
-                None if np.isnan(valuation) else float(valuation),
+                _display_profit(float(profit[index]), int(index), forecasts),
+                _display_valuation(
+                    float(gross[index] + full[index]), int(index), forecasts
+                ),
                 bool(affected),
             )
         )
     return tuple(rows)
+
+
+def _display_profit(
+    value: float, index: int, forecasts: list[MatchForecast]
+) -> float | Fraction:
+    return _exact_profit(index, forecasts) if _near_half_cent(value) else value
+
+
+def _display_valuation(
+    value: float, index: int, forecasts: list[MatchForecast]
+) -> float | Fraction | None:
+    if np.isnan(value):
+        return None
+    if not _near_half_cent(value):
+        return value
+    result = tuple(
+        pairs[pick]
+        for pick, pairs in zip(
+            np.unravel_index(index, (3,) * len(forecasts)), forecasts, strict=True
+        )
+    )
+    probability = prod((p for _, p in result), start=Fraction(1))
+    full = (
+        probability * _exact_prize(tuple(s for s, _ in result), 0)
+        if probability
+        else Fraction(0)
+    )
+    return _exact_profit(index, forecasts) + 1 + full
+
+
+def _near_half_cent(value: float) -> bool:
+    cents = value * 100
+    return bool(np.isclose(cents % 1, 0.5, rtol=0, atol=1e-10))
 
 
 def _warning(
