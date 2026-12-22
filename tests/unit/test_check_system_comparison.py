@@ -73,11 +73,13 @@ def test_check_system_uses_sales_for_selection_and_actual_prizes(
         captured.err,
         [line for line in captured.out.splitlines() if line.startswith("Row 1:")],
         [row[1:4] for row in rows],
+        "*" not in captured.out and "cap" not in captured.out.lower(),
     ) == (
         0,
         "",
         ["Row 1: X111111111111 0.50 33.50"] if selected else [],
         [[estimate, "25", "7"] for estimate in estimates],
+        True,
     )
 
 

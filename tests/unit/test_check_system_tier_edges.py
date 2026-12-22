@@ -12,71 +12,62 @@ from tests.cli_harness import run_main
 
 
 @pytest.mark.parametrize(
-    ("realized_share", "sales", "tier", "expected_row", "above_pool"),
+    ("realized_share", "sales", "tier", "expected_row"),
     [
         (
             "100",
             Decimal("10000"),
             PublishedPrize(Decimal("25"), 7),
             ["12", "N/A", "25", "7"],
-            False,
         ),
         (
             "99.35",
             Decimal("10000"),
             PublishedPrize(Decimal("25"), 7),
             ["12", "15", "25", "7"],
-            False,
         ),
         (
             "99.34",
             Decimal("10000"),
             PublishedPrize(Decimal("25"), 7),
             ["12", "0", "25", "7"],
-            False,
         ),
         (
             "99.35",
             Decimal("10"),
             PublishedPrize(Decimal("25"), 7),
-            ["12", "0", "25", "7", "*"],
-            True,
+            ["12", "0", "25", "7"],
         ),
         (
             "99.35",
             Decimal("10000"),
             PublishedPrize(Decimal("25"), 7),
             ["12", "15", "25", "7"],
-            False,
         ),
         (
             "99.35",
             Decimal("10000"),
             PublishedPrize(None, 7),
             ["12", "15", "N/A", "7"],
-            False,
         ),
-        ("99.35", Decimal("10000"), None, ["12", "15", "N/A", "N/A"], False),
+        ("99.35", Decimal("10000"), None, ["12", "15", "N/A", "N/A"]),
         (
             "99.35",
             Decimal("10000"),
             PublishedPrize(Decimal("0"), 0),
             ["12", "15", "N/A", "0"],
-            False,
         ),
         (
             "99.35",
             Decimal("10000"),
             PublishedPrize(Decimal("0"), 7),
             ["12", "15", "0", "7"],
-            False,
         ),
         (
             "99.35",
             Decimal("10000"),
             PublishedPrize(Decimal("136.50"), 7),
             ["12", "15", "136.50", "7"],
-            False,
         ),
     ],
     ids=[
@@ -93,7 +84,7 @@ from tests.cli_harness import run_main
     ],
 )
 def test_check_system_renders_prize_tier_edge_conditions(  # noqa: PLR0913 (case inputs and expected output)
-    realized_share, sales, tier, expected_row, above_pool, capsys
+    realized_share, sales, tier, expected_row, capsys
 ):
     dependencies = _dependencies(realized_share, sales, tier)
 
@@ -110,12 +101,10 @@ def test_check_system_renders_prize_tier_edge_conditions(  # noqa: PLR0913 (case
         exit_code,
         captured.err,
         row,
-        "cap" in captured.out.lower() and "not capped" not in captured.out.lower(),
     ) == (
         0,
         "",
         expected_row,
-        above_pool,
     )
 
 

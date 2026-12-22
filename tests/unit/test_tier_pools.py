@@ -1,4 +1,4 @@
-"""Sales cap tier payments and flags identify reductions."""
+"""Sales cap tier payments at available tier pools."""
 
 from dataclasses import replace
 from decimal import Decimal
@@ -12,7 +12,7 @@ from stryktips.system_selection import select_rows
 from tests.builders import make_draw, make_match
 
 
-def test_payout_of_exactly_the_available_pool_does_not_trigger_a_warning():
+def test_payout_of_exactly_the_available_pool():
     match = make_match(
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
         svenska_folket=SvenskaFolket(Decimal("99.9936"), Decimal("0.0064"), Decimal(0)),
@@ -23,19 +23,19 @@ def test_payout_of_exactly_the_available_pool_does_not_trigger_a_warning():
 
     # 1 / .000064 = 15625, so the 12-correct payout is the entire pool.
     assert selection is not None
-    assert not selection.rows[0].above_pool
+    assert selection.rows[0].profit == pytest.approx(151.34375)
 
 
 @pytest.mark.parametrize(
-    ("sales", "affected", "profit", "valuation", "prize"),
+    ("sales", "profit", "valuation", "prize"),
     [
-        (199, True, 0.94025, 43.33225, Fraction(7761, 400)),
-        (200, False, 0.95, 43.55, Fraction(39, 2)),
-        (201, False, 0.95, 43.55, Fraction(39, 2)),
+        (199, 0.94025, 43.33225, Fraction(7761, 400)),
+        (200, 0.95, 43.55, Fraction(39, 2)),
+        (201, 0.95, 43.55, Fraction(39, 2)),
     ],
 )
-def test_qualification_warning_compares_payout_to_known_pool(  # noqa: PLR0915
-    sales, affected, profit, valuation, prize
+def test_qualification_compares_payout_to_known_pool(  # noqa: PLR0915
+    sales, profit, valuation, prize
 ):
     match = make_match(
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
@@ -49,11 +49,11 @@ def test_qualification_warning_compares_payout_to_known_pool(  # noqa: PLR0915
     # The 12-correct payout is .0975 / .005 = 19.50, the pool at sales of 200.
     assert selection is not None
     row = selection.rows[0]
-    assert (row.picks, row.above_pool) == ("X", affected)
+    assert row.picks == "X"
     assert row.profit == pytest.approx(profit)
     assert row.valuation == pytest.approx(valuation)
     tier = next(tier for tier in comparison.tiers if tier.correct == 12)
-    assert (tier.estimate, tier.above_pool) == (prize, affected)
+    assert tier.estimate == prize
 
 
 @pytest.mark.parametrize(
@@ -77,11 +77,11 @@ def test_prize_floor_agrees_for_selection_and_comparison(share, prize, qualifies
     assert bool(selection.rows) is qualifies
     if qualifies:
         row = selection.rows[0]
-        assert (row.picks, row.above_pool) == ("X", False)
+        assert row.picks == "X"
         assert row.profit == pytest.approx(0.5)
         assert row.valuation == pytest.approx(33.5)
     tier = next(tier for tier in comparison.tiers if tier.correct == 12)
-    assert (tier.estimate, tier.above_pool) == (prize, False)
+    assert tier.estimate == prize
 
 
 def _comparison_draw(draw: Draw) -> Draw:
