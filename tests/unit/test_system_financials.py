@@ -154,3 +154,21 @@ def test_system_forecast_return_rounds_exact_half_percentage_point():
 
     # A home result has probability 0.1 and pays 20.5725 kr; the return is 105.725%.
     assert f"{summary.forecast_10_12.return_on_cost:.2%}" == "105.72%"
+
+
+def test_unknown_13_forecast_preserves_known_10_to_12_financials():
+    match = make_match(
+        odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
+        svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal(".65"), Decimal(0)),
+    )
+    draw = replace(make_draw(matches=[match]), sales=Decimal(200))
+    systems = compare_systems(draw, Decimal(0), 2)
+    assert isinstance(systems, SystemComparison)
+    assert tuple(row.picks for row in systems.profit.rows) == ("X", "2")
+
+    summary = summarize_financials(systems.profit, SystemSettlement((), False))
+
+    assert (summary.forecast_10_13, summary.forecast_10_12) == (
+        FinancialFigures(None, None, None),
+        FinancialFigures(3.0, 1.0, 0.5),
+    )
