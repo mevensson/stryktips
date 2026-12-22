@@ -1,6 +1,7 @@
 """Render selected Rows and their forecasts and historical settlements."""
 
 from decimal import Decimal
+from fractions import Fraction
 
 from stryktips.prize_comparison import PrizeComparison
 from stryktips.system_financials import FinancialFigures
@@ -111,5 +112,5 @@ def _format_financials(label: str, figures: FinancialFigures, cost: Decimal) -> 
     )
 
 
-def _money(amount: float | Decimal | None) -> str:
+def _money(amount: float | Decimal | Fraction | None) -> str:
     return "N/A" if amount is None else f"{amount:.2f} kr"

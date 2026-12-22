@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 
 from stryktips.system_replay import SystemSettlement
 from stryktips.system_selection import Selection
@@ -9,9 +10,9 @@ from stryktips.system_selection import Selection
 
 @dataclass(frozen=True)
 class FinancialFigures:
-    gross: float | Decimal | None
-    net: float | Decimal | None
-    return_on_cost: float | Decimal | None
+    gross: float | Decimal | Fraction | None
+    net: float | Decimal | Fraction | None
+    return_on_cost: float | Decimal | Fraction | None
 
 
 @dataclass(frozen=True)
@@ -40,14 +41,15 @@ def summarize_financials(
 
 
 def _forecast_figures(
-    tiers: dict[int, float | None], cost: Decimal, included: range
+    tiers: dict[int, float | Fraction | None], cost: Decimal, included: range
 ) -> FinancialFigures:
     amounts = [tiers.get(tier) for tier in included]
     if any(amount is None for amount in amounts):
         return FinancialFigures(None, None, None)
     gross = sum(amount for amount in amounts if amount is not None)
-    net = gross - float(cost)
-    return FinancialFigures(gross, net, net / float(cost) if cost else None)
+    row_cost = Fraction(cost) if isinstance(gross, Fraction) else float(cost)
+    net = gross - row_cost
+    return FinancialFigures(gross, net, net / row_cost if cost else None)
 
 
 def _historical_figures(

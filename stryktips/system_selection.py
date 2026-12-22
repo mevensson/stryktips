@@ -32,7 +32,7 @@ class TierForecast(NamedTuple):
     correct: int
     hit_probability: float
     expected_rows: float
-    gross: float | None
+    gross: float | Fraction | None
 
 
 @dataclass(frozen=True)
@@ -133,9 +133,7 @@ def _assemble_system(
         _construct_rows(rows, pricing.values, pricing.forecasts, sales),
         len(pricing.ordered),
         count,
-        _system_tier_forecasts(
-            rows, pricing.result_probability, pricing.tier_values, neighborhoods
-        ),
+        _system_tier_forecasts(rows, pricing, neighborhoods, sales),
     )
 
 
@@ -177,11 +175,12 @@ def _price_and_rank(
 
 def _system_tier_forecasts(
     rows: npt.NDArray[np.intp],
-    probability: FloatArray,
-    tier_values: list[FloatArray],
+    pricing: _PricingAndRanking,
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    sales: Decimal,
 ) -> tuple[TierForecast, ...]:
-    flat_probability = probability.ravel()
+    probability = pricing.result_probability
+    tier_values = pricing.tier_values
     covered, counts = _tier_hits(rows, probability, neighborhoods, len(tier_values))
     forecasts: list[TierForecast] = []
     for tier in range(10, 14):
@@ -193,12 +192,49 @@ def _system_tier_forecasts(
         forecasts.append(
             TierForecast(
                 tier,
-                float(np.sum(flat_probability[covered[misses]])),
+                float(np.sum(probability.ravel()[covered[misses]])),
                 counts[misses],
                 None if np.isnan(gross) else gross,
             )
         )
-    return tuple(forecasts)
+    return _exact_forecasts_near_half_cent(forecasts, rows, pricing.forecasts, sales)
+
+
+def _exact_forecasts_near_half_cent(
+    forecasts: list[TierForecast],
+    rows: npt.NDArray[np.intp],
+    match_forecasts: list[MatchForecast],
+    sales: Decimal,
+) -> tuple[TierForecast, ...]:
+    exact_tiers = {
+        forecast.correct
+        for forecast in forecasts
+        if forecast.gross is not None and _near_half_cent(float(forecast.gross))
+    }
+    for lower, upper in ((10, 13), (10, 12)):
+        included = [f for f in forecasts if lower <= f.correct <= upper]
+        if all(f.gross is not None for f in included) and _near_half_cent(
+            sum(float(f.gross) for f in included if f.gross is not None)
+        ):
+            exact_tiers.update(f.correct for f in included)
+    return tuple(
+        forecast._replace(
+            gross=sum(
+                (
+                    _exact_signature_tier(
+                        _row_signature(int(row), match_forecasts),
+                        sales,
+                        13 - forecast.correct,
+                    )
+                    for row in rows
+                ),
+                start=Fraction(0),
+            )
+        )
+        if forecast.correct in exact_tiers
+        else forecast
+        for forecast in forecasts
+    )
 
 
 def _tier_hits(
@@ -558,6 +594,12 @@ def _match_codes(forecasts: list[MatchForecast]) -> npt.NDArray[np.intp]:
 def _exact_profit(
     index: int, forecasts: list[MatchForecast], sales: Decimal
 ) -> Fraction:
+    return _exact_signature_gross(_row_signature(index, forecasts), sales) - 1
+
+
+def _row_signature(
+    index: int, forecasts: list[MatchForecast]
+) -> tuple[MatchForecast, ...]:
     # Put the chosen pick first so equivalent Rows share a cached valuation.
     picks = np.unravel_index(index, (3,) * len(forecasts))
     signature = tuple(
@@ -566,7 +608,7 @@ def _exact_profit(
             for pick, pairs in zip(picks, forecasts, strict=True)
         )
     )
-    return _exact_signature_gross(signature, sales) - 1
+    return signature
 
 
 @lru_cache(maxsize=4096)
@@ -574,17 +616,29 @@ def _exact_signature_gross(
     signature: tuple[MatchForecast, ...], sales: Decimal
 ) -> Fraction:
     # Only finite candidates reach this point: unpriceable Rows are already NaN.
+    return sum(
+        (
+            _exact_signature_tier(signature, sales, misses)
+            for misses in range(1, min(3, len(signature)) + 1)
+        ),
+        start=Fraction(0),
+    )
+
+
+@lru_cache(maxsize=16384)
+def _exact_signature_tier(
+    signature: tuple[MatchForecast, ...], sales: Decimal, misses: int
+) -> Fraction:
     gross = Fraction(0)
-    for misses in range(1, min(3, len(signature)) + 1):
-        for axes in combinations(range(len(signature)), misses):
-            for choices in product((1, 2), repeat=misses):
-                result = [match[0] for match in signature]
-                for axis, choice in zip(axes, choices, strict=True):
-                    result[axis] = signature[axis][choice]
-                probability = prod((p for _, p in result), start=Fraction(1))
-                if probability:
-                    prize = _exact_prize(tuple(s for s, _ in result), misses, sales)
-                    gross += probability * prize
+    for axes in combinations(range(len(signature)), misses):
+        for choices in product((1, 2), repeat=misses):
+            result = [match[0] for match in signature]
+            for axis, choice in zip(axes, choices, strict=True):
+                result[axis] = signature[axis][choice]
+            probability = prod((p for _, p in result), start=Fraction(1))
+            if probability:
+                prize = _exact_prize(tuple(s for s, _ in result), misses, sales)
+                gross += probability * prize
     return gross
 
 
