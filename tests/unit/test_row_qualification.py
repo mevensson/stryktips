@@ -116,6 +116,17 @@ def test_cap_below_floor_prevents_qualification():
     assert report == "System unavailable: 0 qualifying Rows; 2 requested."
 
 
+def test_unpriceable_13_correct_is_displayed_as_na():
+    draw = _draw()
+
+    report = format_selection(select_rows(draw, Decimal("0.50"), 2))
+
+    assert report.splitlines()[1:3] == [
+        "Row 1: X 0.50 33.50",
+        "Row 2: 2 0.50 N/A",
+    ]
+
+
 def test_exact_half_cent_profit_at_minimum_displays_rounded_up():
     match = make_match(
         odds=Odds(Decimal(2797), Decimal(406), Decimal(406)),
@@ -157,6 +168,7 @@ def test_unpriceable_11_correct_prevents_qualification_despite_12_correct_profit
 
     assert selection is not None
     assert selection.qualifying_count == 1
+    assert [row.picks for row in selection.rows] == ["X1"]
 
 
 def test_selection_requires_public_shares_even_when_odds_are_available():
