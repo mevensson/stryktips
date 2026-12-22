@@ -1,0 +1,51 @@
+"""Historical scoring must be independent of pre-close System forecasts."""
+
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+
+from stryktips.dependencies import Dependencies
+from stryktips.models import DrawResult, Odds, PublishedPrize, SvenskaFolket
+from tests.builders import make_dependencies, make_draw, make_match
+from tests.cli_harness import run_main
+
+
+@pytest.mark.parametrize(("home_score", "prize"), [(1, 0), (0, 0), (1, 100000)])
+def test_forecast_weights_both_missed_outcomes_independently_of_history(
+    home_score, prize, capsys
+):
+    dependencies = _historical_draw(home_score, prize)
+
+    run_main(
+        dependencies,
+        ["check-system", "--draw", "1", "--min-profit", "0", "--rows", "1"],
+    )
+    output = capsys.readouterr().out
+
+    # Condition on Match 1 (probabilities .5/.3/.2, public shares .6/.1/.3).
+    # For m misses among the last 12, probability C(12,m)/2**12, public hits
+    # are Bin(12-m,.2) + Bin(m,.4) plus the first Match's Bernoulli trial.
+    # Expected tier payments: 75.218409, 228.698510, 2095.862993, 46491.622925.
+    assert "Row 1: X222222222222 2398.78 48891.40" in output
+
+
+def _historical_draw(home_score: int, prize: int) -> Dependencies:
+    first = make_match(
+        home_score=home_score,
+        odds=Odds(Decimal(6), Decimal(10), Decimal(15)),
+        svenska_folket=SvenskaFolket(Decimal(60), Decimal(10), Decimal(30)),
+    )
+    rest = [
+        make_match(
+            event_number=number,
+            odds=Odds(Decimal(4), Decimal(4), Decimal(2)),
+            svenska_folket=SvenskaFolket(Decimal(40), Decimal(40), Decimal(20)),
+        )
+        for number in range(2, 14)
+    ]
+    result = DrawResult({12: PublishedPrize(Decimal(prize), 1)})
+    return replace(
+        make_dependencies(draws={1: make_draw(matches=[*rest, first])}),
+        fetch_draw_result=lambda number: result,
+    )

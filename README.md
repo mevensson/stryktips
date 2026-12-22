@@ -1,13 +1,14 @@
 # stryktips
 
 Use `fetch` to display a Stryktipset draw, `check-odds` to report Prediction
-Quality over a period, or `check-system` to compare estimated and published
-prizes for one draw. All three commands use data from the Svenska Spel API.
+Quality over a period, or `check-system` to rank rows and compare estimated
+and published prizes for one draw. All three commands use data from the Svenska Spel API.
 
 ## Prerequisites
 
 - Python 3.14+
 - [requests](https://pypi.org/project/requests/)
+- [NumPy](https://numpy.org/)
 
 ## Running
 
@@ -22,7 +23,7 @@ python stryktips.py check-odds --start-draw 4881 --end-draw 4884
 Without Nix:
 
 ```bash
-pip install requests
+pip install requests numpy
 python stryktips.py fetch --date 2025-05-10
 python stryktips.py fetch --week 2025.19
 python stryktips.py check-odds --start-date 2025-05-10
@@ -67,9 +68,32 @@ python stryktips.py check-system --draw 4900 --min-profit 0.50 --rows 100
 
 Choose one `fetch` selector and supply both `--min-profit` (a finite,
 nonnegative decimal amount in kr per row) and `--rows` (a positive integer).
-These parameters are reserved for future System selection. The current report
-selects no rows, so changing either value leaves the comparison unchanged.
 Period bounds and `--sigma` are unavailable.
+
+The example requests 100 distinct rows with at least 0.50 kr expected profit
+each from exactly 10, 11 and 12 correct. That requires 1.50 kr expected gross
+winnings after allowing for the 1 kr stake. Profit must be positive even when
+`--min-profit 0` is used. Rows rank by decreasing profit, breaking ties in
+match order with `1` before `X` before `2`. **RowValuation** shows expected
+gross winnings including 13 correct. The 13-correct prize never affects rank
+or qualification. Both amounts are displayed to two decimal places. Ranking
+and qualification use the amounts before display rounding.
+
+For each possible result, the forecast multiplies the 13 outcome probabilities
+derived from archived `startOdds`. It estimates each prize from `svenskaFolket`
+for the entire result, including matches the row misses. We cannot verify
+whether these archived values were available when a player had to decide.
+The actual scores and published prizes feed the separate historical comparison.
+
+The command explains why it cannot build a system if odds or public shares
+are missing, a match was unplayed or decided by lottery, or too few rows
+qualify. It keeps both the requested size and the profit threshold fixed.
+
+An asterisk beside a selected row means it would fail qualification if
+payments above the available tier pool were omitted. The forecast includes
+those payments in full. A zero public hit fraction makes that payment
+unknown. If it affects 10–12 correct, the row cannot qualify. If it affects
+only 13 correct, the row can qualify and its RowValuation reads `N/A`.
 
 ### `check-odds`
 
@@ -272,7 +296,8 @@ For each match, `check-system` uses the public percentage that picked the
 actual outcome. Assuming independent picks across all 13 matches, it estimates
 the fraction of public rows in each tier. For a 1 kr row, divide 65% of 1 kr
 times the tier share (25%, 12%, 15%, 40% respectively) by that fraction.
-The remaining 8% goes to the fund. No football forecast or odds are needed.
+The remaining 8% goes to the fund. This comparison can still run when
+missing odds prevent System selection.
 
 A zero fraction means the prize cannot be estimated. Estimates below 15 kr
 pay zero; exactly 15 kr pays. When sales are known, the report flags estimates

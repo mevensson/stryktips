@@ -38,6 +38,8 @@ from stryktips.resolution import (
     resolve_end,
 )
 from stryktips.resolver import DrawNotFound
+from stryktips.selection_format import format_selection
+from stryktips.system_selection import select_rows
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
@@ -55,6 +57,8 @@ class _ParsedArgs(argparse.Namespace):
     end_date: str | None
     end_week: str | None
     sigma: Decimal | None
+    min_profit: Decimal
+    rows: int
 
 
 def create_dependencies(
@@ -137,11 +141,11 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Compare estimated and published prizes for a Draw",
+        help="Rank Rows and compare estimated and published prizes for a Draw",
         allow_abbrev=False,
         description=(
-            "Compare estimated and published prizes for a Draw. "
-            "System selection parameters are reserved for future use."
+            "Rank distinct Rows by expected profit from 10–12 correct after "
+            "the 1 kr stake. Compare estimated and published prizes for the Draw."
         ),
     )
     _add_system_arguments(system)
@@ -154,7 +158,8 @@ def _add_system_arguments(system: argparse.ArgumentParser) -> None:
         "--min-profit",
         required=True,
         type=_parse_min_profit,
-        help="Minimum expected profit per Row in kronor (finite nonnegative decimal)",
+        help="Minimum profit in kr (finite nonnegative decimal); "
+        "expected profit must always be positive",
     )
     system.add_argument(
         "--rows",
@@ -351,7 +356,10 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
         )
     else:
         _compare_draw_prizes(
-            _required_selector(args.draw, args.date, args.week), dependencies
+            _required_selector(args.draw, args.date, args.week),
+            dependencies,
+            args.min_profit,
+            args.rows,
         )
     return 0
 
@@ -365,11 +373,17 @@ def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
     print(joined)  # noqa: T201
 
 
-def _compare_draw_prizes(selector: DrawSelector, dependencies: Dependencies) -> None:
+def _compare_draw_prizes(
+    selector: DrawSelector,
+    dependencies: Dependencies,
+    minimum: Decimal,
+    count: int,
+) -> None:
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
     print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
+    print(format_selection(select_rows(draw, minimum, count)))  # noqa: T201
 
 
 def _run_report(

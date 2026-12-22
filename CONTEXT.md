@@ -1,14 +1,16 @@
 # Stryktips
 
-A CLI tool that fetches and displays Swedish Stryktipset match data, with a planned valuation engine to compute expected values of betting rows.
+A CLI tool that displays Swedish Stryktipset match data and estimates the value of betting Rows.
 
 The CLI requires a command and full long-option names. `fetch` displays one
 **Draw** selected by number, date or ISO week. `check-odds` reports **Prediction
 Quality** over a **Period** with one start bound and at most one end bound.
 Without an end bound, the Period ends at the latest Draw dated on or before today.
 `check-system` uses a single `fetch` selector to compare estimated and published
-prizes per **Row** for the actual result. It requires `--min-profit` and `--rows`
-for future **System** selection. Neither affects prize sharing.
+prizes per **Row** for the actual result. It also selects exactly `--rows`
+distinct **Qualifying Rows** ranked by **Expected Profit from 10–12**, using
+`--min-profit` as the minimum. Forecasts use archived `startOdds` and
+`svenskaFolket`; their availability at decision time is uncertain.
 There is no compatibility period: `--draw 4900` becomes `fetch --draw 4900`,
 and `--start-draw 4900` becomes `check-odds --start-draw 4900`.
 When only the command is missing, the CLI suggests which command to insert
@@ -45,7 +47,7 @@ _Avoid_: Prize pool, vinstgrupp
 
 **Public hit fraction**:
 The estimated fraction of public Rows with exactly the number of correct picks
-for a PrizeTier, given the actual result. Each Match contributes the public
+for a PrizeTier, given a particular result. Each Match contributes the public
 share of its realized pick as an independent hit probability.
 
 **RowValuation**:
