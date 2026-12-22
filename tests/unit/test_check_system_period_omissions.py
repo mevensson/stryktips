@@ -1,0 +1,131 @@
+"""CLI accounting for unavailable Period prize comparisons."""
+
+from dataclasses import replace
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+from stryktips.models import DatepickerEntry, DrawResult, PublishedPrize, SvenskaFolket
+from tests.builders import make_dependencies, make_draw, make_match
+from tests.cli_harness import run_main
+
+
+def test_check_system_period_reports_omissions_and_retains_available_pairs(capsys):  # noqa: PLR0915 - complete CLI journey
+    start = date(2025, 5, 1)
+    entries = [
+        DatepickerEntry(date=start + timedelta(days=index), draw_number=4900 + index)
+        for index in range(6)
+    ]
+    draws = {}
+    for index, entry in enumerate(entries):
+        share = Decimal(("99.34", "99.35", "99.35", "100", "99.35", "99.35")[index])
+        matches = [
+            make_match(
+                event_number=number,
+                home_score=None if index == 4 and number == 1 else 1,
+                svenska_folket=SvenskaFolket(
+                    share if number == 13 else Decimal(100),
+                    100 - share if number == 13 else Decimal(0),
+                    Decimal(0),
+                ),
+                odds=None,
+            )
+            for number in range(1, 14)
+        ]
+        draws[entry.draw_number] = replace(
+            make_draw(
+                draw_number=entry.draw_number,
+                matches=matches,
+                reg_close_time=datetime.combine(entry.date, datetime.min.time()),
+            ),
+            sales=(None if index == 2 else Decimal(10 if index == 1 else 10000)),
+        )
+    results = {
+        4900: DrawResult(
+            {12: PublishedPrize(Decimal(0), 7), 13: PublishedPrize(Decimal(20), None)}
+        ),
+        4901: DrawResult(
+            {12: PublishedPrize(Decimal(25), 7), 13: PublishedPrize(Decimal(0), 0)}
+        ),
+        4902: DrawResult(
+            {12: PublishedPrize(Decimal(25), 7), 13: PublishedPrize(Decimal(25), 7)}
+        ),
+        4903: DrawResult(
+            {12: PublishedPrize(None, 7), 13: PublishedPrize(Decimal(0), 7)}
+        ),
+        4904: DrawResult({}),
+    }
+    fetched: list[int] = []
+    result_calls: list[int] = []
+    months: list[tuple[int, int]] = []
+    diagnostics: list[str] = []
+
+    def fetch_result(number: int) -> DrawResult:
+        result_calls.append(number)
+        if number == 4905:
+            raise ValueError("Result for Draw 4905 is unavailable")
+        return results[number]
+
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): entries},
+            draws=draws,
+            today=entries[-1].date,
+            fetched=fetched,
+            month_calls=months,
+            diagnostics=diagnostics,
+        ),
+        fetch_draw_result=fetch_result,
+    )
+
+    exit_code = run_main(
+        dependencies,
+        [
+            "check-system",
+            "--start-date",
+            "2025-05-01",
+            "--min-profit",
+            "0",
+            "--rows",
+            "1",
+        ],
+    )
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.err, fetched, result_calls, months) == (
+        0,
+        "",
+        list(range(4900, 4906)),
+        list(range(4900, 4906)),
+        [(2025, 5), (2025, 5)],
+    )
+    assert "Draws collected: 6" in captured.out
+    assert [
+        line.split()[:4]
+        for line in captured.out.splitlines()
+        if line.strip().startswith(("10 ", "11 ", "12 ", "13 "))
+    ] == [
+        ["10", "0", "N/A", "N/A"],
+        ["11", "0", "N/A", "N/A"],
+        ["12", "2", "0", "12"],
+        ["13", "1", "2,600", "0"],
+    ]
+    report = "\n".join([captured.out, *diagnostics]).lower()
+    assert all(
+        reason in report
+        for reason in (
+            "4904",
+            "unplayed",
+            "4905",
+            "unavailable",
+            "missing sales",
+            "zero hit fraction",
+            "published",
+            "winners",
+            "omitted",
+        )
+    )
+    assert "2 draws omitted" in report
+    assert all(
+        line in report
+        for line in ("10: 6 omitted", "11: 6 omitted", "12: 4 omitted", "13: 5 omitted")
+    )
