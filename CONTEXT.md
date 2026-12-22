@@ -7,9 +7,14 @@ The CLI requires a command and full long-option names. `fetch` displays one
 Quality** over a **Period** with one start bound and at most one end bound.
 Without an end bound, the Period ends at the latest Draw dated on or before today.
 `check-system` uses a single `fetch` selector to compare estimated and published
-prizes per **Row** for the actual result. It also selects exactly `--rows`
-distinct **Qualifying Rows** ranked by **Expected Profit from 10–12**, using
-`--min-profit` as the minimum. Forecasts use archived `startOdds`,
+prizes per **Row** for the actual result. It compares two **Systems** of
+exactly `--rows` distinct **Qualifying Rows** each, using `--min-profit`
+as the common minimum. The highest-profit System ranks by **Expected Profit
+from 10–12**. The greedy System starts empty and adds the Row with the
+greatest increase in **System Payout Probability**, favoring higher Expected
+Profit from 10–12 on ties. Both break remaining ties in `1`, `X`, `2` order
+by Match. Greedy selection has no guarantee of a global optimum.
+Forecasts use archived `startOdds`,
 `svenskaFolket` and `currentNetSale`. Final sales can introduce hindsight
 bias because sales accumulate until close. Scores and published prizes
 are used only for the historical comparison on eligible Draws.
@@ -76,7 +81,7 @@ A Row whose Expected Profit from 10–12 is positive and at least the chosen min
 The probability that at least one Row in a System has exactly the number of correct predictions for a given PrizeTier. A System can hit several PrizeTiers in the same Draw.
 
 **System Payout Probability**:
-The probability that at least one Row in a System receives money, even if the total payout is less than the cost of the System. A result with 10 or more correct predictions can still pay nothing.
+The probability that at least one Row in a System receives money, even if the total payout is less than the cost of the System. Count a result once across all paying Rows and PrizeTiers (10–13). A result with 10 or more correct predictions can still pay nothing.
 
 **svenskaFolket**:
 The public betting distribution for a Match, expressed as percentages for 1, X, and 2.

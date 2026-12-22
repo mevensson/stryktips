@@ -1,6 +1,24 @@
 from stryktips import main
 
 
+def test_check_system_compares_equal_budgets_for_draw_4900(svenska_spel, capsys):
+    args = ["check-system", "--draw", "4900", "--min-profit", "0.50", "--rows", "3"]
+
+    exit_code = main(args)
+    output = capsys.readouterr().out
+
+    assert exit_code == 0
+    profit, greedy = output.split("Greedy System")
+    assert "Highest-profit System" in profit
+    # Enumerating up to three misses per Row gives 6,307 distinct paying
+    # results with total probability 0.0008873510923.
+    assert "System Payout Probability: 0.09%" in profit
+    assert "no guarantee of a global optimum" in greedy
+    for system in (profit, greedy):
+        assert "System Payout Probability:" in system
+        assert system.count("\nRow ") == 3
+
+
 def test_check_system_ranks_requested_rows_for_draw_4900(svenska_spel, capsys):
     args = ["check-system", "--draw", "4900", "--min-profit", "0.50", "--rows", "3"]
 
@@ -9,7 +27,8 @@ def test_check_system_ranks_requested_rows_for_draw_4900(svenska_spel, capsys):
 
     assert exit_code == 0
     assert "cap" not in output.lower()
-    rows = [line.split() for line in output.splitlines() if line.startswith("Row ")]
+    profit = output.partition("Greedy System")[0]
+    rows = [line.split() for line in profit.splitlines() if line.startswith("Row ")]
     # Independently sum the results with one, two or three changed picks
     # for each Row, then add the exact result for the full valuation.
     assert rows == [
@@ -30,7 +49,7 @@ def test_check_system_compares_draw_4900_prizes(svenska_spel, capsys):
     assert svenska_spel == [draw_url, f"{draw_url}/result"]
     assert "Draw 4900" in output
     assert "22X222X1X121X" in output
-    assert output.count("\nRow ") == 100
+    assert output.count("\nRow ") == 200
     assert [
         line.split() for line in output.splitlines() if line.strip()[:1].isdigit()
     ] == [

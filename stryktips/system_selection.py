@@ -1,5 +1,6 @@
 """Evaluate and select Rows using result-weighted exact Hamming shells."""
 
+import heapq
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -31,6 +32,197 @@ class Selection:
     rows: tuple[SelectedRow, ...]
     qualifying_count: int
     requested: int
+
+
+@dataclass(frozen=True)
+class SystemComparison:
+    profit: Selection
+    greedy: Selection
+    profit_probability: float
+    greedy_probability: float
+
+
+def compare_systems(  # noqa: PLR0915
+    draw: Draw, minimum: Decimal, count: int
+) -> SystemComparison | Selection | None:
+    """Compare equal-sized Systems using the same qualifying population."""
+    matches = sorted(draw.matches, key=lambda match: match.event_number)
+    if (
+        any(match.outcome_probability is None for match in matches)
+        or draw.sales is None
+    ):
+        return None
+    public, probabilities = _selection_inputs(matches)
+    result_probability, hits = _accumulate_probabilities(public, probabilities)
+    values = _price_tiers(result_probability, hits, public, draw.sales)
+    forecasts = _zip_forecasts(public, probabilities)
+    profit = values[0] - 1
+    ordered = _rank_exact_rows(profit, minimum, forecasts, count, draw.sales)
+    if len(ordered) < count:
+        return Selection((), len(ordered), count)
+    masks = []
+    bounds = np.zeros_like(result_probability)
+    for misses in range(min(3, len(matches)) + 1):
+        prizes = _tier_prizes(hits[misses], misses, public)
+        mask = (prizes > 0) & (tier_pool(13 - misses, draw.sales) >= MINIMUM_PRIZE)
+        masks.append(mask.ravel())
+        bounds += _shell(result_probability * mask, misses)
+    neighborhoods = _neighborhood_offsets(len(matches))
+    greedy, greedy_probability = _greedy_rows(
+        ordered,
+        bounds.ravel(),
+        result_probability.ravel(),
+        masks,
+        neighborhoods,
+        forecasts,
+        draw.sales,
+        count,
+    )
+    profit_indices = ordered[:count]
+    profit_probability = _system_probability(
+        profit_indices, result_probability.ravel(), masks, neighborhoods, len(matches)
+    )
+    return SystemComparison(
+        Selection(
+            _construct_rows(profit_indices, values, forecasts, draw.sales),
+            len(ordered),
+            count,
+        ),
+        Selection(
+            _construct_rows(greedy, values, forecasts, draw.sales), len(ordered), count
+        ),
+        profit_probability,
+        greedy_probability,
+    )
+
+
+def _neighborhood_offsets(n: int) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]:
+    offsets = []
+    distances = []
+    for distance in range(min(3, n) + 1):
+        for axes in combinations(range(n), distance):
+            for choices in product((1, 2), repeat=distance):
+                digits = [0] * n
+                for axis, choice in zip(axes, choices, strict=True):
+                    digits[axis] = choice
+                offsets.append(digits)
+                distances.append(distance)
+    return np.asarray(offsets, dtype=np.intp), np.asarray(distances, dtype=np.intp)
+
+
+def _paying_results(
+    index: int,
+    masks: list[npt.NDArray[np.bool_]],
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    n: int,
+) -> npt.NDArray[np.intp]:
+    offsets, distances = neighborhoods
+    digits = np.asarray(np.unravel_index(index, (3,) * n))
+    indices = ((offsets + digits) % 3) @ (3 ** np.arange(n - 1, -1, -1))
+    paying = np.zeros(len(indices), dtype=bool)
+    for distance, mask in enumerate(masks):
+        positions = distances == distance
+        paying[positions] = mask[indices[positions]]
+    return indices[paying]
+
+
+def _system_probability(
+    indices: npt.NDArray[np.intp],
+    probability: FloatArray,
+    masks: list[npt.NDArray[np.bool_]],
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    n: int,
+) -> float:
+    covered = np.zeros(len(probability), dtype=bool)
+    for index in indices:
+        covered[_paying_results(int(index), masks, neighborhoods, n)] = True
+    return float(np.sum(probability[covered]))
+
+
+def _greedy_rows(  # noqa: PLR0913, PLR0915
+    ordered: npt.NDArray[np.intp],
+    bounds: FloatArray,
+    probability: FloatArray,
+    masks: list[npt.NDArray[np.bool_]],
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    forecasts: list[MatchForecast],
+    sales: Decimal,
+    count: int,
+) -> tuple[npt.NDArray[np.intp], float]:
+    heap = [(-float(bounds[i]), int(i), -1) for i in ordered]
+    heapq.heapify(heap)
+    covered = np.zeros(len(probability), dtype=bool)
+    selected = []
+    for round_number in range(count):
+        contenders = []
+        best = -1.0
+        while heap:
+            negative, index, stamp = heapq.heappop(heap)
+            bound = -negative
+            if (
+                best >= 0
+                and bound < best
+                and not np.isclose(bound, best, rtol=1e-12, atol=1e-18)
+            ):
+                heapq.heappush(heap, (negative, index, stamp))
+                break
+            if stamp != round_number:
+                results = _paying_results(index, masks, neighborhoods, len(forecasts))
+                gain = float(np.sum(probability[results[~covered[results]]]))
+                heapq.heappush(heap, (-gain, index, round_number))
+                continue
+            best = max(best, bound)
+            contenders.append((bound, index))
+        # Close floating-point gains require exact arithmetic before tie breaks.
+        if len(contenders) == 1:
+            winner = contenders[0][1]
+        else:
+            winner = max(
+                (index for _, index in contenders),
+                key=lambda i: (
+                    _exact_gain(i, covered, masks, neighborhoods, forecasts),
+                    _exact_profit(i, forecasts, sales),
+                    -i,
+                ),
+            )
+        for gain, index in contenders:
+            if index != winner:
+                heapq.heappush(heap, (-gain, index, round_number))
+        selected.append(winner)
+        covered[_paying_results(winner, masks, neighborhoods, len(forecasts))] = True
+    return np.asarray(selected, dtype=np.intp), float(np.sum(probability[covered]))
+
+
+def _exact_gain(
+    index: int,
+    covered: npt.NDArray[np.bool_],
+    masks: list[npt.NDArray[np.bool_]],
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    forecasts: list[MatchForecast],
+) -> Fraction:
+    results = _paying_results(index, masks, neighborhoods, len(forecasts))
+    results = results[~covered[results]]
+    if all(len({p for _, p in match}) == 1 for match in forecasts):
+        return len(results) * prod(
+            (match[0][1] for match in forecasts), start=Fraction(1)
+        )
+    return sum(
+        (
+            prod(
+                (
+                    match[digit][1]
+                    for match, digit in zip(
+                        forecasts,
+                        np.unravel_index(int(result), (3,) * len(forecasts)),
+                        strict=True,
+                    )
+                ),
+                start=Fraction(1),
+            )
+            for result in results
+        ),
+        start=Fraction(0),
+    )
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:

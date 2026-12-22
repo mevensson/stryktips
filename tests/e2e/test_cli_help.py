@@ -32,6 +32,10 @@ def test_check_system_help_lists_draw_selectors_and_selection_parameters():
     assert "10–12" in help_text
     assert "currentNetSale" in help_text
     assert "positive" in help_text
+    text = " ".join(help_text.split()).lower()
+    assert "highest-profit" in text
+    assert "greedy" in text
+    assert "system payout probability" in text
     assert _options(help_text) == [
         "--help",
         "--draw",

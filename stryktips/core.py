@@ -38,8 +38,8 @@ from stryktips.resolution import (
     resolve_end,
 )
 from stryktips.resolver import DrawNotFound
-from stryktips.selection_format import format_selection
-from stryktips.system_selection import select_rows
+from stryktips.selection_format import format_system_comparison
+from stryktips.system_selection import compare_systems
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
@@ -144,7 +144,9 @@ def create_parser() -> argparse.ArgumentParser:
         help="Rank Rows and compare estimated and published prizes for a Draw",
         allow_abbrev=False,
         description=(
-            "Rank distinct Rows by expected profit from 10–12 correct after "
+            "Compare a highest-profit System with a greedy System selected for "
+            "System Payout Probability. Rank distinct Rows by expected profit "
+            "from 10–12 correct after "
             "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
             "available tier pool, which can reduce qualification. "
             "Compare estimated and published prizes for the Draw."
@@ -385,8 +387,8 @@ def _compare_draw_prizes(
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
     print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
-    selection = select_rows(draw, minimum, count)
-    print(format_selection(selection))  # noqa: T201
+    selection = compare_systems(draw, minimum, count)
+    print(format_system_comparison(selection))  # noqa: T201
 
 
 def _run_report(

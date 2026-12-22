@@ -77,7 +77,7 @@ def test_check_system_uses_sales_for_selection_and_actual_prizes(
     ) == (
         0,
         "",
-        ["Row 1: X111111111111 0.50 33.50"] if selected else [],
+        ["Row 1: X111111111111 0.50 33.50"] * 2 if selected else [],
         [[estimate, "25", "7"] for estimate in estimates],
         True,
     )

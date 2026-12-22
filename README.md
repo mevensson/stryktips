@@ -73,11 +73,27 @@ Period bounds and `--sigma` are unavailable.
 The example requests 100 distinct rows with at least 0.50 kr expected profit
 each from exactly 10, 11 and 12 correct. That requires 1.50 kr expected gross
 winnings after allowing for the 1 kr stake. Profit must be positive even when
-`--min-profit 0` is used. Rows rank by decreasing profit, breaking ties in
-match order with `1` before `X` before `2`. **RowValuation** shows expected
-gross winnings including 13 correct. The 13-correct prize never affects rank
-or qualification. Both amounts are displayed to two decimal places. Ranking
-and qualification use the amounts before display rounding.
+`--min-profit 0` is used. The command builds two systems from the same
+qualifying rows, each costing 100 kr in this example:
+
+- **Highest-profit System** takes the rows with the highest expected profit
+  from 10–12 correct.
+- **Greedy System** starts empty. Each step adds the unused qualifying row
+  that increases the chance of any payment from 10–13 correct the most.
+  Equal increases favor higher expected profit from 10–12. Greedy selection
+  has no guarantee of a global optimum.
+
+Both strategies break remaining ties in match order with `1` before `X`
+before `2`. **System Payout Probability** counts each possible result once
+if at least one row pays, even if several rows pay or the payout falls short
+of the stake. Unpaid hits add nothing. For example, if two rows each pay
+on 4% of results by probability and overlap on 1%, the system pays with
+probability 7%.
+
+**RowValuation** shows expected gross winnings including 13 correct. A
+13-correct prize can affect greedy selection but never qualification or
+profit ranking. Both amounts are displayed to two decimal places. Selection
+uses the amounts before display rounding.
 
 For each possible result, the forecast multiplies the 13 outcome probabilities
 derived from archived `startOdds`. It estimates each prize from `svenskaFolket`
@@ -92,7 +108,8 @@ are missing, a match was unplayed or decided by lottery, or too few rows
 qualify. It keeps both the requested size and the profit threshold fixed.
 
 Capping payments for 10–12 correct can change rank or prevent qualification.
-A cap affecting only 13 correct reduces RowValuation alone.
+A cap affecting only 13 correct can reduce RowValuation and, if it prevents
+payment, change System Payout Probability.
 Missing sales prevent selection and leave estimates unavailable; known zero
 sales mean empty pools. A zero public hit fraction makes that payment
 unknown. If it affects 10–12 correct, the row cannot qualify. If it affects
