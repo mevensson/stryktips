@@ -139,3 +139,18 @@ def test_system_forecast_rounds_exact_half_cent_like_selected_row():
         "2.14",
         "1.14",
     )
+
+
+def test_system_forecast_return_rounds_exact_half_percentage_point():
+    match = make_match(
+        odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
+        svenska_folket=SvenskaFolket(Decimal("99.8"), Decimal(".1"), Decimal(".1")),
+    )
+    draw = replace(make_draw(matches=[match]), sales=Decimal(211))
+    systems = compare_systems(draw, Decimal(0), 1)
+    assert isinstance(systems, SystemComparison)
+
+    summary = summarize_financials(systems.profit, SystemSettlement((), False))
+
+    # A home result has probability 0.1 and pays 20.5725 kr; the return is 105.725%.
+    assert f"{summary.forecast_10_12.return_on_cost:.2%}" == "105.72%"
