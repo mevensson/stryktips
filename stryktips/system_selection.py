@@ -7,6 +7,7 @@ from fractions import Fraction
 from functools import lru_cache
 from itertools import combinations, product
 from math import prod
+from typing import NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -27,12 +28,19 @@ class SelectedRow:
     valuation: float | Fraction | None
 
 
+class TierForecast(NamedTuple):
+    correct: int
+    hit_probability: float
+    expected_rows: float
+    gross: float | None
+
+
 @dataclass(frozen=True)
 class Selection:
     rows: tuple[SelectedRow, ...]
     qualifying_count: int
     requested: int
-    tier_forecasts: tuple[tuple[int, float, float, float | None], ...] = ()
+    tier_forecasts: tuple[TierForecast, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -41,6 +49,16 @@ class SystemComparison:
     greedy: Selection
     profit_probability: float
     greedy_probability: float
+
+
+@dataclass(frozen=True)
+class _PricingAndRanking:
+    result_probability: FloatArray
+    hits: list[FloatArray]
+    values: tuple[FloatArray, FloatArray]
+    tier_values: list[FloatArray]
+    forecasts: list[MatchForecast]
+    ordered: npt.NDArray[np.intp]
 
 
 def compare_systems(  # noqa: PLR0915
@@ -54,48 +72,55 @@ def compare_systems(  # noqa: PLR0915
     ):
         return None
     public, probabilities = _selection_inputs(matches)
-    result_probability, hits, values, tier_values, forecasts, ordered = _price_and_rank(
-        public, probabilities, draw.sales, minimum, count
-    )
-    if len(ordered) < count:
-        return Selection((), len(ordered), count)
+    pricing = _price_and_rank(public, probabilities, draw.sales, minimum, count)
+    if len(pricing.ordered) < count:
+        return Selection((), len(pricing.ordered), count)
     masks = []
-    bounds = np.zeros_like(result_probability)
+    bounds = np.zeros_like(pricing.result_probability)
     for misses in range(min(3, len(matches)) + 1):
-        prizes = _tier_prizes(hits[misses], misses, public)
+        prizes = _tier_prizes(pricing.hits[misses], misses, public)
         mask = (prizes > 0) & (tier_pool(13 - misses, draw.sales) >= MINIMUM_PRIZE)
         masks.append(mask.ravel())
-        bounds += _shell(result_probability * mask, misses)
+        bounds += _shell(pricing.result_probability * mask, misses)
     neighborhoods = _neighborhood_offsets(len(matches))
     greedy, greedy_probability = _greedy_rows(
-        ordered,
+        pricing.ordered,
         bounds.ravel(),
-        result_probability.ravel(),
+        pricing.result_probability.ravel(),
         masks,
         neighborhoods,
-        forecasts,
+        pricing.forecasts,
         draw.sales,
         count,
     )
-    profit_indices = ordered[:count]
+    profit_indices = pricing.ordered[:count]
     profit_probability = _system_probability(
-        profit_indices, result_probability.ravel(), masks, neighborhoods, len(matches)
+        profit_indices,
+        pricing.result_probability.ravel(),
+        masks,
+        neighborhoods,
+        len(matches),
     )
     return SystemComparison(
         Selection(
-            _construct_rows(profit_indices, values, forecasts, draw.sales),
-            len(ordered),
+            _construct_rows(
+                profit_indices, pricing.values, pricing.forecasts, draw.sales
+            ),
+            len(pricing.ordered),
             count,
             _system_tier_forecasts(
-                profit_indices, result_probability, tier_values, neighborhoods
+                profit_indices,
+                pricing.result_probability,
+                pricing.tier_values,
+                neighborhoods,
             ),
         ),
         Selection(
-            _construct_rows(greedy, values, forecasts, draw.sales),
-            len(ordered),
+            _construct_rows(greedy, pricing.values, pricing.forecasts, draw.sales),
+            len(pricing.ordered),
             count,
             _system_tier_forecasts(
-                greedy, result_probability, tier_values, neighborhoods
+                greedy, pricing.result_probability, pricing.tier_values, neighborhoods
             ),
         ),
         profit_probability,
@@ -111,14 +136,14 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     public, probabilities = _selection_inputs(matches)
     if draw.sales is None:
         return None
-    _, _, values, _, forecasts, ordered = _price_and_rank(
-        public, probabilities, draw.sales, minimum, count
-    )
-    if len(ordered) < count:
-        return Selection((), len(ordered), count)
+    pricing = _price_and_rank(public, probabilities, draw.sales, minimum, count)
+    if len(pricing.ordered) < count:
+        return Selection((), len(pricing.ordered), count)
     return Selection(
-        _construct_rows(ordered[:count], values, forecasts, draw.sales),
-        len(ordered),
+        _construct_rows(
+            pricing.ordered[:count], pricing.values, pricing.forecasts, draw.sales
+        ),
+        len(pricing.ordered),
         count,
     )
 
@@ -129,19 +154,14 @@ def _price_and_rank(
     sales: Decimal,
     minimum: Decimal,
     count: int,
-) -> tuple[
-    FloatArray,
-    list[FloatArray],
-    tuple[FloatArray, FloatArray],
-    list[FloatArray],
-    list[MatchForecast],
-    npt.NDArray[np.intp],
-]:
+) -> _PricingAndRanking:
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values, tier_values = _price_tiers(result_probability, hits, public, sales)
     forecasts = _zip_forecasts(public, probabilities)
     ordered = _rank_exact_rows(values[0] - 1, minimum, forecasts, count, sales)
-    return result_probability, hits, values, tier_values, forecasts, ordered
+    return _PricingAndRanking(
+        result_probability, hits, values, tier_values, forecasts, ordered
+    )
 
 
 def _system_tier_forecasts(
@@ -149,18 +169,18 @@ def _system_tier_forecasts(
     probability: FloatArray,
     tier_values: list[FloatArray],
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-) -> tuple[tuple[int, float, float, float | None], ...]:
+) -> tuple[TierForecast, ...]:
     flat_probability = probability.ravel()
     covered, counts = _tier_hits(rows, probability, neighborhoods, len(tier_values))
-    forecasts: list[tuple[int, float, float, float | None]] = []
+    forecasts: list[TierForecast] = []
     for tier in range(10, 14):
         misses = 13 - tier
         if misses >= len(tier_values):
-            forecasts.append((tier, 0.0, 0.0, 0.0))
+            forecasts.append(TierForecast(tier, 0.0, 0.0, 0.0))
             continue
         gross = float(np.sum(tier_values[misses][rows]))
         forecasts.append(
-            (
+            TierForecast(
                 tier,
                 float(np.sum(flat_probability[covered[misses]])),
                 counts[misses],

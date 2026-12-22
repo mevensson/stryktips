@@ -6,8 +6,26 @@ from decimal import Decimal
 import pytest
 
 from stryktips.models import Odds, SvenskaFolket
-from stryktips.system_selection import SystemComparison, compare_systems, select_rows
+from stryktips.system_selection import (
+    SystemComparison,
+    TierForecast,
+    compare_systems,
+    select_rows,
+)
 from tests.builders import make_draw, make_match
+
+
+def test_tier_forecast_exposes_named_fields_and_tuple_compatibility():
+    forecast = TierForecast(12, 0.5, 0.75, None)
+
+    fields = (
+        forecast.correct,
+        forecast.hit_probability,
+        forecast.expected_rows,
+        forecast.gross,
+    )
+
+    assert fields == tuple(forecast) == (12, 0.5, 0.75, None)
 
 
 @pytest.mark.parametrize(
