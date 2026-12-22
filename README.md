@@ -76,7 +76,8 @@ winnings after allowing for the 1 kr stake. Profit must be positive even when
 `--min-profit 0` is used. Rows rank by decreasing profit, breaking ties in
 match order with `1` before `X` before `2`. **RowValuation** shows expected
 gross winnings including 13 correct. The 13-correct prize never affects rank
-or qualification.
+or qualification. Both amounts are displayed to two decimal places. Ranking
+and qualification use the amounts before display rounding.
 
 For each possible result, the forecast multiplies the 13 outcome probabilities
 derived from archived `startOdds`. It estimates each prize from `svenskaFolket`
