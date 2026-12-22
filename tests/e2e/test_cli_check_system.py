@@ -68,6 +68,7 @@ def _assert_replay(output: str) -> None:
     profit, greedy = output.split("Greedy System")
     for system in (profit, greedy):
         _assert_tier_report(system)
+    _assert_forecasts(profit, greedy)
     # Comparing all 13 picks against 22X222X1X121X gives two greedy hits
     # worth 136 kr each, and none among the highest-profit Rows.
     assert "Any payment: no" in profit
@@ -92,5 +93,12 @@ def _assert_tier_report(system: str) -> None:
     assert "Actual gross" in system
     for tier in range(10, 14):
         assert f"{tier} correct" in system
-    for span in ("10–13", "10–12"):
-        assert f"Forecast {span}" in system
+
+
+def _assert_forecasts(profit: str, greedy: str) -> None:
+    # Independently enumerate up to three misses per selected Row, weighting
+    # each result's capped prize before summing (no per-Row rounding).
+    assert "Forecast 10–13: gross 275.97 kr" in profit
+    assert "Forecast 10–12: gross 244.47 kr" in profit
+    assert "Forecast 10–13: gross 419.50 kr" in greedy
+    assert "Forecast 10–12: gross 153.00 kr" in greedy
