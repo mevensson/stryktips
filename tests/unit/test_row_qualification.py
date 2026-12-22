@@ -72,6 +72,25 @@ def test_qualification_requires_positive_profit_at_least_minimum(
     assert selection.qualifying_count == expected_count
 
 
+def test_distinct_exact_profits_with_identical_float_values_rank_by_profit():
+    matches = [
+        make_match(
+            event_number=number,
+            odds=Odds(Decimal(2), Decimal("3.99999999999999999999"), Decimal(4)),
+            svenska_folket=SvenskaFolket(Decimal("99.8"), Decimal(".1"), Decimal(".1")),
+        )
+        for number in (1, 2)
+    ]
+
+    selection = select_rows(make_draw(matches=matches), Decimal(0), 1)
+
+    # X is slightly more likely than 2. Both have the same public share.
+    # For 22, the paying 11-correct results include 1X and X1 instead of 12
+    # and 21. The paying 12-correct results X2 and 2X have the same weights.
+    assert selection is not None
+    assert selection.rows[0].picks == "22"
+
+
 def test_exact_minimum_qualifies_and_above_pool_contribution_is_flagged():
     draw = replace(_draw(), sales=Decimal(10))
 
