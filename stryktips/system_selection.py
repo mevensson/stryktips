@@ -24,7 +24,6 @@ class SelectedRow:
     picks: str
     profit: float | Fraction
     valuation: float | Fraction | None
-    above_pool: bool
 
 
 @dataclass(frozen=True)
@@ -103,18 +102,16 @@ def _price_tiers(
     hits: list[FloatArray],
     public: list[Picks],
     sales: Decimal,
-) -> tuple[FloatArray, FloatArray, FloatArray]:
-    gross, full, above = (np.zeros_like(result_probability) for _ in range(3))
+) -> tuple[FloatArray, FloatArray]:
+    gross = np.zeros_like(result_probability)
+    full = np.zeros_like(result_probability)
     for misses in range(min(3, result_probability.ndim) + 1):
-        shell, affected = _price_shell(
-            result_probability, hits[misses], public, misses, sales
-        )
-        above += affected
+        shell = _price_shell(result_probability, hits[misses], public, misses, sales)
         if misses == 0:
             full = shell
         else:
             gross += shell
-    return gross.ravel(), full.ravel(), above.ravel()
+    return gross.ravel(), full.ravel()
 
 
 def _price_shell(
@@ -123,31 +120,13 @@ def _price_shell(
     public: list[Picks],
     misses: int,
     sales: Decimal,
-) -> tuple[FloatArray, FloatArray]:
+) -> FloatArray:
     prize = _tier_prizes(fraction, misses, public)
-    exceeds = _above_pool(prize, public, misses, sales)
     pool = tier_pool(13 - misses, sales)
     capped = np.minimum(prize, float(pool)) if pool >= MINIMUM_PRIZE else prize * 0
     weighted = capped * result_probability
     weighted[(fraction == 0) & (result_probability > 0)] = np.nan
-    return _shell(weighted, misses), _shell(
-        np.where(exceeds, result_probability, 0), misses
-    )
-
-
-def _above_pool(
-    prize: FloatArray, public: list[Picks], misses: int, sales: Decimal
-) -> npt.NDArray[np.bool_]:
-    pool = tier_pool(13 - misses, sales)
-    exceeds = prize > float(pool)
-    close = (prize > 0) & np.isclose(prize, float(pool), rtol=1e-12, atol=0)
-    for index in np.argwhere(close):
-        picks = tuple(index)
-        shares = tuple(row[i] for row, i in zip(public, picks, strict=True))
-        exceeds[picks] = (
-            uncapped_tier_prize(_hit_fraction(shares, misses), 13 - misses) > pool
-        )
-    return exceeds
+    return _shell(weighted, misses)
 
 
 def _tier_prizes(
@@ -323,11 +302,11 @@ def _hit_fraction(shares: Picks, misses: int) -> Fraction:
 
 def _construct_rows(
     ordered: npt.NDArray[np.intp],
-    contributions: tuple[FloatArray, FloatArray, FloatArray],
+    contributions: tuple[FloatArray, FloatArray],
     forecasts: list[MatchForecast],
     sales: Decimal,
 ) -> tuple[SelectedRow, ...]:
-    gross, full, above = contributions
+    gross, full = contributions
     profit = gross - 1
     rows = []
     for index in ordered:
@@ -335,7 +314,6 @@ def _construct_rows(
             "1X2"[int(digit)]
             for digit in np.unravel_index(int(index), (3,) * len(forecasts))
         )
-        affected = above[index] > 0
         rows.append(
             SelectedRow(
                 picks,
@@ -343,7 +321,6 @@ def _construct_rows(
                 _display_valuation(
                     float(gross[index] + full[index]), int(index), forecasts, sales
                 ),
-                bool(affected),
             )
         )
     return tuple(rows)

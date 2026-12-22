@@ -15,13 +15,5 @@ def format_selection(selection: Selection | None) -> str:
     lines = ["Selected Rows: expected profit from 10–12 (kr), RowValuation (kr)"]
     for number, row in enumerate(selection.rows, 1):
         valuation = "N/A" if row.valuation is None else f"{row.valuation:.2f}"
-        lines.append(
-            f"Row {number}: {row.picks} {row.profit:.2f} {valuation}"
-            + (" *" if row.above_pool else "")
-        )
-    if any(row.above_pool for row in selection.rows):
-        lines.append(
-            "* Payments capped at the available tier pool for 10–12 may affect "
-            "qualification; a cap for 13 alone cannot."
-        )
+        lines.append(f"Row {number}: {row.picks} {row.profit:.2f} {valuation}")
     return "\n".join(lines)

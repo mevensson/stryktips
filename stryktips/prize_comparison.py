@@ -13,7 +13,7 @@ from stryktips.models import (
     match_outcome,
 )
 from stryktips.prize_constants import TIER_SHARES
-from stryktips.prize_model import tier_prize, uncapped_tier_prize
+from stryktips.prize_model import tier_prize
 
 _MATCH_COUNT = 13
 _PERCENT = 100
@@ -24,7 +24,6 @@ class TierComparison:
     correct: int
     estimate: Fraction | None
     published: PublishedPrize | None
-    above_pool: bool
 
 
 @dataclass(frozen=True)
@@ -54,14 +53,10 @@ def _tier_comparisons(
         index = correct - offset
         weight = weights[index] if 0 <= index < len(weights) else 0
         estimate = None
-        above_pool = False
         if weight and draw.sales is not None:
             fraction = Fraction(weight, sum(weights))
             estimate = tier_prize(fraction, correct, draw.sales)
-            above_pool = uncapped_tier_prize(fraction, correct) != estimate
-        rows.append(
-            TierComparison(correct, estimate, result.prizes.get(correct), above_pool)
-        )
+        rows.append(TierComparison(correct, estimate, result.prizes.get(correct)))
     return tuple(rows)
 
 

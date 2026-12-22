@@ -387,8 +387,6 @@ def _compare_draw_prizes(
     print(format_prize_comparison(compare_prizes(draw, result)))  # noqa: T201
     selection = select_rows(draw, minimum, count)
     print(format_selection(selection))  # noqa: T201
-    if selection is not None and selection.qualifying_count < selection.requested:
-        print("Capping payments at the available tier pool can reduce qualification.")  # noqa: T201
 
 
 def _run_report(
