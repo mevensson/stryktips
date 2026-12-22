@@ -50,7 +50,9 @@ def test_warning_compares_remaining_profit_to_minimum(minimum, affected):
         odds=Odds(Decimal(2), Decimal(4), Decimal(12)),
         svenska_folket=SvenskaFolket(Decimal("99.5"), Decimal("0.5"), Decimal(0)),
     )
-    draw = replace(make_draw(matches=[match, match]), sales=Decimal(200))
+    draw = replace(
+        make_draw(matches=[match, replace(match, event_number=2)]), sales=Decimal(200)
+    )
 
     selection = select_rows(draw, minimum, 2)
 
