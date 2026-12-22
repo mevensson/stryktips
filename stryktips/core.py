@@ -149,7 +149,12 @@ def create_parser() -> argparse.ArgumentParser:
             "from 10–12 correct after "
             "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
             "available tier pool, which can reduce qualification. "
-            "Compare estimated and published prizes for the Draw."
+            "The greedy selection counts known positive payments only, so System "
+            "Payout Probability is a lower bound when forecasts are unpriceable. "
+            "Replay reports exact-tier hits, forecast and historical winnings, "
+            "and gross, net and return on cost for both 10–13 and 10–12; "
+            "each uses the full cost of the System. Historical winnings assume "
+            "published prizes remain unchanged."
         ),
     )
     _add_system_arguments(system)
