@@ -137,3 +137,33 @@ def test_check_system_rejects_invalid_arguments_before_lookup(
     assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
     assert "usage:" in captured.err
     assert diagnostic in captured.err
+
+
+def test_check_system_rejects_malformed_end_date_before_lookup(capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
+    exit_code = run_main(
+        dependencies,
+        [
+            "check-system",
+            "--start-date",
+            "2025-05-01",
+            "--end-date",
+            "2025-02-31",
+            "--min-profit",
+            "0",
+            "--rows",
+            "1",
+        ],
+    )
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.out, captured.err, fetched, month_calls) == (
+        1,
+        "",
+        "Invalid date: 2025-02-31\n",
+        [],
+        [],
+    )
