@@ -83,6 +83,16 @@ The probability that at least one Row in a System has exactly the number of corr
 **System Payout Probability**:
 The probability that at least one Row in a System receives money, even if the total payout is less than the cost of the System. Count a result once across all paying Rows and PrizeTiers (10–13). A result with 10 or more correct predictions can still pay nothing.
 
+**Historical gross winnings**:
+The sum of published per-Row amounts for every matching Row in the included
+PrizeTiers. The replay assumes unchanged prizes even though an additional
+winner could change the split. A hit with no published winners or a missing
+amount has unknown winnings. A confirmed zero is a known outcome.
+
+**Return on cost**:
+Net profit (gross winnings less the full System cost) divided by that cost.
+Both the 10–13 and 10–12 calculations charge 1 kr for every selected Row.
+
 **svenskaFolket**:
 The public betting distribution for a Match, expressed as percentages for 1, X, and 2.
 _Avoid_: Public distribution, folkets rad

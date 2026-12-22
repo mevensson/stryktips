@@ -36,6 +36,7 @@ def test_check_system_help_lists_draw_selectors_and_selection_parameters():
     assert "highest-profit" in text
     assert "greedy" in text
     assert "system payout probability" in text
+    assert "return on cost" in text and "10–13" in text
     assert _options(help_text) == [
         "--help",
         "--draw",

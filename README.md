@@ -114,6 +114,36 @@ Missing sales prevent selection and leave estimates unavailable; known zero
 sales mean empty pools. A zero public hit fraction makes that payment
 unknown. If it affects 10–12 correct, the row cannot qualify. If it affects
 only 13 correct, the row can qualify and its RowValuation reads `N/A`.
+Greedy selection counts only known positive payments. When a selected
+row has an unpriceable prize, read System Payout Probability as a lower
+bound: the unknown prize might also pay.
+
+#### Reading the replay
+
+For each system, compare the forecast with what happened at exactly 10,
+11, 12 and 13 correct. **Hit probability** counts a possible result once
+per tier if any row hits it, even when the prize is zero. **Expected Rows**
+counts every hit, weighted by the result's probability. Several rows can
+hit the same tier, and one result can produce hits in several tiers.
+The report lists all 13 picks of each matching row under its tier.
+
+**Any payment** means at least one row paid money. To see whether that
+covered the stake, check **net profit** (gross winnings minus cost).
+**Return on cost** is net profit divided by cost, expressed as a percentage.
+Both the forecast and historical summaries charge 1 kr per row. The 10–12
+summary excludes winnings for 13 correct and still charges the full cost.
+
+For example, on Draw 4900 above, two greedy rows had 10 correct. At 136 kr
+per row, that gives 272 kr gross, 172 kr net and a 172% return on cost.
+The highest-profit system had no hits and lost its 100 kr stake.
+
+Historical winnings use the published amount per row unchanged. Adding a
+hypothetical winner could have changed the split. A hit with a missing
+amount or zero published winners makes its gross and dependent totals `N/A`.
+If only the winner count is missing, the published amount still applies.
+A confirmed zero pays zero, and a tier with no hits contributes zero even
+when the prize is unknown. A known positive payment establishes **yes**
+even if another hit has an unknown prize.
 
 ### `check-odds`
 
