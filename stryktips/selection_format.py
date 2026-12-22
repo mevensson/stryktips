@@ -3,27 +3,27 @@
 from decimal import Decimal
 from fractions import Fraction
 
-from stryktips.prize_comparison import PrizeComparison
 from stryktips.system_financials import FinancialFigures
-from stryktips.system_report import SystemReport, TierReport, build_system_report
-from stryktips.system_selection import Selection, SystemComparison
+from stryktips.system_report import SystemComparisonReport, SystemReport, TierReport
+from stryktips.system_selection import Selection
 
 
 def format_system_comparison(
-    comparison: SystemComparison | Selection | None, prizes: PrizeComparison
+    report: SystemComparisonReport | Selection | None,
 ) -> str:
-    if not isinstance(comparison, SystemComparison):
-        return format_selection(comparison)
+    if not isinstance(report, SystemComparisonReport):
+        return format_selection(report)
+    comparison = report.comparison
     return "\n".join(
         [
             "Highest-profit System",
             format_selection(comparison.profit),
             f"System Payout Probability: {comparison.profit_probability:.2%}",
-            _format_report(build_system_report(comparison.profit, prizes)),
+            _format_report(report.profit),
             "Greedy System (no guarantee of a global optimum)",
             format_selection(comparison.greedy),
             f"System Payout Probability: {comparison.greedy_probability:.2%}",
-            _format_report(build_system_report(comparison.greedy, prizes)),
+            _format_report(report.greedy),
         ]
     )
 

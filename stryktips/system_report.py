@@ -6,7 +6,7 @@ from decimal import Decimal
 from stryktips.prize_comparison import PrizeComparison
 from stryktips.system_financials import FinancialSummary, summarize_financials
 from stryktips.system_replay import SystemSettlement, replay_system
-from stryktips.system_selection import Selection, TierForecast
+from stryktips.system_selection import Selection, SystemComparison, TierForecast
 
 
 @dataclass(frozen=True)
@@ -21,6 +21,26 @@ class SystemReport:
     tiers: tuple[TierReport, ...]
     settlement: SystemSettlement
     financials: FinancialSummary
+
+
+@dataclass(frozen=True)
+class SystemComparisonReport:
+    comparison: SystemComparison
+    profit: SystemReport
+    greedy: SystemReport
+
+
+def build_system_comparison_report(
+    comparison: SystemComparison | Selection | None, prizes: PrizeComparison
+) -> SystemComparisonReport | Selection | None:
+    """Combine both selected Systems with their historical settlements."""
+    if not isinstance(comparison, SystemComparison):
+        return comparison
+    return SystemComparisonReport(
+        comparison,
+        build_system_report(comparison.profit, prizes),
+        build_system_report(comparison.greedy, prizes),
+    )
 
 
 def build_system_report(

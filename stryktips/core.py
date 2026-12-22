@@ -39,6 +39,7 @@ from stryktips.resolution import (
 )
 from stryktips.resolver import DrawNotFound
 from stryktips.selection_format import format_system_comparison
+from stryktips.system_report import build_system_comparison_report
 from stryktips.system_selection import compare_systems
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
@@ -394,7 +395,8 @@ def _compare_draw_prizes(
     comparison = compare_prizes(draw, result)
     print(format_prize_comparison(comparison))  # noqa: T201
     selection = compare_systems(draw, minimum, count)
-    print(format_system_comparison(selection, comparison))  # noqa: T201
+    report = build_system_comparison_report(selection, comparison)
+    print(format_system_comparison(report))  # noqa: T201
 
 
 def _run_report(
