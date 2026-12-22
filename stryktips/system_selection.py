@@ -12,6 +12,7 @@ import numpy.typing as npt
 
 from stryktips.models import Draw, Match
 from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
+from stryktips.prize_model import tier_pool, tier_prize, uncapped_tier_prize
 
 FloatArray = npt.NDArray[np.float64]
 type Picks = tuple[Fraction, ...]
@@ -43,17 +44,15 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
         return None
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values = _price_tiers(result_probability, hits, public, draw.sales)
-    ordered = _rank_exact_rows(
-        values[0] - 1, minimum, public, probabilities, count, draw.sales
-    )
+    forecasts = _zip_forecasts(public, probabilities)
+    ordered = _rank_exact_rows(values[0] - 1, minimum, forecasts, count, draw.sales)
     if len(ordered) < count:
         return Selection((), len(ordered), count)
     return Selection(
         _construct_rows(
             ordered[:count],
             values,
-            minimum,
-            _zip_forecasts(public, probabilities),
+            forecasts,
             draw.sales,
         ),
         len(ordered),
@@ -99,51 +98,64 @@ def _accumulate_probabilities(
     return result_probability, hits
 
 
-def _price_tiers(  # noqa: PLR0915
+def _price_tiers(
     result_probability: FloatArray,
     hits: list[FloatArray],
     public: list[Picks],
     sales: Decimal,
-) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
-    gross, full, above, remaining = (
-        np.zeros_like(result_probability) for _ in range(4)
-    )
+) -> tuple[FloatArray, FloatArray, FloatArray]:
+    gross, full, above = (np.zeros_like(result_probability) for _ in range(3))
     for misses in range(min(3, result_probability.ndim) + 1):
-        prize, _ = _tier_contributions(result_probability, hits[misses], misses, public)
-        exceeds = _above_pool(prize, public, misses, sales)
-        pool = Fraction(sales) * PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]
-        capped = np.minimum(prize, float(pool)) if pool >= MINIMUM_PRIZE else prize * 0
-        weighted = capped * result_probability
-        weighted[(hits[misses] == 0) & (result_probability > 0)] = np.nan
-        shell = _shell(weighted, misses)
-        above += _shell(np.where(exceeds, result_probability, 0), misses)
+        shell, affected = _price_shell(
+            result_probability, hits[misses], public, misses, sales
+        )
+        above += affected
         if misses == 0:
             full = shell
         else:
             gross += shell
-    return gross.ravel(), full.ravel(), above.ravel(), remaining.ravel()
+    return gross.ravel(), full.ravel(), above.ravel()
+
+
+def _price_shell(
+    result_probability: FloatArray,
+    fraction: FloatArray,
+    public: list[Picks],
+    misses: int,
+    sales: Decimal,
+) -> tuple[FloatArray, FloatArray]:
+    prize = _tier_prizes(fraction, misses, public)
+    exceeds = _above_pool(prize, public, misses, sales)
+    pool = tier_pool(13 - misses, sales)
+    capped = np.minimum(prize, float(pool)) if pool >= MINIMUM_PRIZE else prize * 0
+    weighted = capped * result_probability
+    weighted[(fraction == 0) & (result_probability > 0)] = np.nan
+    return _shell(weighted, misses), _shell(
+        np.where(exceeds, result_probability, 0), misses
+    )
 
 
 def _above_pool(
     prize: FloatArray, public: list[Picks], misses: int, sales: Decimal
 ) -> npt.NDArray[np.bool_]:
-    pool = Fraction(sales) * PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]
+    pool = tier_pool(13 - misses, sales)
     exceeds = prize > float(pool)
     close = (prize > 0) & np.isclose(prize, float(pool), rtol=1e-12, atol=0)
     for index in np.argwhere(close):
         picks = tuple(index)
         shares = tuple(row[i] for row, i in zip(public, picks, strict=True))
-        exceeds[picks] = _exact_prize(shares, misses) > pool
+        exceeds[picks] = (
+            uncapped_tier_prize(_hit_fraction(shares, misses), 13 - misses) > pool
+        )
     return exceeds
 
 
-def _tier_contributions(
-    result_probability: FloatArray,
+def _tier_prizes(
     fraction: FloatArray,
     misses: int,
     public: list[Picks],
-) -> tuple[FloatArray, FloatArray]:
-    prize = np.zeros_like(result_probability)
+) -> FloatArray:
+    prize = np.zeros_like(fraction)
     np.divide(
         float(PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]),
         fraction,
@@ -151,9 +163,7 @@ def _tier_contributions(
         where=fraction > 0,
     )
     _apply_prize_floor(prize, public, misses)
-    weighted = prize * result_probability
-    weighted[(fraction == 0) & (result_probability > 0)] = np.nan
-    return prize, weighted
+    return prize
 
 
 def _apply_prize_floor(prize: FloatArray, public: list[Picks], misses: int) -> None:
@@ -163,7 +173,9 @@ def _apply_prize_floor(prize: FloatArray, public: list[Picks], misses: int) -> N
     for index in np.argwhere(close):
         picks = tuple(index)
         shares = tuple(row[i] for row, i in zip(public, picks, strict=True))
-        prize[picks] = float(_exact_prize(shares, misses))
+        prize[picks] = float(
+            uncapped_tier_prize(_hit_fraction(shares, misses), 13 - misses)
+        )
 
 
 def _shell(values: FloatArray, distance: int) -> FloatArray:
@@ -179,11 +191,10 @@ def _shell(values: FloatArray, distance: int) -> FloatArray:
     return shells[distance]
 
 
-def _rank_exact_rows(  # noqa: PLR0913
+def _rank_exact_rows(
     profit: FloatArray,
     minimum: Decimal,
-    public: list[Picks],
-    probabilities: list[Picks],
+    forecasts: list[MatchForecast],
     count: int,
     sales: Decimal,
 ) -> npt.NDArray[np.intp]:
@@ -194,7 +205,6 @@ def _rank_exact_rows(  # noqa: PLR0913
         np.isclose(profit, 0, rtol=0, atol=1e-12)
         | np.isclose(profit, float(minimum), rtol=1e-12, atol=1e-12)
     )
-    forecasts = _zip_forecasts(public, probabilities)
     for index in np.flatnonzero(close):
         exact = _exact_profit(int(index), forecasts, sales)
         eligible[index] = exact > 0 and exact >= minimum
@@ -267,7 +277,7 @@ def _match_codes(forecasts: list[MatchForecast]) -> npt.NDArray[np.intp]:
 
 
 def _exact_profit(
-    index: int, forecasts: list[MatchForecast], sales: Decimal | None = None
+    index: int, forecasts: list[MatchForecast], sales: Decimal
 ) -> Fraction:
     # Put the chosen pick first so equivalent Rows share a cached valuation.
     picks = np.unravel_index(index, (3,) * len(forecasts))
@@ -282,7 +292,7 @@ def _exact_profit(
 
 @lru_cache(maxsize=4096)
 def _exact_signature_gross(
-    signature: tuple[MatchForecast, ...], sales: Decimal | None = None
+    signature: tuple[MatchForecast, ...], sales: Decimal
 ) -> Fraction:
     # Only finite candidates reach this point: unpriceable Rows are already NaN.
     gross = Fraction(0)
@@ -299,27 +309,25 @@ def _exact_signature_gross(
     return gross
 
 
-def _exact_prize(shares: Picks, misses: int, sales: Decimal | None = None) -> Fraction:
+def _exact_prize(shares: Picks, misses: int, sales: Decimal) -> Fraction:
+    return tier_prize(_hit_fraction(shares, misses), 13 - misses, sales)
+
+
+def _hit_fraction(shares: Picks, misses: int) -> Fraction:
     hits = [Fraction(1)] + [Fraction(0) for _ in range(misses)]
     for share in shares:
         for m in range(misses, -1, -1):
             hits[m] = hits[m] * share + (hits[m - 1] * (1 - share) if m else 0)
-    prize = PRIZE_FUND_SHARE * TIER_SHARES[13 - misses] / hits[misses]
-    if sales is not None:
-        prize = min(
-            prize, Fraction(sales) * PRIZE_FUND_SHARE * TIER_SHARES[13 - misses]
-        )
-    return prize if prize >= MINIMUM_PRIZE else Fraction(0)
+    return hits[misses]
 
 
 def _construct_rows(
     ordered: npt.NDArray[np.intp],
-    contributions: tuple[FloatArray, FloatArray, FloatArray, FloatArray],
-    minimum: Decimal,
+    contributions: tuple[FloatArray, FloatArray, FloatArray],
     forecasts: list[MatchForecast],
-    sales: Decimal | None,
+    sales: Decimal,
 ) -> tuple[SelectedRow, ...]:
-    gross, full, above, remaining = contributions
+    gross, full, above = contributions
     profit = gross - 1
     rows = []
     for index in ordered:
@@ -342,13 +350,13 @@ def _construct_rows(
 
 
 def _display_profit(
-    value: float, index: int, forecasts: list[MatchForecast], sales: Decimal | None
+    value: float, index: int, forecasts: list[MatchForecast], sales: Decimal
 ) -> float | Fraction:
     return _exact_profit(index, forecasts, sales) if _near_half_cent(value) else value
 
 
 def _display_valuation(
-    value: float, index: int, forecasts: list[MatchForecast], sales: Decimal | None
+    value: float, index: int, forecasts: list[MatchForecast], sales: Decimal
 ) -> float | Fraction | None:
     if np.isnan(value):
         return None
