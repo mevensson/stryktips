@@ -136,7 +136,8 @@ The highest-profit system had no hits and lost its 100 kr stake.
 
 Historical winnings use the published amount per row unchanged. Adding a
 hypothetical winner could have changed the split. A hit with a missing
-amount or no published winners makes its gross and dependent totals `N/A`.
+amount or zero published winners makes its gross and dependent totals `N/A`.
+If only the winner count is missing, the published amount still applies.
 A confirmed zero pays zero, and a tier with no hits contributes zero even
 when the prize is unknown. A known positive payment establishes **yes**
 even if another hit has an unknown prize.
