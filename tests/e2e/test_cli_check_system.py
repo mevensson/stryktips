@@ -47,20 +47,21 @@ def test_check_system_compares_draw_4900_prizes(svenska_spel, capsys):
 
     assert exit_code == 0
     assert svenska_spel == [draw_url, f"{draw_url}/result"]
-    assert "Draw 4900" in output
-    assert "22X222X1X121X" in output
+    assert "Draw 4900\nResult: 22X222X1X121X" in output
     assert output.count("\nRow ") == 200
+    _assert_prize_table(output.partition("Highest-profit System")[0])
+    _assert_replay(output)
+
+
+def _assert_prize_table(table: str):
     assert [
-        line.split()
-        for line in output.partition("Highest-profit System")[0].splitlines()
-        if line.strip()[:1].isdigit()
+        line.split() for line in table.splitlines() if line.strip()[:1].isdigit()
     ] == [
         ["10", "110", "136", "25,703"],
         ["11", "506", "625", "2,684"],
         ["12", "10,935", "12,876", "163"],
         ["13", "1,241,598", "1,119,407", "5"],
     ]
-    _assert_replay(output)
 
 
 def _assert_replay(output: str):
