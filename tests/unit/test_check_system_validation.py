@@ -9,6 +9,19 @@ from tests.cli_harness import run_main
 @pytest.mark.parametrize(
     ("arguments", "diagnostic"),
     [
+        *[
+            (
+                ["--start-draw", "4900", "--min-profit", "0", "--rows", "1", *extra],
+                error,
+            )
+            for extra, error in [
+                (["--start-week", "2025.19"], "not allowed with argument --start-draw"),
+                (["--end-draw", "4901", "--end-week", "2025.19"], "not allowed"),
+                (["--end-draw", "4899"], "--start-draw must not be greater"),
+                (["--end-week", "2025.19.0"], "argument --end-week"),
+                (["--sigma", "2"], "unrecognized arguments: --sigma"),
+            ]
+        ],
         (
             ["--min-profit", "0", "--rows", "1"],
             "one of the arguments --draw --date --week --start-draw "
