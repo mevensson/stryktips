@@ -1,6 +1,27 @@
 from stryktips import main
 
 
+def test_check_system_compares_period_prizes_for_draw_4900(svenska_spel, capsys):
+    draw_url = "https://api.spela.svenskaspel.se/draw/1/stryktipset/draws/4900"
+    args = "check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --rows 3"
+
+    exit_code = main(args.split())
+    output = capsys.readouterr().out
+
+    assert exit_code == 0
+    assert svenska_spel == [draw_url, f"{draw_url}/result"]
+    assert "Draws collected: 1" in output
+    # Exact tier, paired Draws, mean estimated and published kr per Row.
+    assert [
+        line.split()[:4] for line in output.splitlines() if line.strip()[:1].isdigit()
+    ] == [
+        ["10", "1", "110", "136"],
+        ["11", "1", "506", "625"],
+        ["12", "1", "10,935", "12,876"],
+        ["13", "1", "1,241,598", "1,119,407"],
+    ]
+
+
 def test_check_system_compares_equal_budgets_for_draw_4900(svenska_spel, capsys):
     args = ["check-system", "--draw", "4900", "--min-profit", "0.50", "--rows", "3"]
 
