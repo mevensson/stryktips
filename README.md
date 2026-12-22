@@ -159,7 +159,8 @@ runs through the latest draw dated on or before today.
 
 For each exact tier, compare the mean estimated and published prizes in kr
 per row. Both means use the same draws: each actual result with two known
-amounts counts once, regardless of how many rows won. For example, the
+amounts counts once, regardless of how many rows won. The report rounds
+the means to whole kronor after averaging. For example, the
 single draw above gives 110 kr estimated and 136 kr published for 10 correct.
 The comparison requires no odds or system wins. Changing either selection
 parameter leaves the sample unchanged.
@@ -167,7 +168,9 @@ parameter leaves the sample unchanged.
 A confirmed zero counts in the mean. Missing amounts and prizes with no
 published winners are unknown. Missing sales or a zero public hit fraction
 leave the estimate unavailable. These exclusions apply separately to each
-tier. The report explains skipped draws and shows when no pairs remain.
+tier. If only the winner count is missing, a known amount still counts.
+The report explains skipped draws and shows `N/A` for both means when no
+pairs remain. A failed network request stops the report.
 
 ### `check-odds`
 
