@@ -1,16 +1,26 @@
 """Financial summaries charge the full System cost to both tier ranges."""
 
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
 
+from stryktips.models import Odds, SvenskaFolket
+from stryktips.selection_format import format_selection
 from stryktips.system_financials import (
     FinancialFigures,
     FinancialSummary,
     summarize_financials,
 )
 from stryktips.system_replay import SystemSettlement, TierSettlement
-from stryktips.system_selection import SelectedRow, Selection, TierForecast
+from stryktips.system_selection import (
+    SelectedRow,
+    Selection,
+    SystemComparison,
+    TierForecast,
+    compare_systems,
+)
+from tests.builders import make_draw, make_match
 
 
 @pytest.mark.parametrize(
@@ -107,3 +117,25 @@ def test_summarize_financials_reports_both_ranges(
     result = summarize_financials(selection, settlement)
 
     assert result == expected
+
+
+def test_system_forecast_rounds_exact_half_cent_like_selected_row():
+    match = make_match(
+        odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
+        svenska_folket=SvenskaFolket(Decimal("99.8"), Decimal(".1"), Decimal(".1")),
+    )
+    draw = replace(make_draw(matches=[match]), sales=Decimal(220))
+    systems = compare_systems(draw, Decimal(0), 1)
+    assert isinstance(systems, SystemComparison)
+    assert "Row 1: X 1.14" in format_selection(systems.profit)
+
+    summary = summarize_financials(systems.profit, SystemSettlement((), False))
+
+    # A home result has probability 0.1 and pays the capped 21.45 kr.
+    assert (
+        f"{summary.forecast_10_12.gross:.2f}",
+        f"{summary.forecast_10_12.net:.2f}",
+    ) == (
+        "2.14",
+        "1.14",
+    )
