@@ -42,9 +42,12 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values = _price_tiers(result_probability, hits, public, draw.sales)
     ordered = _rank_exact_rows(values[0] - 1, minimum, public, probabilities, count)
-    chosen = ordered[:count] if len(ordered) >= count else ordered[:0]
+    if len(ordered) < count:
+        return Selection((), len(ordered), count)
     return Selection(
-        _construct_rows(chosen, len(matches), values, minimum), len(ordered), count
+        _construct_rows(ordered[:count], len(matches), values, minimum),
+        len(ordered),
+        count,
     )
 
 
@@ -186,6 +189,8 @@ def _rank_exact_rows(
         eligible[index] = exact > 0 and exact >= minimum
         profit[index] = float(exact)
     ordered = np.flatnonzero(eligible)
+    if len(ordered) < count:
+        return ordered
     ordered = ordered[np.argsort(-profit[ordered], kind="stable")]
     _resolve_close_ranks(ordered, profit, forecasts, count)
     return ordered
