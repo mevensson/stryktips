@@ -56,6 +56,11 @@ def test_period_compares_matched_finances_for_draw_4900(svenska_spel, capsys):
     assert exit_code == 0
     profit, greedy = output.split("Greedy System")
     _assert_forecasts(profit, greedy)
+    _assert_period_samples(profit, greedy)
+    _assert_historical_finances(profit, greedy)
+
+
+def _assert_period_samples(profit: str, greedy: str) -> None:
     for system, gross in ((profit, "0.00"), (greedy, "272.00")):
         draws, omitted, _, historical = (
             system.split("Gross 10:")[1].splitlines()[0].split()
@@ -63,7 +68,6 @@ def test_period_compares_matched_finances_for_draw_4900(svenska_spel, capsys):
         assert (draws, omitted, historical) == ("1", "0", gross)
         for span in ("10–13", "10–12"):
             assert f"Matched {span}: 1 included, 0 omitted" in system
-    _assert_historical_finances(profit, greedy)
 
 
 def _assert_period_counts(system: str, rows: str, draws: str, interval: str) -> None:
