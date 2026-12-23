@@ -24,37 +24,30 @@ class _Event:
 
 
 @dataclass
-class _Tier:
-    rows_expected: float = 0.0
-    rows_observed: int = 0
-    hit: _Event = field(default_factory=_Event)
-    gross_draws: int = 0
-    forecast_gross: Fraction = Fraction(0)
-    historical_gross: Decimal = Decimal(0)
-
-
-@dataclass
 class _Matched:
     draws: int = 0
     forecast: Fraction = Fraction(0)
     historical: Decimal = Decimal(0)
 
-    def add(self, report: SettledSystem, included: range) -> None:
-        tiers = [tier for tier in report.tiers if tier.forecast.correct in included]
-        if any(tier.forecast.gross is None or tier.gross is None for tier in tiers):
-            return
+    def add(self, tiers: tuple[TierReport, ...]) -> None:
+        forecast = Fraction(0)
+        historical = Decimal(0)
+        for tier in tiers:
+            if tier.forecast.gross is None or tier.gross is None:
+                return
+            forecast += Fraction(tier.forecast.gross)
+            historical += tier.gross
         self.draws += 1
-        self.forecast += sum(
-            (
-                Fraction(tier.forecast.gross)
-                for tier in tiers
-                if tier.forecast.gross is not None
-            ),
-            Fraction(0),
-        )
-        self.historical += sum(
-            (tier.gross for tier in tiers if tier.gross is not None), Decimal(0)
-        )
+        self.forecast += forecast
+        self.historical += historical
+
+
+@dataclass
+class _Tier:
+    rows_expected: float = 0.0
+    rows_observed: int = 0
+    hit: _Event = field(default_factory=_Event)
+    gross: _Matched = field(default_factory=_Matched)
 
 
 @dataclass
@@ -73,17 +66,20 @@ class _Sample:
         if report.settlement.paid is not None:
             self.payment.add(payment_probability, report.settlement.paid)
         for upper, matched in self.matched.items():
-            matched.add(report, range(10, upper + 1))
+            matched.add(
+                tuple(
+                    tier
+                    for tier in report.tiers
+                    if tier.forecast.correct in range(10, upper + 1)
+                )
+            )
 
     def _add_tier(self, tier: TierReport) -> None:
         accumulator = self.tiers[tier.forecast.correct]
         accumulator.rows_expected += tier.forecast.expected_rows
         accumulator.rows_observed += len(tier.picks)
         accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
-        if tier.forecast.gross is not None and tier.gross is not None:
-            accumulator.gross_draws += 1
-            accumulator.forecast_gross += Fraction(tier.forecast.gross)
-            accumulator.historical_gross += tier.gross
+        accumulator.gross.add((tier,))
 
 
 class PeriodSystems:
@@ -195,12 +191,12 @@ def _format_matched(
 
 def _format_gross(correct: int, tier: _Tier, collected: int) -> str:
     amounts = (
-        f"{tier.forecast_gross:.2f} {tier.historical_gross:.2f}"
-        if tier.gross_draws
+        f"{tier.gross.forecast:.2f} {tier.gross.historical:.2f}"
+        if tier.gross.draws
         else "- -"
     )
     return (
-        f"Gross {correct}: {tier.gross_draws} {collected - tier.gross_draws} {amounts}"
+        f"Gross {correct}: {tier.gross.draws} {collected - tier.gross.draws} {amounts}"
     )
 
 
