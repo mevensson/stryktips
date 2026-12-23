@@ -122,3 +122,53 @@ def test_period_gross_matches_forecasts_and_historical_winnings_by_tier(
             ],
         ],
     )
+
+
+def test_period_financial_summaries_match_available_draws(
+    capsys, period_gross_dependencies
+):
+    args = "check-system --start-draw 4900 --end-draw 4904 --min-profit 2 --rows 3"
+
+    exit_code = run_main(period_gross_dependencies, args.split())
+    captured = capsys.readouterr()
+    summaries = [
+        [
+            line.strip()
+            for line in section.splitlines()
+            if line.strip().startswith(
+                ("Matched 10–", "Forecast 10–", "Historical 10–")
+            )
+        ]
+        for section in captured.out.split("Greedy System")
+    ]
+
+    assert (exit_code, captured.err, summaries) == (
+        0,
+        "",
+        [
+            [
+                "Matched 10–13: 3 included, 2 omitted",
+                "Forecast 10–13: gross 134.48 kr, cost 9.00 kr, "
+                "net 125.48 kr, return 1394.23%",
+                "Historical 10–13: gross 52.00 kr, cost 9.00 kr, "
+                "net 43.00 kr, return 477.78%",
+                "Matched 10–12: 3 included, 2 omitted",
+                "Forecast 10–12: gross 35.98 kr, cost 9.00 kr, "
+                "net 26.98 kr, return 299.82%",
+                "Historical 10–12: gross 42.00 kr, cost 9.00 kr, "
+                "net 33.00 kr, return 366.67%",
+            ],
+            [
+                "Matched 10–13: 3 included, 2 omitted",
+                "Forecast 10–13: gross 134.48 kr, cost 9.00 kr, "
+                "net 125.48 kr, return 1394.23%",
+                "Historical 10–13: gross 10.00 kr, cost 9.00 kr, "
+                "net 1.00 kr, return 11.11%",
+                "Matched 10–12: 5 included, 0 omitted",
+                "Forecast 10–12: gross 59.97 kr, cost 15.00 kr, "
+                "net 44.97 kr, return 299.82%",
+                "Historical 10–12: gross 0.00 kr, cost 15.00 kr, "
+                "net -15.00 kr, return -100.00%",
+            ],
+        ],
+    )
