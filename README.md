@@ -171,7 +171,7 @@ or replay failed. Read the expected and observed counts in two ways:
 
 Each expected draw count sums the individual system probabilities for
 draws with a known outcome for that event. An unknown payment drops that
-draw from both sides of the payment comparison only. A confirmed zero
+draw from both sides of the payment comparison. A confirmed zero
 stays in the sample. The **Draws** column gives the sample size for
 each event. **Omitted** includes skipped draws and, for payment, draws
 with unknown payment status. A draw that remains unavailable after
@@ -183,6 +183,29 @@ percentiles for one event count, assuming independent draws. The forecast
 accounts for overlapping rows within a system. Rare events can have an
 interval of 0–0 even when a hit is possible. A short run with no hits
 provides little evidence about the accuracy of such forecasts.
+
+#### Comparing winnings across a period
+
+For each strategy, **Gross** compares expected and historical winnings in
+kr for each exact tier. Each winning row earns the published amount. In
+Draw 4900 the two greedy hits earn 2 × 136 = 272 kr. The highest-profit
+system earns zero. Both systems cost 100 kr.
+
+**Matched 10–13** includes all prizes. **Matched 10–12** leaves out the
+top prize. Each comparison includes a draw only when both the forecast
+and historical winnings are known for every tier it covers. It charges
+the full stake for each included draw. Return on cost is total net profit
+divided by total cost. For the greedy system above, both comparisons give
+172 kr net and a 172% historical return.
+
+Check the included and omitted draw counts before comparing totals. Dashes
+mean no draws qualified for that comparison. Each strategy lists the
+affected draws, tiers and reasons. For example, if a row hits 13 correct
+but there are no published winners, the report omits that draw from the
+13-correct and 10–13 figures. Its stake and forecast can still contribute
+to 10–12. A confirmed zero or a tier with no hits contributes zero
+historical winnings. When samples differ, the displayed tier amounts
+may add up to a different figure from the matched total.
 
 #### Comparing prizes across a period
 

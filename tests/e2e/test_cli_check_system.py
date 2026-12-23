@@ -46,6 +46,30 @@ def test_period_counts_two_greedy_hits_as_one_paying_draw(svenska_spel, capsys):
     _assert_period_counts(greedy, rows="2", draws="1", interval="[0, 1]")
 
 
+def test_period_compares_matched_finances_for_draw_4900(svenska_spel, capsys):
+    inject_clock(date(2025, 5, 10))
+    args = "check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --rows 100"
+
+    exit_code = main(args.split())
+    output = capsys.readouterr().out
+
+    assert exit_code == 0
+    profit, greedy = output.split("Greedy System")
+    _assert_forecasts(profit, greedy)
+    _assert_period_samples(profit, greedy)
+    _assert_historical_finances(profit, greedy)
+
+
+def _assert_period_samples(profit: str, greedy: str) -> None:
+    for system, gross in ((profit, "0.00"), (greedy, "272.00")):
+        draws, omitted, _, historical = (
+            system.split("Gross 10:")[1].splitlines()[0].split()
+        )
+        assert (draws, omitted, historical) == ("1", "0", gross)
+        for span in ("10–13", "10–12"):
+            assert f"Matched {span}: 1 included, 0 omitted" in system
+
+
 def _assert_period_counts(system: str, rows: str, draws: str, interval: str) -> None:
     assert "95%" in system
     for label, observed in (
@@ -131,6 +155,10 @@ def _assert_replay(output: str) -> None:
     assert "Any payment: no" in profit
     assert "Any payment: yes" in greedy
     assert "10 correct: X2X222X12111X 22X222X121112" in greedy
+    _assert_historical_finances(profit, greedy)
+
+
+def _assert_historical_finances(profit: str, greedy: str) -> None:
     for span in ("10–13", "10–12"):
         assert (
             f"Historical {span}: gross 0.00 kr, cost 100.00 kr, "

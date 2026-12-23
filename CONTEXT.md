@@ -20,6 +20,13 @@ confirmed zeros count as unpaid. Expected Draw counts sum the corresponding
 System probabilities. Each event has its own 95% Poisson-binomial prediction
 interval assuming independent Draws.
 
+For each strategy, the Period report matches forecast and historical
+gross winnings separately for each exact PrizeTier and for 10–13 and
+10–12. Each comparison includes only Draws with both amounts known for
+every included PrizeTier. A tier with no hits has zero historical winnings.
+Each range charges the full System cost for its matched Draws and uses
+their total net profit and total cost to calculate **Return on cost**.
+
 With a single `fetch` selector, `check-system` compares estimated and published
 prizes per **Row** for the actual result. It compares two **Systems** of
 exactly `--rows` distinct **Qualifying Rows** each, using `--min-profit`
