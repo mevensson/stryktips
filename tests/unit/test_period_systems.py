@@ -1,4 +1,4 @@
-"""Period System reporting without eligible Draws."""
+"""Period System reporting and forecast aggregation."""
 
 from dataclasses import replace
 from decimal import Decimal

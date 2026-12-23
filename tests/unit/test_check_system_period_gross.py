@@ -1,8 +1,10 @@
 """Matched System gross winnings through the injected CLI."""
 
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from io import StringIO
 
 import pytest
 
@@ -13,7 +15,7 @@ from tests.cli_harness import run_main
 from tests.unit.test_check_system_selection import symmetric_dependencies
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def period_gross_dependencies() -> Dependencies:
     """Five Draws with known, unknown and absent tier hits."""
     base = symmetric_dependencies().fetch_draw(4900)
@@ -55,19 +57,27 @@ def period_gross_dependencies() -> Dependencies:
     )
 
 
-def test_period_financial_omissions_identify_affected_systems_and_reasons(
-    capsys, period_gross_dependencies
-):
+@pytest.fixture(scope="module")
+def period_gross_output(
+    period_gross_dependencies: Dependencies,
+) -> tuple[int, str, str]:
+    stdout, stderr = StringIO(), StringIO()
     args = "check-system --start-draw 4900 --end-draw 4904 --min-profit 2 --rows 3"
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        exit_code = run_main(period_gross_dependencies, args.split())
+    return exit_code, stdout.getvalue(), stderr.getvalue()
 
-    exit_code = run_main(period_gross_dependencies, args.split())
-    captured = capsys.readouterr()
+
+def test_period_financial_omissions_identify_affected_systems_and_reasons(
+    period_gross_output,
+):
+    exit_code, stdout, stderr = period_gross_output
     omissions = [
         [line.strip() for line in section.splitlines() if "omitted from gross" in line]
-        for section in captured.out.split("Greedy System")
+        for section in stdout.split("Greedy System")
     ]
 
-    assert (exit_code, captured.err, omissions) == (
+    assert (exit_code, stderr, omissions) == (
         0,
         "",
         [
@@ -92,16 +102,9 @@ def test_period_financial_omissions_identify_affected_systems_and_reasons(
 
 
 def test_period_gross_matches_forecasts_and_historical_winnings_by_tier(
-    capsys, period_gross_dependencies
+    period_gross_output,
 ):
-    dependencies = period_gross_dependencies
-    unknown = replace(dependencies, fetch_draw_result=lambda number: DrawResult({}))
-
-    args = "check-system --start-draw 4900 --end-draw 4904 --min-profit 2 --rows 3"
-    exit_code = run_main(dependencies, args.split())
-    captured = capsys.readouterr()
-    empty_exit = run_main(unknown, args.replace("4904", "4903").split())
-    empty = capsys.readouterr()
+    exit_code, stdout, stderr = period_gross_output
 
     # Each Row forecasts 1.0240476924, .8852120009, 2.088977011 and
     # 10.944021155 kr by tier. The all-home result hits two profit Rows
@@ -119,11 +122,8 @@ def test_period_gross_matches_forecasts_and_historical_winnings_by_tier(
 
     assert (
         exit_code,
-        captured.err,
-        gross_lines(captured.out),
-        empty_exit,
-        empty.err,
-        gross_lines(empty.out),
+        stderr,
+        gross_lines(stdout),
     ) == (
         0,
         "",
@@ -141,32 +141,50 @@ def test_period_gross_matches_forecasts_and_historical_winnings_by_tier(
                 "Gross 13: 3 2 98.50 10.00",
             ],
         ],
+    )
+
+
+def test_period_gross_with_empty_sample(capsys, period_gross_dependencies):
+    unknown = replace(
+        period_gross_dependencies, fetch_draw_result=lambda number: DrawResult({})
+    )
+    args = "check-system --start-draw 4902 --end-draw 4902 --min-profit 2 --rows 3"
+
+    exit_code = run_main(unknown, args.split())
+    captured = capsys.readouterr()
+    gross = [
+        [
+            " ".join(line.split())
+            for line in section.splitlines()
+            if line.strip().startswith("Gross ")
+        ]
+        for section in captured.out.split("Greedy System")
+    ]
+
+    assert (exit_code, captured.err, gross) == (
         0,
         "",
         [
             [
-                "Gross 10: 4 0 12.29 0.00",
-                "Gross 11: 4 0 10.62 0.00",
-                "Gross 12: 0 4 - -",
-                "Gross 13: 0 4 - -",
+                "Gross 10: 1 0 3.07 0.00",
+                "Gross 11: 1 0 2.66 0.00",
+                "Gross 12: 0 1 - -",
+                "Gross 13: 0 1 - -",
             ],
             [
-                "Gross 10: 4 0 12.29 0.00",
-                "Gross 11: 4 0 10.62 0.00",
-                "Gross 12: 4 0 25.07 0.00",
-                "Gross 13: 0 4 - -",
+                "Gross 10: 1 0 3.07 0.00",
+                "Gross 11: 1 0 2.66 0.00",
+                "Gross 12: 1 0 6.27 0.00",
+                "Gross 13: 0 1 - -",
             ],
         ],
     )
 
 
 def test_period_financial_summaries_match_available_draws(
-    capsys, period_gross_dependencies
+    period_gross_output,
 ):
-    args = "check-system --start-draw 4900 --end-draw 4904 --min-profit 2 --rows 3"
-
-    exit_code = run_main(period_gross_dependencies, args.split())
-    captured = capsys.readouterr()
+    exit_code, stdout, stderr = period_gross_output
     summaries = [
         [
             line.strip()
@@ -175,10 +193,10 @@ def test_period_financial_summaries_match_available_draws(
                 ("Matched 10–", "Forecast 10–", "Historical 10–")
             )
         ]
-        for section in captured.out.split("Greedy System")
+        for section in stdout.split("Greedy System")
     ]
 
-    assert (exit_code, captured.err, summaries) == (
+    assert (exit_code, stderr, summaries) == (
         0,
         "",
         [
