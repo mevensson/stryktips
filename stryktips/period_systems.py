@@ -59,10 +59,17 @@ class _Sample:
     matched: dict[int, _Matched] = field(
         default_factory=lambda: {13: _Matched(), 12: _Matched()}
     )
+    omissions: list[str] = field(default_factory=list)
 
-    def add(self, report: SettledSystem, payment_probability: float | Fraction) -> None:
+    def add(
+        self,
+        report: SettledSystem,
+        payment_probability: float | Fraction,
+        prizes: PrizeComparison,
+    ) -> None:
         for tier in report.tiers:
             self._add_tier(tier)
+            self.omissions.extend(_financial_omissions(tier, prizes))
         if report.settlement.paid is not None:
             self.payment.add(payment_probability, report.settlement.paid)
         for upper, matched in self.matched.items():
@@ -106,10 +113,14 @@ class PeriodSystems:
             self.skipped.append(f"Draw {draw.draw_number}: {reason}")
             return
         self.profit.add(
-            settle_system(selection.profit, prizes), selection.profit_probability
+            settle_system(selection.profit, prizes),
+            selection.profit_probability,
+            prizes,
         )
         self.greedy.add(
-            settle_system(selection.greedy, prizes), selection.greedy_probability
+            settle_system(selection.greedy, prizes),
+            selection.greedy_probability,
+            prizes,
         )
 
     def format(self, whole_omissions: tuple[str, ...]) -> str:
@@ -158,8 +169,33 @@ def _format_sample(title: str, sample: _Sample, collected: int, count: int) -> s
             for upper, matched in sample.matched.items()
             for line in _format_matched(upper, matched, collected, count)
         ),
+        *sample.omissions,
     ]
     return "\n".join(lines)
+
+
+def _financial_omissions(tier: TierReport, prizes: PrizeComparison) -> list[str]:
+    reasons = []
+    if tier.forecast.gross is None:
+        reasons.append("unknown forecast")
+    if tier.gross is None:
+        published = next(
+            item.published
+            for item in prizes.tiers
+            if item.correct == tier.forecast.correct
+        )
+        reasons.append(
+            "missing published prize"
+            if published is None or published.amount is None
+            else "no published winners"
+        )
+    correct = tier.forecast.correct
+    ranges = ", ".join(f"10–{upper}" for upper in (13, 12) if correct <= upper)
+    return [
+        f"Draw {prizes.draw_number}: {correct} correct omitted from gross and "
+        f"{ranges} ({reason})"
+        for reason in reasons
+    ]
 
 
 def _format_matched(
