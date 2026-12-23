@@ -45,6 +45,8 @@ def test_check_system_help_lists_period_bounds_and_default_end():
     text = " ".join(help_text.split()).lower()
     assert "period" in text
     assert "on or before today" in text
+    assert "poisson-binomial" in text
+    assert "independent draws" in text
     assert _options(help_text) == [
         "--help",
         "--draw",

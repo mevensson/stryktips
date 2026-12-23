@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 
 from requests import RequestException
 
+from stryktips.api import DrawNotFoundError
 from stryktips.api import (
     fetch_draw as api_fetch_draw,
 )
@@ -28,6 +29,7 @@ from stryktips.display import format_header, format_matches
 from stryktips.models import DatepickerEntry, Draw
 from stryktips.months import MAX_SCAN_MONTHS
 from stryktips.period_prizes import aggregate_period_prizes
+from stryktips.period_systems import PeriodSystems
 from stryktips.prize_comparison import compare_prizes
 from stryktips.prize_display import format_period_comparison, format_prize_comparison
 from stryktips.report import format_aggregate_report
@@ -144,16 +146,20 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Replay Systems for a Draw or compare prizes across a Period",
+        help="Replay a Draw or compare System hits, payments and prizes over a Period",
         allow_abbrev=False,
         description=(
             "Use a start bound for a Period and optionally an inclusive end "
             "(default: latest Draw on or before today). Compare mean estimated "
             "and published prizes per Row for each tier where both are known. "
-            "The Period sample is independent of --min-profit and --rows. "
-            "For a single Draw, compare a highest-profit System with a greedy "
-            "System selected for "
-            "System Payout Probability. Rank distinct Rows by expected profit "
+            "The prize sample is independent of --min-profit and --rows. "
+            "For both strategies, compare expected and observed winning Rows "
+            "and counts of Draws hitting each exact tier or receiving money. "
+            "Draw counts have 95% Poisson-binomial prediction intervals "
+            "assuming independent Draws. Unknown payments are excluded only "
+            "from payment counts. Use a single Draw for a detailed replay. "
+            "Compare the highest-profit System with a greedy System selected "
+            "for System Payout Probability. Rank distinct Rows by expected profit "
             "from 10–12 correct after "
             "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
             "available tier pool, which can reduce qualification. "
@@ -379,14 +385,7 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
         or args.start_date is not None
         or args.start_week is not None
     ):
-        draws = _prepare_report(
-            _required_selector(args.start_draw, args.start_date, args.start_week),
-            _selector(args.end_draw, args.end_date, args.end_week),
-            dependencies,
-            reuse_resolution_months=True,
-        )
-        period = aggregate_period_prizes(draws, dependencies.fetch_draw_result)
-        print(format_period_comparison(period))  # noqa: T201
+        _compare_period_systems(args, dependencies)
     else:
         _compare_draw_prizes(
             _required_selector(args.draw, args.date, args.week),
@@ -395,6 +394,36 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
             args.rows,
         )
     return 0
+
+
+def _compare_period_systems(args: _ParsedArgs, dependencies: Dependencies) -> None:
+    missing: set[int] = set()
+    draws = _prepare_report(
+        _required_selector(args.start_draw, args.start_date, args.start_week),
+        _selector(args.end_draw, args.end_date, args.end_week),
+        _track_missing_draws(dependencies, missing),
+        reuse_resolution_months=True,
+    )
+    systems = PeriodSystems(args.min_profit, args.rows, len(draws) + len(missing))
+    period = aggregate_period_prizes(
+        draws, dependencies.fetch_draw_result, on_comparison=systems.add
+    )
+    print(format_period_comparison(period))  # noqa: T201
+    omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
+    print(systems.format(omissions))  # noqa: T201
+
+
+def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Dependencies:
+    def fetch_draw(number: int) -> Draw:
+        try:
+            draw = dependencies.fetch_draw(number)
+        except DrawNotFoundError:
+            missing.add(number)
+            raise
+        missing.discard(number)
+        return draw
+
+    return replace(dependencies, fetch_draw=fetch_draw)
 
 
 def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:

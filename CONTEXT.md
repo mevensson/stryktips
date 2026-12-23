@@ -9,8 +9,16 @@ Without an end bound, the Period ends at the latest Draw dated on or before toda
 `check-system` accepts the same Period bounds to compare mean estimated and
 published prizes per **Row** for actual results. Each **PrizeTier** uses
 Draws with both amounts known, including confirmed zeros. Neither Odds nor
-System selection or payment determines the sample. Both forms require
-`--rows` and `--min-profit`.
+System selection or payment determines the prize comparison sample.
+Both forms require `--rows` and `--min-profit`.
+
+The Period report also compares both Systems at those settings. It counts
+all hitting Rows per exact PrizeTier and overall. A Draw contributes at
+most one hit per tier and one payment event across tiers. Unknown payment
+status excludes only that System's payment observation and forecast;
+confirmed zeros count as unpaid. Expected Draw counts sum the corresponding
+System probabilities. Each event has its own 95% Poisson-binomial prediction
+interval assuming independent Draws.
 
 With a single `fetch` selector, `check-system` compares estimated and published
 prizes per **Row** for the actual result. It compares two **Systems** of
