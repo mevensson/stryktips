@@ -199,13 +199,13 @@ divided by total cost. For the greedy system above, both comparisons give
 172 kr net and a 172% historical return.
 
 Check the included and omitted draw counts before comparing totals. Dashes
-mean no draws qualified for that comparison. For
-example, if a row hits 13 correct but there are no published winners, the
-report omits that draw from the 13-correct and 10–13 figures, including
-their forecasts and stake. It can still contribute to 10–12. A confirmed
-zero or a tier with no hits contributes zero historical winnings. With
-different samples, adding the displayed tier amounts can give a different
-result from the matched total.
+mean no draws qualified for that comparison. Each strategy lists the
+affected draws, tiers and reasons. For example, if a row hits 13 correct
+but there are no published winners, the report omits that draw from the
+13-correct and 10–13 figures. Its stake and forecast can still contribute
+to 10–12. A confirmed zero or a tier with no hits contributes zero
+historical winnings. When samples differ, the displayed tier amounts
+may add up to a different figure from the matched total.
 
 #### Comparing prizes across a period
 
