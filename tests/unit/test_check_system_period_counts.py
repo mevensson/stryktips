@@ -4,10 +4,69 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from stryktips.models import DatepickerEntry, DrawResult, PublishedPrize
-from tests.builders import make_dependencies
+from stryktips.api import DrawNotFoundError
+from stryktips.models import (
+    DatepickerEntry,
+    Draw,
+    DrawResult,
+    Odds,
+    PublishedPrize,
+    SvenskaFolket,
+)
+from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 from tests.unit.test_check_system_selection import symmetric_dependencies
+
+
+def test_period_hit_interval_excludes_unresolved_draw_at_exact_lower_tail(capsys):  # noqa: PLR0915 - complete CLI journey
+    shares = SvenskaFolket(Decimal(25), Decimal(25), Decimal(50))
+    probabilities = [(1, 2)] * 3 + [(n, n + 1) for n in range(3, 12)] + [(12, 15)]
+    matches = [
+        make_match(
+            event_number=i,
+            svenska_folket=shares,
+            odds=Odds(Decimal(2 * (d - n)), Decimal(4 * n), Decimal(4 * n)),
+        )
+        for i, (n, d) in enumerate(probabilities, 1)
+    ]
+    draw = replace(
+        make_draw(draw_number=4900, matches=matches), sales=Decimal("1000000000")
+    )
+    entries = [
+        DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
+        DatepickerEntry(date=date(2025, 5, 17), draw_number=4901),
+    ]
+    diagnostics: list[str] = []
+
+    def fetch_draw(number: int) -> Draw:
+        if number == 4901:
+            raise DrawNotFoundError("Draw 4901 not found")
+        return draw
+
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): entries}, today=date(2025, 5, 17), diagnostics=diagnostics
+        ),
+        fetch_draw=fetch_draw,
+        fetch_draw_result=lambda number: DrawResult(prizes={}),
+    )
+
+    args = "check-system --start-draw 4900 --end-draw 4901 --min-profit 2 --rows 1"
+    exit_code = run_main(dependencies, args.split())
+    captured = capsys.readouterr()
+
+    # The all-home Row has probability (1/2)^3 * (3/4)...(11/12) * 12/15 = 1/40.
+    hit_lines = [
+        " ".join(line.split())
+        for line in captured.out.splitlines()
+        if line.strip().startswith("Hit 13:")
+    ]
+    assert (exit_code, captured.err, hit_lines, diagnostics) == (
+        0,
+        "",
+        ["Hit 13: 0.025000 1 1 1 [0, 0]"] * 2,
+        ["Warning: could not fetch draw 4901, skipping."],
+    )
 
 
 def test_period_counts_match_forecasts_to_observed_system_events(capsys):  # noqa: PLR0915 - complete CLI journey
