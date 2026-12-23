@@ -198,7 +198,8 @@ the full stake for each included draw. Return on cost is total net profit
 divided by total cost. For the greedy system above, both comparisons give
 172 kr net and a 172% historical return.
 
-Check the included and omitted draw counts before comparing totals. For
+Check the included and omitted draw counts before comparing totals. Dashes
+mean no draws qualified for that comparison. For
 example, if a row hits 13 correct but there are no published winners, the
 report omits that draw from the 13-correct and 10–13 figures, including
 their forecasts and stake. It can still contribute to 10–12. A confirmed
