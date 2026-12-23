@@ -7,7 +7,7 @@ from fractions import Fraction
 from stryktips.models import Draw
 from stryktips.prediction_interval import prediction_interval
 from stryktips.prize_comparison import PrizeComparison
-from stryktips.system_report import SystemReport, build_system_report
+from stryktips.system_report import SettledSystem, settle_system
 from stryktips.system_selection import Selection, SystemComparison, compare_systems
 
 
@@ -35,7 +35,7 @@ class _Sample:
     )
     payment: _Event = field(default_factory=_Event)
 
-    def add(self, report: SystemReport, payment_probability: float | Fraction) -> None:
+    def add(self, report: SettledSystem, payment_probability: float | Fraction) -> None:
         for tier in report.tiers:
             accumulator = self.tiers[tier.forecast.correct]
             accumulator.rows_expected += tier.forecast.expected_rows
@@ -69,10 +69,10 @@ class PeriodSystems:
             self.skipped.append(f"Draw {draw.draw_number}: {reason}")
             return
         self.profit.add(
-            build_system_report(selection.profit, prizes), selection.profit_probability
+            settle_system(selection.profit, prizes), selection.profit_probability
         )
         self.greedy.add(
-            build_system_report(selection.greedy, prizes), selection.greedy_probability
+            settle_system(selection.greedy, prizes), selection.greedy_probability
         )
 
     def format(self, whole_omissions: tuple[str, ...]) -> str:

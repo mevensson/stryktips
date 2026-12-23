@@ -17,9 +17,13 @@ class TierReport:
 
 
 @dataclass(frozen=True)
-class SystemReport:
+class SettledSystem:
     tiers: tuple[TierReport, ...]
     settlement: SystemSettlement
+
+
+@dataclass(frozen=True)
+class SystemReport(SettledSystem):
     financials: FinancialSummary
 
 
@@ -47,6 +51,16 @@ def build_system_report(
     selection: Selection, comparison: PrizeComparison
 ) -> SystemReport:
     """Replay selected Rows and combine their forecasts and financial summaries."""
+    settled = settle_system(selection, comparison)
+    return SystemReport(
+        settled.tiers,
+        settled.settlement,
+        summarize_financials(selection, settled.settlement),
+    )
+
+
+def settle_system(selection: Selection, comparison: PrizeComparison) -> SettledSystem:
+    """Combine tier forecasts and historical settlement without financial summaries."""
     settlement = replay_system(tuple(row.picks for row in selection.rows), comparison)
     settled = {tier.correct: tier for tier in settlement.tiers}
     tiers = tuple(
@@ -59,4 +73,4 @@ def build_system_report(
         )
         for forecast in selection.tier_forecasts
     )
-    return SystemReport(tiers, settlement, summarize_financials(selection, settlement))
+    return SettledSystem(tiers, settlement)
