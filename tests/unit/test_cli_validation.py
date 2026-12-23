@@ -46,6 +46,30 @@ def test_check_system_help_explains_replay_results(capsys):
     )
 
 
+def test_check_system_help_explains_period_finance_matching(capsys):
+    dependencies = make_dependencies()
+
+    with pytest.raises(SystemExit):
+        run_main(dependencies, ["check-system", "--help"])
+    text = " ".join(capsys.readouterr().out.split()).lower()
+
+    assert all(
+        phrase in text
+        for phrase in (
+            "forecast and historical winnings",
+            "draws with both amounts known",
+            "every included tier",
+            "unknown winnings",
+            "no hits",
+            "zero historical winnings",
+            "10–13",
+            "10–12",
+            "full system cost",
+            "matched draws",
+        )
+    )
+
+
 @pytest.mark.parametrize(
     "argv",
     [
