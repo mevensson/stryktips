@@ -28,6 +28,7 @@ from stryktips.display import format_header, format_matches
 from stryktips.models import DatepickerEntry, Draw
 from stryktips.months import MAX_SCAN_MONTHS
 from stryktips.period_prizes import aggregate_period_prizes
+from stryktips.period_systems import PeriodSystems
 from stryktips.prize_comparison import compare_prizes
 from stryktips.prize_display import format_period_comparison, format_prize_comparison
 from stryktips.report import format_aggregate_report
@@ -150,8 +151,11 @@ def create_parser() -> argparse.ArgumentParser:
             "Use a start bound for a Period and optionally an inclusive end "
             "(default: latest Draw on or before today). Compare mean estimated "
             "and published prizes per Row for each tier where both are known. "
-            "The Period sample is independent of --min-profit and --rows. "
-            "For a single Draw, compare a highest-profit System with a greedy "
+            "The prize sample is independent of --min-profit and --rows. "
+            "System counts have 95% Poisson-binomial prediction "
+            "intervals assuming independent Draws. "
+            "For a single Draw, compare the selected highest-profit System "
+            "with a greedy "
             "System selected for "
             "System Payout Probability. Rank distinct Rows by expected profit "
             "from 10–12 correct after "
@@ -364,7 +368,7 @@ def _draw_bounds_reversed(args: _ParsedArgs) -> bool:
     )
 
 
-def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
+def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:  # noqa: PLR0915
     if args.command == "fetch":
         _display_draw(_required_selector(args.draw, args.date, args.week), dependencies)
     elif args.command == "check-odds":
@@ -385,8 +389,12 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
             dependencies,
             reuse_resolution_months=True,
         )
-        period = aggregate_period_prizes(draws, dependencies.fetch_draw_result)
+        systems = PeriodSystems(args.min_profit, args.rows, len(draws))
+        period = aggregate_period_prizes(
+            draws, dependencies.fetch_draw_result, on_comparison=systems.add
+        )
         print(format_period_comparison(period))  # noqa: T201
+        print(systems.format(period.omissions))  # noqa: T201
     else:
         _compare_draw_prizes(
             _required_selector(args.draw, args.date, args.week),
