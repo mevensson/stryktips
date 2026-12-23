@@ -2,7 +2,8 @@
 
 Use `fetch` to display a Stryktipset draw, `check-odds` to report Prediction
 Quality over a period, or `check-system` to replay systems for one draw or
-compare prizes across a period. All three commands use data from the Svenska Spel API.
+compare hits, payments and prizes across a period. All three commands use
+data from the Svenska Spel API.
 
 ## Prerequisites
 
@@ -147,15 +148,40 @@ A confirmed zero pays zero, and a tier with no hits contributes zero even
 when the prize is unknown. A known positive payment establishes **yes**
 even if another hit has an unknown prize.
 
-#### Comparing prizes across a period
+#### Comparing systems across a period
 
 ```bash
-python stryktips.py check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --rows 3
+python stryktips.py check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --rows 100
 ```
 
 Choose one start and optionally one end using the inclusive draw, date or
 indexed week bounds described under `check-odds`. Without an end, the period
 runs through the latest draw dated on or before today.
+
+For each eligible draw, both strategies use the requested row count and
+profit threshold. The report lists skipped draws and explains why selection
+or replay failed. Read the expected and observed counts in two ways:
+
+- **Rows:** Count every row with exactly 10, 11, 12 or 13 correct, then
+  sum the four tiers. A hit counts even if it pays nothing.
+- **Draws:** Count each tier at most once per draw. Several tiers can hit
+  together. Count any payment once across all tiers. In the example above,
+  the greedy system has two rows with 10 correct, one draw hitting that tier
+  and one paying draw. The highest-profit system has no hits.
+
+Each expected draw count sums the individual system probabilities for
+draws with a known outcome for that event. An unknown payment drops that
+draw from both sides of the payment comparison only. A confirmed zero
+stays in the sample. Check sample sizes and omissions before comparing
+strategies.
+
+Each 95% Poisson-binomial prediction interval gives the 2.5th and 97.5th
+percentiles for one event count, assuming independent draws. The forecast
+accounts for overlapping rows within a system. Rare events can have an
+interval of 0–0 even when a hit is possible. A short run with no hits
+provides little evidence about the accuracy of such forecasts.
+
+#### Comparing prizes across a period
 
 For each exact tier, compare the mean estimated and published prizes in kr
 per row. Both means use the same draws: each actual result with two known
