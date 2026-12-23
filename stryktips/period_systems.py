@@ -7,7 +7,9 @@ from fractions import Fraction
 from stryktips.models import Draw
 from stryktips.prediction_interval import prediction_interval
 from stryktips.prize_comparison import PrizeComparison
-from stryktips.system_report import SettledSystem, settle_system
+from stryktips.selection_format import format_financials
+from stryktips.system_financials import forecast_total, historical_total
+from stryktips.system_report import SettledSystem, TierReport, settle_system
 from stryktips.system_selection import Selection, SystemComparison, compare_systems
 
 
@@ -32,24 +34,56 @@ class _Tier:
 
 
 @dataclass
+class _Matched:
+    draws: int = 0
+    forecast: Fraction = Fraction(0)
+    historical: Decimal = Decimal(0)
+
+    def add(self, report: SettledSystem, included: range) -> None:
+        tiers = [tier for tier in report.tiers if tier.forecast.correct in included]
+        if any(tier.forecast.gross is None or tier.gross is None for tier in tiers):
+            return
+        self.draws += 1
+        self.forecast += sum(
+            (
+                Fraction(tier.forecast.gross)
+                for tier in tiers
+                if tier.forecast.gross is not None
+            ),
+            Fraction(0),
+        )
+        self.historical += sum(
+            (tier.gross for tier in tiers if tier.gross is not None), Decimal(0)
+        )
+
+
+@dataclass
 class _Sample:
     tiers: dict[int, _Tier] = field(
         default_factory=lambda: {correct: _Tier() for correct in range(10, 14)}
     )
     payment: _Event = field(default_factory=_Event)
+    matched: dict[int, _Matched] = field(
+        default_factory=lambda: {13: _Matched(), 12: _Matched()}
+    )
 
     def add(self, report: SettledSystem, payment_probability: float | Fraction) -> None:
         for tier in report.tiers:
-            accumulator = self.tiers[tier.forecast.correct]
-            accumulator.rows_expected += tier.forecast.expected_rows
-            accumulator.rows_observed += len(tier.picks)
-            accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
-            if tier.forecast.gross is not None and tier.gross is not None:
-                accumulator.gross_draws += 1
-                accumulator.forecast_gross += Fraction(tier.forecast.gross)
-                accumulator.historical_gross += tier.gross
+            self._add_tier(tier)
         if report.settlement.paid is not None:
             self.payment.add(payment_probability, report.settlement.paid)
+        for upper, matched in self.matched.items():
+            matched.add(report, range(10, upper + 1))
+
+    def _add_tier(self, tier: TierReport) -> None:
+        accumulator = self.tiers[tier.forecast.correct]
+        accumulator.rows_expected += tier.forecast.expected_rows
+        accumulator.rows_observed += len(tier.picks)
+        accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
+        if tier.forecast.gross is not None and tier.gross is not None:
+            accumulator.gross_draws += 1
+            accumulator.forecast_gross += Fraction(tier.forecast.gross)
+            accumulator.historical_gross += tier.gross
 
 
 class PeriodSystems:
@@ -92,13 +126,17 @@ class PeriodSystems:
                 "intervals assume independent Draws.",
                 "Sparse outcomes can yield intervals such as [0, 0]. "
                 "Unknown payments are omitted; confirmed zeros are unpaid.",
-                _format_sample("Highest-profit System", self.profit, self.collected),
-                _format_sample("Greedy System", self.greedy, self.collected),
+                _format_sample(
+                    "Highest-profit System", self.profit, self.collected, self.count
+                ),
+                _format_sample(
+                    "Greedy System", self.greedy, self.collected, self.count
+                ),
             ]
         )
 
 
-def _format_sample(title: str, sample: _Sample, collected: int) -> str:
+def _format_sample(title: str, sample: _Sample, collected: int, count: int) -> str:
     lines = [
         title,
         "Expected Observed",
@@ -114,13 +152,45 @@ def _format_sample(title: str, sample: _Sample, collected: int) -> str:
             for correct, tier in sample.tiers.items()
         ),
         _format_event("Any payment", sample.payment, collected),
-        "Gross: Draws Omitted Forecast Historical",
+        "Gross: Draws Omitted Forecast (kr) Historical (kr)",
         *(
             _format_gross(correct, tier, collected)
             for correct, tier in sample.tiers.items()
         ),
+        *(
+            line
+            for upper, matched in sample.matched.items()
+            for line in _format_matched(upper, matched, collected, count)
+        ),
     ]
     return "\n".join(lines)
+
+
+def _format_matched(
+    upper: int, matched: _Matched, collected: int, count: int
+) -> list[str]:
+    label = f"10–{upper}"
+    lines = [
+        f"Matched {label}: {matched.draws} included, "
+        f"{collected - matched.draws} omitted"
+    ]
+    if not matched.draws:
+        return lines + [
+            f"{kind} {label}: gross -, cost -, net -, return -"
+            for kind in ("Forecast", "Historical")
+        ]
+    cost = Decimal(count * matched.draws)
+    lines.append(
+        format_financials(
+            f"Forecast {label}", forecast_total(matched.forecast, cost), cost
+        )
+    )
+    lines.append(
+        format_financials(
+            f"Historical {label}", historical_total(matched.historical, cost), cost
+        )
+    )
+    return lines
 
 
 def _format_gross(correct: int, tier: _Tier, collected: int) -> str:

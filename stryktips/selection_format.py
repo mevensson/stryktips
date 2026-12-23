@@ -66,16 +66,16 @@ def _format_report(report: SystemReport) -> str:
     financials = report.financials
     lines.extend(
         [
-            _format_financials(
+            format_financials(
                 "Forecast 10–13", financials.forecast_10_13, financials.cost
             ),
-            _format_financials(
+            format_financials(
                 "Forecast 10–12", financials.forecast_10_12, financials.cost
             ),
-            _format_financials(
+            format_financials(
                 "Historical 10–13", financials.historical_10_13, financials.cost
             ),
-            _format_financials(
+            format_financials(
                 "Historical 10–12", financials.historical_10_12, financials.cost
             ),
             "Historical prizes assume unchanged payouts; "
@@ -104,7 +104,7 @@ def _format_row(row: tuple[str, ...], widths: list[int]) -> str:
     )
 
 
-def _format_financials(label: str, figures: FinancialFigures, cost: Decimal) -> str:
+def format_financials(label: str, figures: FinancialFigures, cost: Decimal) -> str:
     rate = "N/A" if figures.return_on_cost is None else f"{figures.return_on_cost:.2%}"
     return (
         f"{label}: gross {_money(figures.gross)}, cost {_money(cost)}, "

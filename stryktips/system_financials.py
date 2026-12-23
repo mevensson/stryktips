@@ -33,31 +33,41 @@ def summarize_financials(
     historical = {tier.correct: tier.gross for tier in settlement.tiers}
     return FinancialSummary(
         cost,
-        _forecast_figures(forecasts, cost, range(10, 14)),
-        _forecast_figures(forecasts, cost, range(10, 13)),
-        _historical_figures(historical, cost, range(10, 14)),
-        _historical_figures(historical, cost, range(10, 13)),
+        forecast_figures(forecasts, cost, range(10, 14)),
+        forecast_figures(forecasts, cost, range(10, 13)),
+        historical_figures(historical, cost, range(10, 14)),
+        historical_figures(historical, cost, range(10, 13)),
     )
 
 
-def _forecast_figures(
+def forecast_figures(
     tiers: dict[int, float | Fraction | None], cost: Decimal, included: range
 ) -> FinancialFigures:
     amounts = [tiers.get(tier) for tier in included]
     if any(amount is None for amount in amounts):
         return FinancialFigures(None, None, None)
     gross = sum(amount for amount in amounts if amount is not None)
+    return forecast_total(gross, cost)
+
+
+def forecast_total(gross: float | Fraction, cost: Decimal) -> FinancialFigures:
+    """Calculate forecast net and return from an unrounded gross total."""
     row_cost = Fraction(cost) if isinstance(gross, Fraction) else float(cost)
     net = gross - row_cost
     return FinancialFigures(gross, net, net / row_cost if cost else None)
 
 
-def _historical_figures(
+def historical_figures(
     tiers: dict[int, Decimal | None], cost: Decimal, included: range
 ) -> FinancialFigures:
     amounts = [tiers.get(tier, Decimal(0)) for tier in included]
     if any(amount is None for amount in amounts):
         return FinancialFigures(None, None, None)
     gross = sum((amount for amount in amounts if amount is not None), Decimal(0))
+    return historical_total(gross, cost)
+
+
+def historical_total(gross: Decimal, cost: Decimal) -> FinancialFigures:
+    """Calculate historical net and return from an unrounded gross total."""
     net = gross - cost
     return FinancialFigures(gross, net, net / cost if cost else None)
