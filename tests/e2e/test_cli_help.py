@@ -26,7 +26,7 @@ def test_fetch_help_lists_only_draw_selectors_in_order():
     assert "one-based index (default: 1)" in text
 
 
-def test_check_system_help_lists_draw_selectors_and_selection_parameters():
+def test_check_system_help_explains_draw_replay():
     help_text = _help("check-system")
 
     assert "10–12" in help_text
@@ -37,11 +37,25 @@ def test_check_system_help_lists_draw_selectors_and_selection_parameters():
     assert "greedy" in text
     assert "system payout probability" in text
     assert "return on cost" in text and "10–13" in text
+
+
+def test_check_system_help_lists_period_bounds_and_default_end():
+    help_text = _help("check-system")
+
+    text = " ".join(help_text.split()).lower()
+    assert "period" in text
+    assert "on or before today" in text
     assert _options(help_text) == [
         "--help",
         "--draw",
         "--date",
         "--week",
+        "--start-draw",
+        "--start-date",
+        "--start-week",
+        "--end-draw",
+        "--end-date",
+        "--end-week",
         "--min-profit",
         "--rows",
     ]

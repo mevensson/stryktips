@@ -1,7 +1,47 @@
 """Formatting for prize-sharing comparisons."""
 
 from stryktips.models import PublishedPrize
+from stryktips.period_prizes import PeriodPrizes, PeriodTier
 from stryktips.prize_comparison import PrizeComparison, TierComparison
+
+
+def format_period_comparison(period: PeriodPrizes) -> str:
+    """Render paired mean prizes for each PrizeTier across a Period."""
+    rows = [_period_tier_row(tier) for tier in period.tiers]
+    headers = ("Correct", "Draws", "Mean estimated (kr)", "Mean published (kr)")
+    widths = [max(len(value) for value in column) for column in zip(headers, *rows)]
+    return "\n".join(
+        [
+            f"Draws collected: {period.collected}",
+            _format_row(headers, widths),
+            *(_format_row(row, widths) for row in rows),
+            f"Whole Draw omissions: {len(period.omissions)} Draws omitted",
+            *period.omissions,
+            *(
+                _period_omissions(tier, reasons, zeros, period.collected)
+                for tier, reasons, zeros in zip(
+                    period.tiers, period.reasons, period.confirmed_zeros
+                )
+            ),
+        ]
+    )
+
+
+def _period_omissions(
+    tier: PeriodTier, reasons: tuple[tuple[str, int], ...], zeros: int, collected: int
+) -> str:
+    details = ", ".join(f"{count} {reason}" for reason, count in reasons)
+    breakdown = f" ({details})" if details else ""
+    return (
+        f"Tier {tier.correct}: {collected - tier.count} omitted{breakdown}; "
+        f"{zeros} confirmed zero"
+    )
+
+
+def _period_tier_row(tier: PeriodTier) -> tuple[str, ...]:
+    estimated = "N/A" if tier.estimated is None else f"{round(tier.estimated):,}"
+    published = "N/A" if tier.published is None else f"{round(tier.published):,}"
+    return str(tier.correct), str(tier.count), estimated, published
 
 
 def format_prize_comparison(comparison: PrizeComparison) -> str:

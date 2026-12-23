@@ -44,6 +44,9 @@ class DrawByDate:
 
     value: str
 
+    def __post_init__(self) -> None:
+        _parse_date(self.value)
+
 
 DrawSelector = DrawByNumber | DrawByDate | DrawByWeek
 

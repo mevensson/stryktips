@@ -1,4 +1,33 @@
+from datetime import date
+
 from stryktips import main
+from tests.e2e.report_support import DATEPICKER_URL, DRAW_URL, inject_clock
+
+
+def test_check_system_compares_period_prizes_for_draw_4900(svenska_spel, capsys):
+    inject_clock(date(2025, 5, 10))
+    draw_url = DRAW_URL.format(n=4900)
+    args = "check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --rows 3"
+
+    exit_code = main(args.split())
+    output = capsys.readouterr().out
+
+    assert exit_code == 0
+    assert svenska_spel == [
+        DATEPICKER_URL.format(year=2025, month=5),
+        draw_url,
+        f"{draw_url}/result",
+    ]
+    assert "Draws collected: 1" in output
+    # Exact tier, paired Draws, mean estimated and published kr per Row.
+    assert [
+        line.split()[:4] for line in output.splitlines() if line.strip()[:1].isdigit()
+    ] == [
+        ["10", "1", "110", "136"],
+        ["11", "1", "506", "625"],
+        ["12", "1", "10,935", "12,876"],
+        ["13", "1", "1,241,598", "1,119,407"],
+    ]
 
 
 def test_check_system_compares_equal_budgets_for_draw_4900(svenska_spel, capsys):

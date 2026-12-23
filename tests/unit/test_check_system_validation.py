@@ -9,9 +9,23 @@ from tests.cli_harness import run_main
 @pytest.mark.parametrize(
     ("arguments", "diagnostic"),
     [
+        *[
+            (
+                ["--start-draw", "4900", "--min-profit", "0", "--rows", "1", *extra],
+                error,
+            )
+            for extra, error in [
+                (["--start-week", "2025.19"], "not allowed with argument --start-draw"),
+                (["--end-draw", "4901", "--end-week", "2025.19"], "not allowed"),
+                (["--end-draw", "4899"], "--start-draw must not be greater"),
+                (["--end-week", "2025.19.0"], "argument --end-week"),
+                (["--sigma", "2"], "unrecognized arguments: --sigma"),
+            ]
+        ],
         (
             ["--min-profit", "0", "--rows", "1"],
-            "one of the arguments --draw --date --week is required",
+            "one of the arguments --draw --date --week --start-draw "
+            "--start-date --start-week is required",
         ),
         (
             [
@@ -74,7 +88,7 @@ from tests.cli_harness import run_main
                 "--start-draw",
                 "4899",
             ],
-            "unrecognized arguments: --start-draw",
+            "argument --start-draw: not allowed with argument --draw",
         ),
         (
             [
@@ -87,7 +101,7 @@ from tests.cli_harness import run_main
                 "--end-date",
                 "2025-05-10",
             ],
-            "unrecognized arguments: --end-date",
+            "--end-date requires --start-draw",
         ),
         (["--draw", "4900", "--min-prof", "0", "--rows", "1"], "--min-profit"),
         (
@@ -123,3 +137,33 @@ def test_check_system_rejects_invalid_arguments_before_lookup(
     assert (exc.value.code, captured.out, fetched, month_calls) == (2, "", [], [])
     assert "usage:" in captured.err
     assert diagnostic in captured.err
+
+
+def test_check_system_rejects_malformed_end_date_before_lookup(capsys):
+    fetched: list[int] = []
+    month_calls: list[tuple[int, int]] = []
+    dependencies = make_dependencies(fetched=fetched, month_calls=month_calls)
+
+    exit_code = run_main(
+        dependencies,
+        [
+            "check-system",
+            "--start-date",
+            "2025-05-01",
+            "--end-date",
+            "2025-02-31",
+            "--min-profit",
+            "0",
+            "--rows",
+            "1",
+        ],
+    )
+    captured = capsys.readouterr()
+
+    assert (exit_code, captured.out, captured.err, fetched, month_calls) == (
+        1,
+        "",
+        "Invalid date: 2025-02-31\n",
+        [],
+        [],
+    )

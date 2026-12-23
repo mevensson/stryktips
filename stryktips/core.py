@@ -1,5 +1,6 @@
 import argparse
 import sys
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
@@ -24,10 +25,11 @@ from stryktips.dependencies import (
     FetchMonthEntries,
 )
 from stryktips.display import format_header, format_matches
-from stryktips.models import Draw
+from stryktips.models import DatepickerEntry, Draw
 from stryktips.months import MAX_SCAN_MONTHS
+from stryktips.period_prizes import aggregate_period_prizes
 from stryktips.prize_comparison import compare_prizes
-from stryktips.prize_display import format_prize_comparison
+from stryktips.prize_display import format_period_comparison, format_prize_comparison
 from stryktips.report import format_aggregate_report
 from stryktips.resolution import (
     DrawByDate,
@@ -113,7 +115,7 @@ def _parse_args(argv: list[str] | None) -> _ParsedArgs:
             f"{end_bound} requires --start-draw, --start-date, or --start-week"
         )
     args = parser.parse_args(argv, namespace=_ParsedArgs())
-    if args.command == "check-odds":
+    if args.command in ("check-odds", "check-system"):
         _validate_report_args(parser, args)
     return args
 
@@ -142,10 +144,15 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Rank Rows and compare estimated and published prizes for a Draw",
+        help="Replay Systems for a Draw or compare prizes across a Period",
         allow_abbrev=False,
         description=(
-            "Compare a highest-profit System with a greedy System selected for "
+            "Use a start bound for a Period and optionally an inclusive end "
+            "(default: latest Draw on or before today). Compare mean estimated "
+            "and published prizes per Row for each tier where both are known. "
+            "The Period sample is independent of --min-profit and --rows. "
+            "For a single Draw, compare a highest-profit System with a greedy "
+            "System selected for "
             "System Payout Probability. Rank distinct Rows by expected profit "
             "from 10–12 correct after "
             "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
@@ -163,7 +170,10 @@ def create_parser() -> argparse.ArgumentParser:
 
 
 def _add_system_arguments(system: argparse.ArgumentParser) -> None:
-    _add_display_arguments(system.add_mutually_exclusive_group(required=True))
+    group = system.add_mutually_exclusive_group(required=True)
+    _add_display_arguments(group)
+    _add_start_arguments(group)
+    _add_end_arguments(system)
     system.add_argument(
         "--min-profit",
         required=True,
@@ -245,7 +255,7 @@ def _add_start_arguments(group: argparse._MutuallyExclusiveGroup) -> None:
     group.add_argument(
         "--start-draw",
         type=int,
-        help="Start draw number for the prediction-quality report",
+        help="First Draw number in the Period",
     )
     group.add_argument(
         "--start-date",
@@ -268,7 +278,7 @@ def _add_end_arguments(parser: argparse.ArgumentParser) -> None:
     group.add_argument(
         "--end-draw",
         type=int,
-        help="End draw number for the prediction-quality report",
+        help="Last Draw number in the Period",
     )
     group.add_argument(
         "--end-date",
@@ -333,7 +343,7 @@ def _parse_week(value: str) -> str:
 def _end_bound_without_start(argv: list[str]) -> str | None:
     """Return the --end-* flag given without any --start-* bound, else None."""
     flags = argv
-    if not flags or flags[0] != "check-odds":
+    if not flags or flags[0] not in ("check-odds", "check-system"):
         return None
     normalized = {token.split("=", 1)[0] for token in flags}
     if not any(flag in normalized for flag in _START_BOUND_FLAGS):
@@ -364,6 +374,19 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
             args.sigma,
             dependencies,
         )
+    elif (
+        args.start_draw is not None
+        or args.start_date is not None
+        or args.start_week is not None
+    ):
+        draws = _prepare_report(
+            _required_selector(args.start_draw, args.start_date, args.start_week),
+            _selector(args.end_draw, args.end_date, args.end_week),
+            dependencies,
+            reuse_resolution_months=True,
+        )
+        period = aggregate_period_prizes(draws, dependencies.fetch_draw_result)
+        print(format_period_comparison(period))  # noqa: T201
     else:
         _compare_draw_prizes(
             _required_selector(args.draw, args.date, args.week),
@@ -418,9 +441,14 @@ def _prepare_report(
     start_selector: DrawSelector,
     end_selector: DrawSelector | None,
     dependencies: Dependencies,
+    *,
+    reuse_resolution_months: bool = False,
 ) -> list[Draw]:
-    start = resolve_draw(start_selector, dependencies)
-    end = resolve_end(end_selector, dependencies)
+    resolution_dependencies = (
+        _cache_months(dependencies) if reuse_resolution_months else dependencies
+    )
+    start = resolve_draw(start_selector, resolution_dependencies)
+    end = resolve_end(end_selector, resolution_dependencies)
     if start <= end:
         return collect_period(start, end, dependencies)
     if end_selector is not None:
@@ -429,6 +457,18 @@ def _prepare_report(
             f" greater than --end bound (draw {end})"
         )
     return []
+
+
+def _cache_months(dependencies: Dependencies) -> Dependencies:
+    months: dict[tuple[int, int], list[DatepickerEntry]] = {}
+
+    def fetch_month(year: int, month: int) -> list[DatepickerEntry]:
+        key = (year, month)
+        if key not in months:
+            months[key] = dependencies.fetch_month_entries(year, month)
+        return months[key]
+
+    return replace(dependencies, fetch_month_entries=fetch_month)
 
 
 def _required_selector(

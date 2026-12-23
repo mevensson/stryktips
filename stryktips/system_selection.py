@@ -61,6 +61,15 @@ class _PricingAndRanking:
     ordered: npt.NDArray[np.intp]
 
 
+@dataclass(frozen=True)
+class _GreedyInputs:
+    probability: FloatArray
+    masks: list[npt.NDArray[np.bool_]]
+    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]
+    forecasts: list[MatchForecast]
+    sales: Decimal
+
+
 def compare_systems(
     draw: Draw, minimum: Decimal, count: int
 ) -> SystemComparison | Selection | None:
@@ -86,11 +95,13 @@ def _compare_priced_systems(
     greedy, greedy_probability = _greedy_rows(
         pricing.ordered,
         bounds.ravel(),
-        pricing.result_probability.ravel(),
-        masks,
-        neighborhoods,
-        pricing.forecasts,
-        sales,
+        _GreedyInputs(
+            pricing.result_probability.ravel(),
+            masks,
+            neighborhoods,
+            pricing.forecasts,
+            sales,
+        ),
         count,
     )
     profit_indices = pricing.ordered[:count]
@@ -310,58 +321,84 @@ def _system_probability(
     return float(np.sum(probability[covered]))
 
 
-def _greedy_rows(  # noqa: PLR0913, PLR0915
+def _greedy_rows(
     ordered: npt.NDArray[np.intp],
     bounds: FloatArray,
-    probability: FloatArray,
-    masks: list[npt.NDArray[np.bool_]],
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    forecasts: list[MatchForecast],
-    sales: Decimal,
+    inputs: _GreedyInputs,
     count: int,
 ) -> tuple[npt.NDArray[np.intp], float]:
     heap = [(-float(bounds[i]), int(i), -1) for i in ordered]
     heapq.heapify(heap)
-    covered = np.zeros(len(probability), dtype=bool)
+    covered = np.zeros(len(inputs.probability), dtype=bool)
     selected = []
     for round_number in range(count):
-        contenders = []
-        best = -1.0
-        while heap:
-            negative, index, stamp = heapq.heappop(heap)
-            bound = -negative
-            if (
-                best >= 0
-                and bound < best
-                and not np.isclose(bound, best, rtol=1e-12, atol=1e-18)
-            ):
-                heapq.heappush(heap, (negative, index, stamp))
-                break
-            if stamp != round_number:
-                results = _paying_results(index, masks, neighborhoods, len(forecasts))
-                gain = float(np.sum(probability[results[~covered[results]]]))
-                heapq.heappush(heap, (-gain, index, round_number))
-                continue
-            best = max(best, bound)
-            contenders.append((bound, index))
-        # Close floating-point gains require exact arithmetic before tie breaks.
-        if len(contenders) == 1:
-            winner = contenders[0][1]
-        else:
-            winner = max(
-                (index for _, index in contenders),
-                key=lambda i: (
-                    _exact_gain(i, covered, masks, neighborhoods, forecasts),
-                    _exact_profit(i, forecasts, sales),
-                    -i,
-                ),
-            )
-        for gain, index in contenders:
-            if index != winner:
-                heapq.heappush(heap, (-gain, index, round_number))
+        winner = _next_greedy_row(heap, round_number, covered, inputs)
         selected.append(winner)
-        covered[_paying_results(winner, masks, neighborhoods, len(forecasts))] = True
-    return np.asarray(selected, dtype=np.intp), float(np.sum(probability[covered]))
+        covered[
+            _paying_results(
+                winner, inputs.masks, inputs.neighborhoods, len(inputs.forecasts)
+            )
+        ] = True
+    return np.asarray(selected, dtype=np.intp), float(
+        np.sum(inputs.probability[covered])
+    )
+
+
+def _next_greedy_row(
+    heap: list[tuple[float, int, int]],
+    round_number: int,
+    covered: npt.NDArray[np.bool_],
+    inputs: _GreedyInputs,
+) -> int:
+    contenders = _greedy_contenders(heap, round_number, covered, inputs)
+    # Close floating-point gains require exact arithmetic before tie breaks.
+    if len(contenders) == 1:
+        winner = contenders[0][1]
+    else:
+        winner = max(
+            (index for _, index in contenders),
+            key=lambda i: (
+                _exact_gain(
+                    i, covered, inputs.masks, inputs.neighborhoods, inputs.forecasts
+                ),
+                _exact_profit(i, inputs.forecasts, inputs.sales),
+                -i,
+            ),
+        )
+    for gain, index in contenders:
+        if index != winner:
+            heapq.heappush(heap, (-gain, index, round_number))
+    return winner
+
+
+def _greedy_contenders(  # noqa: PLR0915
+    heap: list[tuple[float, int, int]],
+    round_number: int,
+    covered: npt.NDArray[np.bool_],
+    inputs: _GreedyInputs,
+) -> list[tuple[float, int]]:
+    contenders = []
+    best = -1.0
+    while heap:
+        negative, index, stamp = heapq.heappop(heap)
+        bound = -negative
+        if (
+            best >= 0
+            and bound < best
+            and not np.isclose(bound, best, rtol=1e-12, atol=1e-18)
+        ):
+            heapq.heappush(heap, (negative, index, stamp))
+            break
+        if stamp != round_number:
+            results = _paying_results(
+                index, inputs.masks, inputs.neighborhoods, len(inputs.forecasts)
+            )
+            gain = float(np.sum(inputs.probability[results[~covered[results]]]))
+            heapq.heappush(heap, (-gain, index, round_number))
+            continue
+        best = max(best, bound)
+        contenders.append((bound, index))
+    return contenders
 
 
 def _exact_gain(
