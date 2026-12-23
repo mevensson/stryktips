@@ -12,23 +12,37 @@ from stryktips.system_selection import Selection, SystemComparison, compare_syst
 
 
 @dataclass
+class _Event:
+    probabilities: list[Fraction] = field(default_factory=list)
+    observed: int = 0
+
+    def add(self, probability: float, observed: bool) -> None:
+        self.probabilities.append(Fraction(probability))
+        self.observed += observed
+
+
+@dataclass
+class _Tier:
+    rows_expected: float = 0.0
+    rows_observed: int = 0
+    hit: _Event = field(default_factory=_Event)
+
+
+@dataclass
 class _Sample:
-    rows_expected: list[float] = field(default_factory=lambda: [0.0] * 4)
-    rows_observed: list[int] = field(default_factory=lambda: [0] * 4)
-    probabilities: list[list[Fraction]] = field(
-        default_factory=lambda: [[] for _ in range(5)]
+    tiers: dict[int, _Tier] = field(
+        default_factory=lambda: {correct: _Tier() for correct in range(10, 14)}
     )
-    observed: list[int] = field(default_factory=lambda: [0] * 5)
+    payment: _Event = field(default_factory=_Event)
 
     def add(self, report: SystemReport, payment_probability: float) -> None:
-        for i, tier in enumerate(report.tiers):
-            self.rows_expected[i] += tier.forecast.expected_rows
-            self.rows_observed[i] += len(tier.picks)
-            self.probabilities[i].append(Fraction(tier.forecast.hit_probability))
-            self.observed[i] += bool(tier.picks)
+        for tier in report.tiers:
+            accumulator = self.tiers[tier.forecast.correct]
+            accumulator.rows_expected += tier.forecast.expected_rows
+            accumulator.rows_observed += len(tier.picks)
+            accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
         if report.settlement.paid is not None:
-            self.probabilities[4].append(Fraction(payment_probability))
-            self.observed[4] += report.settlement.paid
+            self.payment.add(payment_probability, report.settlement.paid)
 
 
 class PeriodSystems:
@@ -71,33 +85,38 @@ class PeriodSystems:
                 "intervals assume independent Draws.",
                 "Sparse outcomes can yield intervals such as [0, 0]. "
                 "Unknown payments are omitted; confirmed zeros are unpaid.",
-                self._format_sample("Highest-profit System", self.profit),
-                self._format_sample("Greedy System", self.greedy),
+                _format_sample("Highest-profit System", self.profit, self.collected),
+                _format_sample("Greedy System", self.greedy, self.collected),
             ]
         )
 
-    def _format_sample(self, title: str, sample: _Sample) -> str:
-        lines = [
-            title,
-            "Expected Observed",
-            *(
-                f"Rows {i + 10}: {expected:.6f} {observed}"
-                for i, (expected, observed) in enumerate(
-                    zip(sample.rows_expected, sample.rows_observed)
-                )
-            ),
-            f"Rows total: {sum(sample.rows_expected):.6f} {sum(sample.rows_observed)}",
-            "Event: Expected Observed Draws Omitted 95% interval",
-        ]
-        for i, probabilities in enumerate(sample.probabilities):
-            label = f"Hit {i + 10}" if i < len(sample.rows_expected) else "Any payment"
-            if probabilities:
-                low, high = prediction_interval(probabilities, bin_count=1)
-                lines.append(
-                    f"{label}: {float(sum(probabilities)):.6f} {sample.observed[i]} "
-                    f"{len(probabilities)} {self.collected - len(probabilities)} "
-                    f"[{low}, {high}]"
-                )
-            else:
-                lines.append(f"{label}: - - 0 {self.collected} -")
-        return "\n".join(lines)
+
+def _format_sample(title: str, sample: _Sample, collected: int) -> str:
+    lines = [
+        title,
+        "Expected Observed",
+        *(
+            f"Rows {correct}: {tier.rows_expected:.6f} {tier.rows_observed}"
+            for correct, tier in sample.tiers.items()
+        ),
+        f"Rows total: {sum(t.rows_expected for t in sample.tiers.values()):.6f} "
+        f"{sum(t.rows_observed for t in sample.tiers.values())}",
+        "Event: Expected Observed Draws Omitted 95% interval",
+        *(
+            _format_event(f"Hit {correct}", tier.hit, collected)
+            for correct, tier in sample.tiers.items()
+        ),
+        _format_event("Any payment", sample.payment, collected),
+    ]
+    return "\n".join(lines)
+
+
+def _format_event(label: str, event: _Event, collected: int) -> str:
+    if not event.probabilities:
+        return f"{label}: - - 0 {collected} -"
+    low, high = prediction_interval(event.probabilities, bin_count=1)
+    return (
+        f"{label}: {float(sum(event.probabilities)):.6f} {event.observed} "
+        f"{len(event.probabilities)} {collected - len(event.probabilities)} "
+        f"[{low}, {high}]"
+    )
