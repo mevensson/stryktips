@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 
 from requests import RequestException
 
+from stryktips.api import DrawNotFoundError
 from stryktips.api import (
     fetch_draw as api_fetch_draw,
 )
@@ -396,18 +397,33 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
 
 
 def _compare_period_systems(args: _ParsedArgs, dependencies: Dependencies) -> None:
+    missing: set[int] = set()
     draws = _prepare_report(
         _required_selector(args.start_draw, args.start_date, args.start_week),
         _selector(args.end_draw, args.end_date, args.end_week),
-        dependencies,
+        _track_missing_draws(dependencies, missing),
         reuse_resolution_months=True,
     )
-    systems = PeriodSystems(args.min_profit, args.rows, len(draws))
+    systems = PeriodSystems(args.min_profit, args.rows, len(draws) + len(missing))
     period = aggregate_period_prizes(
         draws, dependencies.fetch_draw_result, on_comparison=systems.add
     )
     print(format_period_comparison(period))  # noqa: T201
-    print(systems.format(period.omissions))  # noqa: T201
+    omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
+    print(systems.format(omissions))  # noqa: T201
+
+
+def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Dependencies:
+    def fetch_draw(number: int) -> Draw:
+        try:
+            draw = dependencies.fetch_draw(number)
+        except DrawNotFoundError:
+            missing.add(number)
+            raise
+        missing.discard(number)
+        return draw
+
+    return replace(dependencies, fetch_draw=fetch_draw)
 
 
 def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:

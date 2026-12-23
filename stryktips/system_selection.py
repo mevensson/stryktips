@@ -6,7 +6,7 @@ from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
 from itertools import combinations, product
-from math import prod
+from math import lcm, prod
 from typing import NamedTuple
 
 import numpy as np
@@ -30,7 +30,7 @@ class SelectedRow:
 
 class TierForecast(NamedTuple):
     correct: int
-    hit_probability: float
+    hit_probability: float | Fraction
     expected_rows: float
     gross: float | Fraction | None
 
@@ -47,8 +47,8 @@ class Selection:
 class SystemComparison:
     profit: Selection
     greedy: Selection
-    profit_probability: float
-    greedy_probability: float
+    profit_probability: Fraction
+    greedy_probability: Fraction
 
 
 @dataclass(frozen=True)
@@ -92,7 +92,7 @@ def _compare_priced_systems(
 ) -> SystemComparison:
     masks, bounds = _payout_coverage(pricing, public, sales)
     neighborhoods = _neighborhood_offsets(len(public))
-    greedy, greedy_probability = _greedy_rows(
+    greedy, _ = _greedy_rows(
         pricing.ordered,
         bounds.ravel(),
         _GreedyInputs(
@@ -105,12 +105,20 @@ def _compare_priced_systems(
         count,
     )
     profit_indices = pricing.ordered[:count]
+    weights = _result_weights(pricing.forecasts)
     profit_probability = _system_probability(
         profit_indices,
         pricing.result_probability.ravel(),
         masks,
         neighborhoods,
-        len(public),
+        weights,
+    )
+    greedy_probability = _system_probability(
+        greedy,
+        pricing.result_probability.ravel(),
+        masks,
+        neighborhoods,
+        weights,
     )
     return SystemComparison(
         _assemble_system(profit_indices, pricing, sales, count, neighborhoods),
@@ -184,7 +192,7 @@ def _price_and_rank(
     )
 
 
-def _system_tier_forecasts(
+def _system_tier_forecasts(  # noqa: PLR0915 - assemble the four tier forecasts
     rows: npt.NDArray[np.intp],
     pricing: _PricingAndRanking,
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
@@ -193,22 +201,49 @@ def _system_tier_forecasts(
     probability = pricing.result_probability
     tier_values = pricing.tier_values
     covered, counts = _tier_hits(rows, probability, neighborhoods, len(tier_values))
+    weights = _result_weights(pricing.forecasts)
     forecasts: list[TierForecast] = []
     for tier in range(10, 14):
         misses = 13 - tier
         if misses >= len(tier_values):
-            forecasts.append(TierForecast(tier, 0.0, 0.0, 0.0))
+            forecasts.append(TierForecast(tier, Fraction(0), 0.0, 0.0))
             continue
         gross = float(np.sum(tier_values[misses][rows]))
         forecasts.append(
             TierForecast(
                 tier,
-                float(np.sum(probability.ravel()[covered[misses]])),
+                _exact_mass(covered[misses], weights),
                 counts[misses],
                 None if np.isnan(gross) else gross,
             )
         )
     return _exact_forecasts_near_half_cent(forecasts, rows, pricing.forecasts, sales)
+
+
+def _result_weights(
+    forecasts: list[MatchForecast],
+) -> tuple[list[int], list[int], int]:
+    weights = []
+    denominator = 1
+    for match in forecasts:
+        scale = lcm(*(probability.denominator for _, probability in match))
+        denominator *= scale
+        weights.append([int(probability * scale) for _, probability in match])
+    middle = len(weights) // 2
+    left = [prod(picks) for picks in product(*weights[:middle])]
+    right = [prod(picks) for picks in product(*weights[middle:])]
+    return left, right, denominator
+
+
+def _exact_mass(
+    mask: npt.NDArray[np.bool_], weights: tuple[list[int], list[int], int]
+) -> Fraction:
+    left, right, denominator = weights
+    width = len(right)
+    return Fraction(
+        sum(left[i // width] * right[i % width] for i in np.flatnonzero(mask).tolist()),
+        denominator,
+    )
 
 
 def _exact_forecasts_near_half_cent(
@@ -313,12 +348,14 @@ def _system_probability(
     probability: FloatArray,
     masks: list[npt.NDArray[np.bool_]],
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    n: int,
-) -> float:
+    weights: tuple[list[int], list[int], int],
+) -> Fraction:
     covered = np.zeros(len(probability), dtype=bool)
     for index in indices:
-        covered[_paying_results(int(index), masks, neighborhoods, n)] = True
-    return float(np.sum(probability[covered]))
+        covered[
+            _paying_results(int(index), masks, neighborhoods, neighborhoods[0].shape[1])
+        ] = True
+    return _exact_mass(covered, weights)
 
 
 def _greedy_rows(

@@ -16,7 +16,7 @@ class _Event:
     probabilities: list[Fraction] = field(default_factory=list)
     observed: int = 0
 
-    def add(self, probability: float, observed: bool) -> None:
+    def add(self, probability: float | Fraction, observed: bool) -> None:
         self.probabilities.append(Fraction(probability))
         self.observed += observed
 
@@ -35,7 +35,7 @@ class _Sample:
     )
     payment: _Event = field(default_factory=_Event)
 
-    def add(self, report: SystemReport, payment_probability: float) -> None:
+    def add(self, report: SystemReport, payment_probability: float | Fraction) -> None:
         for tier in report.tiers:
             accumulator = self.tiers[tier.forecast.correct]
             accumulator.rows_expected += tier.forecast.expected_rows
@@ -65,7 +65,7 @@ class PeriodSystems:
                     f"(requested {self.count})"
                 )
             else:
-                reason = "missing Odds or sales"
+                reason = "missing sales" if draw.sales is None else "missing Odds"
             self.skipped.append(f"Draw {draw.draw_number}: {reason}")
             return
         self.profit.add(
