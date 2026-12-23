@@ -30,6 +30,30 @@ def test_check_system_compares_period_prizes_for_draw_4900(svenska_spel, capsys)
     ]
 
 
+def test_period_counts_two_greedy_hits_as_one_paying_draw(svenska_spel, capsys):
+    inject_clock(date(2025, 5, 10))
+    args = "check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --rows 100"
+
+    exit_code = main(args.split())
+    output = capsys.readouterr().out
+
+    assert exit_code == 0
+    profit, greedy = output.split("Greedy System")
+    assert "Highest-profit System" in profit
+    # The two 10-correct Rows in the detailed replay pay in the same Draw.
+    for system, rows, draws in ((profit, "0", "0"), (greedy, "2", "1")):
+        assert "95%" in system
+        assert _observed(system, "Rows 10:") == rows
+        assert _observed(system, "Rows total:") == rows
+        assert _observed(system, "Hit 10:") == draws
+        assert _observed(system, "Any payment:") == draws
+
+
+def _observed(system: str, label: str) -> str:
+    # Each line starts with the label followed by expected and observed counts.
+    return system.split(label)[1].split()[1]
+
+
 def test_check_system_compares_equal_budgets_for_draw_4900(svenska_spel, capsys):
     args = ["check-system", "--draw", "4900", "--min-profit", "0.50", "--rows", "3"]
 
