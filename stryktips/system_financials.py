@@ -33,14 +33,14 @@ def summarize_financials(
     historical = {tier.correct: tier.gross for tier in settlement.tiers}
     return FinancialSummary(
         cost,
-        forecast_figures(forecasts, cost, range(10, 14)),
-        forecast_figures(forecasts, cost, range(10, 13)),
-        historical_figures(historical, cost, range(10, 14)),
-        historical_figures(historical, cost, range(10, 13)),
+        _forecast_figures(forecasts, cost, range(10, 14)),
+        _forecast_figures(forecasts, cost, range(10, 13)),
+        _historical_figures(historical, cost, range(10, 14)),
+        _historical_figures(historical, cost, range(10, 13)),
     )
 
 
-def forecast_figures(
+def _forecast_figures(
     tiers: dict[int, float | Fraction | None], cost: Decimal, included: range
 ) -> FinancialFigures:
     amounts = [tiers.get(tier) for tier in included]
@@ -57,7 +57,7 @@ def forecast_total(gross: float | Fraction, cost: Decimal) -> FinancialFigures:
     return FinancialFigures(gross, net, net / row_cost if cost else None)
 
 
-def historical_figures(
+def _historical_figures(
     tiers: dict[int, Decimal | None], cost: Decimal, included: range
 ) -> FinancialFigures:
     amounts = [tiers.get(tier, Decimal(0)) for tier in included]
