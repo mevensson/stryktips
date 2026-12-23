@@ -104,7 +104,7 @@ class _Sample:
 
 
 class PeriodSystems:
-    """Collect only aggregate counts and event probabilities, not selected Rows."""
+    """Collect aggregate statistics and compact exact forecast inputs for a Period."""
 
     def __init__(self, minimum: Decimal, count: int, collected: int) -> None:
         self.minimum = minimum
