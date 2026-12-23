@@ -55,6 +55,42 @@ def period_gross_dependencies() -> Dependencies:
     )
 
 
+def test_period_financial_omissions_identify_affected_systems_and_reasons(
+    capsys, period_gross_dependencies
+):
+    args = "check-system --start-draw 4900 --end-draw 4904 --min-profit 2 --rows 3"
+
+    exit_code = run_main(period_gross_dependencies, args.split())
+    captured = capsys.readouterr()
+    omissions = [
+        [line.strip() for line in section.splitlines() if "omitted from gross" in line]
+        for section in captured.out.split("Greedy System")
+    ]
+
+    assert (exit_code, captured.err, omissions) == (
+        0,
+        "",
+        [
+            [
+                "Draw 4902: 12 correct omitted from gross and 10–13, 10–12 "
+                "(missing published prize)",
+                "Draw 4902: 13 correct omitted from gross and 10–13 "
+                "(missing published prize)",
+                "Draw 4903: 12 correct omitted from gross and 10–13, 10–12 "
+                "(no published winners)",
+                "Draw 4903: 13 correct omitted from gross and 10–13 "
+                "(no published winners)",
+            ],
+            [
+                "Draw 4902: 13 correct omitted from gross and 10–13 "
+                "(missing published prize)",
+                "Draw 4903: 13 correct omitted from gross and 10–13 "
+                "(no published winners)",
+            ],
+        ],
+    )
+
+
 def test_period_gross_matches_forecasts_and_historical_winnings_by_tier(
     capsys, period_gross_dependencies
 ):
