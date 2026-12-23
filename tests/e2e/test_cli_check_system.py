@@ -47,6 +47,9 @@ def test_period_counts_two_greedy_hits_as_one_paying_draw(svenska_spel, capsys):
         assert _observed(system, "Rows total:") == rows
         assert _observed(system, "Hit 10:") == draws
         assert _observed(system, "Any payment:") == draws
+    # For one Draw, only the greedy payment probability exceeds 2.5%.
+    assert profit.split("Any payment:")[1].splitlines()[0].endswith("[0, 0]")
+    assert greedy.split("Any payment:")[1].splitlines()[0].endswith("[0, 1]")
 
 
 def _observed(system: str, label: str) -> str:
