@@ -3,7 +3,6 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
-from typing import cast
 
 from stryktips.models import Draw
 from stryktips.prediction_interval import prediction_interval
@@ -38,18 +37,18 @@ class _Matched:
     inputs: list[tuple[ExactForecast, tuple[int, ...]]] = field(default_factory=list)
 
     def add(self, tiers: tuple[TierReport, ...], exact: ExactForecast) -> None:
-        if any(tier.forecast.gross is None or tier.gross is None for tier in tiers):
-            return
-        amounts = tuple(
-            (tier.forecast.correct, cast(float | Fraction, tier.forecast.gross))
-            for tier in tiers
-        )
+        forecast = Fraction(0)
+        historical = Decimal(0)
+        for tier in tiers:
+            gross = tier.forecast.gross
+            if gross is None or tier.gross is None:
+                return
+            forecast += Fraction(gross)
+            historical += tier.gross
         self.draws += 1
-        self.forecast += sum((Fraction(gross) for _, gross in amounts), Fraction(0))
-        self.historical += sum(
-            (cast(Decimal, tier.gross) for tier in tiers), Decimal(0)
-        )
-        self.inputs.append((exact, tuple(correct for correct, _ in amounts)))
+        self.forecast += forecast
+        self.historical += historical
+        self.inputs.append((exact, tuple(tier.forecast.correct for tier in tiers)))
 
     def display_forecast(self, cost: Decimal = Decimal(0)) -> Fraction:
         return display_forecast(self.forecast, cost, self.inputs)
