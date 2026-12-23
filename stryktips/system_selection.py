@@ -1,7 +1,7 @@
 """Evaluate and select Rows using result-weighted exact Hamming shells."""
 
 import heapq
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
@@ -43,12 +43,54 @@ class Selection:
     tier_forecasts: tuple[TierForecast, ...] = ()
 
 
+@dataclass
+class ExactForecast:
+    """Compact inputs for exact System tier forecasts."""
+
+    rows: tuple[int, ...]
+    matches: list[MatchForecast]
+    sales: Decimal
+    totals: dict[int, Fraction] = field(default_factory=dict)
+
+    def tier(self, correct: int) -> Fraction:
+        if correct not in self.totals:
+            self.totals[correct] = sum(
+                (
+                    _exact_signature_tier(
+                        _row_signature(row, self.matches), self.sales, 13 - correct
+                    )
+                    for row in self.rows
+                ),
+                Fraction(0),
+            )
+        return self.totals[correct]
+
+
+def display_forecast(
+    forecast: Fraction,
+    cost: Decimal,
+    inputs: list[tuple[ExactForecast, tuple[int, ...]]],
+) -> Fraction:
+    """Re-evaluate a combined forecast only near a display rounding boundary."""
+    gross = float(forecast)
+    if not (
+        _near_half_cent(gross) or (cost and _near_half_cent(gross / float(cost) * 100))
+    ):
+        return forecast
+    return sum(
+        (exact.tier(correct) for exact, tiers in inputs for correct in tiers),
+        Fraction(0),
+    )
+
+
 @dataclass(frozen=True)
 class SystemComparison:
     profit: Selection
     greedy: Selection
     profit_probability: Fraction
     greedy_probability: Fraction
+    profit_exact: ExactForecast
+    greedy_exact: ExactForecast
 
 
 @dataclass(frozen=True)
@@ -137,6 +179,8 @@ def _compare_priced_systems(
         _assemble_system(greedy, pricing, sales, neighborhoods, weights),
         profit_probability,
         greedy_probability,
+        ExactForecast(tuple(int(i) for i in profit_indices), pricing.forecasts, sales),
+        ExactForecast(tuple(int(i) for i in greedy), pricing.forecasts, sales),
     )
 
 
