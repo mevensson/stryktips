@@ -172,8 +172,9 @@ or replay failed. Read the expected and observed counts in two ways:
 Each expected draw count sums the individual system probabilities for
 draws with a known outcome for that event. An unknown payment drops that
 draw from both sides of the payment comparison only. A confirmed zero
-stays in the sample. Check sample sizes and omissions before comparing
-strategies.
+stays in the sample. The **Draws** column gives the sample size for
+each event. **Omitted** includes skipped draws and, for payment, draws
+with unknown payment status. Dashes indicate an empty event sample.
 
 Each 95% Poisson-binomial prediction interval gives the 2.5th and 97.5th
 percentiles for one event count, assuming independent draws. The forecast

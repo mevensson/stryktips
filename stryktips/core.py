@@ -145,19 +145,20 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Replay Systems for a Draw or compare prizes across a Period",
+        help="Replay a Draw or compare System hits, payments and prizes over a Period",
         allow_abbrev=False,
         description=(
             "Use a start bound for a Period and optionally an inclusive end "
             "(default: latest Draw on or before today). Compare mean estimated "
             "and published prizes per Row for each tier where both are known. "
             "The prize sample is independent of --min-profit and --rows. "
-            "System counts have 95% Poisson-binomial prediction "
-            "intervals assuming independent Draws. "
-            "For a single Draw, compare the selected highest-profit System "
-            "with a greedy "
-            "System selected for "
-            "System Payout Probability. Rank distinct Rows by expected profit "
+            "For both strategies, compare expected and observed winning Rows "
+            "and counts of Draws hitting each exact tier or receiving money. "
+            "Draw counts have 95% Poisson-binomial prediction intervals "
+            "assuming independent Draws. Unknown payments are excluded only "
+            "from payment counts. Use a single Draw for a detailed replay. "
+            "Compare the highest-profit System with a greedy System selected "
+            "for System Payout Probability. Rank distinct Rows by expected profit "
             "from 10–12 correct after "
             "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
             "available tier pool, which can reduce qualification. "
