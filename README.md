@@ -174,7 +174,9 @@ draws with a known outcome for that event. An unknown payment drops that
 draw from both sides of the payment comparison only. A confirmed zero
 stays in the sample. The **Draws** column gives the sample size for
 each event. **Omitted** includes skipped draws and, for payment, draws
-with unknown payment status. Dashes indicate an empty event sample.
+with unknown payment status. A draw that remains unavailable after
+collection counts once as skipped, even if it appeared in several monthly
+listings. Dashes indicate an empty event sample.
 
 Each 95% Poisson-binomial prediction interval gives the 2.5th and 97.5th
 percentiles for one event count, assuming independent draws. The forecast
