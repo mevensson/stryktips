@@ -62,12 +62,29 @@ class _PricingAndRanking:
 
 
 @dataclass(frozen=True)
+class _ResultWeights:
+    left: list[int]
+    right: list[int]
+    denominator: int
+
+    def mass(self, indices: npt.NDArray[np.intp]) -> Fraction:
+        width = len(self.right)
+        return Fraction(
+            sum(
+                self.left[i // width] * self.right[i % width] for i in indices.tolist()
+            ),
+            self.denominator,
+        )
+
+
+@dataclass(frozen=True)
 class _GreedyInputs:
     probability: FloatArray
     masks: list[npt.NDArray[np.bool_]]
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]
     forecasts: list[MatchForecast]
     sales: Decimal
+    weights: _ResultWeights
 
 
 def compare_systems(
@@ -92,7 +109,8 @@ def _compare_priced_systems(
 ) -> SystemComparison:
     masks, bounds = _payout_coverage(pricing, public, sales)
     neighborhoods = _neighborhood_offsets(len(public))
-    greedy, _ = _greedy_rows(
+    weights = _result_weights(pricing.forecasts)
+    greedy, greedy_covered = _greedy_rows(
         pricing.ordered,
         bounds.ravel(),
         _GreedyInputs(
@@ -101,11 +119,11 @@ def _compare_priced_systems(
             neighborhoods,
             pricing.forecasts,
             sales,
+            weights,
         ),
         count,
     )
     profit_indices = pricing.ordered[:count]
-    weights = _result_weights(pricing.forecasts)
     profit_probability = _system_probability(
         profit_indices,
         pricing.result_probability.ravel(),
@@ -113,16 +131,10 @@ def _compare_priced_systems(
         neighborhoods,
         weights,
     )
-    greedy_probability = _system_probability(
-        greedy,
-        pricing.result_probability.ravel(),
-        masks,
-        neighborhoods,
-        weights,
-    )
+    greedy_probability = weights.mass(np.flatnonzero(greedy_covered))
     return SystemComparison(
-        _assemble_system(profit_indices, pricing, sales, count, neighborhoods),
-        _assemble_system(greedy, pricing, sales, count, neighborhoods),
+        _assemble_system(profit_indices, pricing, sales, neighborhoods, weights),
+        _assemble_system(greedy, pricing, sales, neighborhoods, weights),
         profit_probability,
         greedy_probability,
     )
@@ -145,14 +157,14 @@ def _assemble_system(
     rows: npt.NDArray[np.intp],
     pricing: _PricingAndRanking,
     sales: Decimal,
-    count: int,
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    weights: _ResultWeights,
 ) -> Selection:
     return Selection(
         _construct_rows(rows, pricing.values, pricing.forecasts, sales),
         len(pricing.ordered),
-        count,
-        _system_tier_forecasts(rows, pricing, neighborhoods, sales),
+        len(rows),
+        _system_tier_forecasts(rows, pricing, neighborhoods, sales, weights),
     )
 
 
@@ -192,16 +204,16 @@ def _price_and_rank(
     )
 
 
-def _system_tier_forecasts(  # noqa: PLR0915 - assemble the four tier forecasts
+def _system_tier_forecasts(
     rows: npt.NDArray[np.intp],
     pricing: _PricingAndRanking,
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
     sales: Decimal,
+    weights: _ResultWeights,
 ) -> tuple[TierForecast, ...]:
     probability = pricing.result_probability
     tier_values = pricing.tier_values
     covered, counts = _tier_hits(rows, probability, neighborhoods, len(tier_values))
-    weights = _result_weights(pricing.forecasts)
     forecasts: list[TierForecast] = []
     for tier in range(10, 14):
         misses = 13 - tier
@@ -212,7 +224,7 @@ def _system_tier_forecasts(  # noqa: PLR0915 - assemble the four tier forecasts
         forecasts.append(
             TierForecast(
                 tier,
-                _exact_mass(covered[misses], weights),
+                weights.mass(np.flatnonzero(covered[misses])),
                 counts[misses],
                 None if np.isnan(gross) else gross,
             )
@@ -222,7 +234,7 @@ def _system_tier_forecasts(  # noqa: PLR0915 - assemble the four tier forecasts
 
 def _result_weights(
     forecasts: list[MatchForecast],
-) -> tuple[list[int], list[int], int]:
+) -> _ResultWeights:
     weights = []
     denominator = 1
     for match in forecasts:
@@ -232,18 +244,7 @@ def _result_weights(
     middle = len(weights) // 2
     left = [prod(picks) for picks in product(*weights[:middle])]
     right = [prod(picks) for picks in product(*weights[middle:])]
-    return left, right, denominator
-
-
-def _exact_mass(
-    mask: npt.NDArray[np.bool_], weights: tuple[list[int], list[int], int]
-) -> Fraction:
-    left, right, denominator = weights
-    width = len(right)
-    return Fraction(
-        sum(left[i // width] * right[i % width] for i in np.flatnonzero(mask).tolist()),
-        denominator,
-    )
+    return _ResultWeights(left, right, denominator)
 
 
 def _exact_forecasts_near_half_cent(
@@ -348,14 +349,14 @@ def _system_probability(
     probability: FloatArray,
     masks: list[npt.NDArray[np.bool_]],
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    weights: tuple[list[int], list[int], int],
+    weights: _ResultWeights,
 ) -> Fraction:
     covered = np.zeros(len(probability), dtype=bool)
     for index in indices:
         covered[
             _paying_results(int(index), masks, neighborhoods, neighborhoods[0].shape[1])
         ] = True
-    return _exact_mass(covered, weights)
+    return weights.mass(np.flatnonzero(covered))
 
 
 def _greedy_rows(
@@ -363,7 +364,7 @@ def _greedy_rows(
     bounds: FloatArray,
     inputs: _GreedyInputs,
     count: int,
-) -> tuple[npt.NDArray[np.intp], float]:
+) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.bool_]]:
     heap = [(-float(bounds[i]), int(i), -1) for i in ordered]
     heapq.heapify(heap)
     covered = np.zeros(len(inputs.probability), dtype=bool)
@@ -376,9 +377,7 @@ def _greedy_rows(
                 winner, inputs.masks, inputs.neighborhoods, len(inputs.forecasts)
             )
         ] = True
-    return np.asarray(selected, dtype=np.intp), float(
-        np.sum(inputs.probability[covered])
-    )
+    return np.asarray(selected, dtype=np.intp), covered
 
 
 def _next_greedy_row(
@@ -396,7 +395,7 @@ def _next_greedy_row(
             (index for _, index in contenders),
             key=lambda i: (
                 _exact_gain(
-                    i, covered, inputs.masks, inputs.neighborhoods, inputs.forecasts
+                    i, covered, inputs.masks, inputs.neighborhoods, inputs.weights
                 ),
                 _exact_profit(i, inputs.forecasts, inputs.sales),
                 -i,
@@ -443,31 +442,10 @@ def _exact_gain(
     covered: npt.NDArray[np.bool_],
     masks: list[npt.NDArray[np.bool_]],
     neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    forecasts: list[MatchForecast],
+    weights: _ResultWeights,
 ) -> Fraction:
-    results = _paying_results(index, masks, neighborhoods, len(forecasts))
-    results = results[~covered[results]]
-    if all(len({p for _, p in match}) == 1 for match in forecasts):
-        return len(results) * prod(
-            (match[0][1] for match in forecasts), start=Fraction(1)
-        )
-    return sum(
-        (
-            prod(
-                (
-                    match[digit][1]
-                    for match, digit in zip(
-                        forecasts,
-                        np.unravel_index(int(result), (3,) * len(forecasts)),
-                        strict=True,
-                    )
-                ),
-                start=Fraction(1),
-            )
-            for result in results
-        ),
-        start=Fraction(0),
-    )
+    results = _paying_results(index, masks, neighborhoods, neighborhoods[0].shape[1])
+    return weights.mass(results[~covered[results]])
 
 
 def _selection_inputs(matches: list[Match]) -> tuple[list[Picks], list[Picks]]:
