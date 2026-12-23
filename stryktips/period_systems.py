@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
+from typing import cast
 
 from stryktips.models import Draw
 from stryktips.prediction_interval import prediction_interval
@@ -10,7 +11,38 @@ from stryktips.prize_comparison import PrizeComparison
 from stryktips.selection_format import format_financials
 from stryktips.system_financials import forecast_total, historical_total
 from stryktips.system_report import SettledSystem, TierReport, settle_system
-from stryktips.system_selection import Selection, SystemComparison, compare_systems
+from stryktips.system_selection import (
+    MatchForecast,
+    Selection,
+    SystemComparison,
+    _exact_signature_tier,
+    _near_half_cent,
+    _row_signature,
+    _selection_inputs,
+    _zip_forecasts,
+    compare_systems,
+)
+
+
+@dataclass
+class _ExactForecast:
+    rows: tuple[int, ...]
+    matches: list[MatchForecast]
+    sales: Decimal
+    totals: dict[int, Fraction] = field(default_factory=dict)
+
+    def tier(self, correct: int) -> Fraction:
+        if correct not in self.totals:
+            self.totals[correct] = sum(
+                (
+                    _exact_signature_tier(
+                        _row_signature(row, self.matches), self.sales, 13 - correct
+                    )
+                    for row in self.rows
+                ),
+                Fraction(0),
+            )
+        return self.totals[correct]
 
 
 @dataclass
@@ -28,18 +60,39 @@ class _Matched:
     draws: int = 0
     forecast: Fraction = Fraction(0)
     historical: Decimal = Decimal(0)
+    inputs: list[tuple[_ExactForecast, tuple[tuple[int, float | Fraction], ...]]] = (
+        field(default_factory=list)
+    )
 
-    def add(self, tiers: tuple[TierReport, ...]) -> None:
-        forecast = Fraction(0)
-        historical = Decimal(0)
-        for tier in tiers:
-            if tier.forecast.gross is None or tier.gross is None:
-                return
-            forecast += Fraction(tier.forecast.gross)
-            historical += tier.gross
+    def add(self, tiers: tuple[TierReport, ...], exact: _ExactForecast) -> None:
+        if any(tier.forecast.gross is None or tier.gross is None for tier in tiers):
+            return
+        amounts = tuple(
+            (tier.forecast.correct, cast(float | Fraction, tier.forecast.gross))
+            for tier in tiers
+        )
         self.draws += 1
-        self.forecast += forecast
-        self.historical += historical
+        self.forecast += sum((Fraction(gross) for _, gross in amounts), Fraction(0))
+        self.historical += sum(
+            (cast(Decimal, tier.gross) for tier in tiers), Decimal(0)
+        )
+        self.inputs.append((exact, amounts))
+
+    def display_forecast(self, cost: Decimal = Decimal(0)) -> Fraction:
+        gross = float(self.forecast)
+        if not (
+            _near_half_cent(gross)
+            or (cost and _near_half_cent(gross / float(cost) * 100))
+        ):
+            return self.forecast
+        return sum(
+            (
+                gross if isinstance(gross, Fraction) else exact.tier(correct)
+                for exact, tiers in self.inputs
+                for correct, gross in tiers
+            ),
+            Fraction(0),
+        )
 
 
 @dataclass
@@ -66,9 +119,10 @@ class _Sample:
         report: SettledSystem,
         payment_probability: float | Fraction,
         prizes: PrizeComparison,
+        exact: _ExactForecast,
     ) -> None:
         for tier in report.tiers:
-            self._add_tier(tier)
+            self._add_tier(tier, exact)
             self.omissions.extend(_financial_omissions(tier, prizes))
         if report.settlement.paid is not None:
             self.payment.add(payment_probability, report.settlement.paid)
@@ -78,15 +132,16 @@ class _Sample:
                     tier
                     for tier in report.tiers
                     if tier.forecast.correct in range(10, upper + 1)
-                )
+                ),
+                exact,
             )
 
-    def _add_tier(self, tier: TierReport) -> None:
+    def _add_tier(self, tier: TierReport, exact: _ExactForecast) -> None:
         accumulator = self.tiers[tier.forecast.correct]
         accumulator.rows_expected += tier.forecast.expected_rows
         accumulator.rows_observed += len(tier.picks)
         accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
-        accumulator.gross.add((tier,))
+        accumulator.gross.add((tier,), exact)
 
 
 class PeriodSystems:
@@ -112,15 +167,26 @@ class PeriodSystems:
                 reason = "missing sales" if draw.sales is None else "missing Odds"
             self.skipped.append(f"Draw {draw.draw_number}: {reason}")
             return
+        self._add_comparison(draw, prizes, selection)
+
+    def _add_comparison(
+        self, draw: Draw, prizes: PrizeComparison, selection: SystemComparison
+    ) -> None:
+        matches = sorted(draw.matches, key=lambda match: match.event_number)
+        public, probabilities = _selection_inputs(matches)
+        forecasts = _zip_forecasts(public, probabilities)
+        sales = cast(Decimal, draw.sales)
         self.profit.add(
             settle_system(selection.profit, prizes),
             selection.profit_probability,
             prizes,
+            _exact_input(selection.profit, forecasts, sales),
         )
         self.greedy.add(
             settle_system(selection.greedy, prizes),
             selection.greedy_probability,
             prizes,
+            _exact_input(selection.greedy, forecasts, sales),
         )
 
     def format(self, whole_omissions: tuple[str, ...]) -> str:
@@ -141,6 +207,18 @@ class PeriodSystems:
                 ),
             ]
         )
+
+
+def _exact_input(
+    selection: Selection, forecasts: list[MatchForecast], sales: Decimal
+) -> _ExactForecast:
+    rows = []
+    for row in selection.rows:
+        index = 0
+        for pick in row.picks:
+            index = index * 3 + "1X2".index(pick)
+        rows.append(index)
+    return _ExactForecast(tuple(rows), forecasts, sales)
 
 
 def _format_sample(title: str, sample: _Sample, collected: int, count: int) -> str:
@@ -214,7 +292,9 @@ def _format_matched(
     cost = Decimal(count * matched.draws)
     lines.append(
         format_financials(
-            f"Forecast {label}", forecast_total(matched.forecast, cost), cost
+            f"Forecast {label}",
+            forecast_total(matched.display_forecast(cost), cost),
+            cost,
         )
     )
     lines.append(
@@ -227,7 +307,7 @@ def _format_matched(
 
 def _format_gross(correct: int, tier: _Tier, collected: int) -> str:
     amounts = (
-        f"{tier.gross.forecast:.2f} {tier.gross.historical:.2f}"
+        f"{tier.gross.display_forecast():.2f} {tier.gross.historical:.2f}"
         if tier.gross.draws
         else "- -"
     )
