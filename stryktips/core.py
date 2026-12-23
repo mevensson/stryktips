@@ -369,7 +369,7 @@ def _draw_bounds_reversed(args: _ParsedArgs) -> bool:
     )
 
 
-def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:  # noqa: PLR0915
+def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
     if args.command == "fetch":
         _display_draw(_required_selector(args.draw, args.date, args.week), dependencies)
     elif args.command == "check-odds":
@@ -384,18 +384,7 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:  # noqa: PLR0915
         or args.start_date is not None
         or args.start_week is not None
     ):
-        draws = _prepare_report(
-            _required_selector(args.start_draw, args.start_date, args.start_week),
-            _selector(args.end_draw, args.end_date, args.end_week),
-            dependencies,
-            reuse_resolution_months=True,
-        )
-        systems = PeriodSystems(args.min_profit, args.rows, len(draws))
-        period = aggregate_period_prizes(
-            draws, dependencies.fetch_draw_result, on_comparison=systems.add
-        )
-        print(format_period_comparison(period))  # noqa: T201
-        print(systems.format(period.omissions))  # noqa: T201
+        _compare_period_systems(args, dependencies)
     else:
         _compare_draw_prizes(
             _required_selector(args.draw, args.date, args.week),
@@ -404,6 +393,21 @@ def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:  # noqa: PLR0915
             args.rows,
         )
     return 0
+
+
+def _compare_period_systems(args: _ParsedArgs, dependencies: Dependencies) -> None:
+    draws = _prepare_report(
+        _required_selector(args.start_draw, args.start_date, args.start_week),
+        _selector(args.end_draw, args.end_date, args.end_week),
+        dependencies,
+        reuse_resolution_months=True,
+    )
+    systems = PeriodSystems(args.min_profit, args.rows, len(draws))
+    period = aggregate_period_prizes(
+        draws, dependencies.fetch_draw_result, on_comparison=systems.add
+    )
+    print(format_period_comparison(period))  # noqa: T201
+    print(systems.format(period.omissions))  # noqa: T201
 
 
 def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
