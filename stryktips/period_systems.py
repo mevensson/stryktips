@@ -26,6 +26,9 @@ class _Tier:
     rows_expected: float = 0.0
     rows_observed: int = 0
     hit: _Event = field(default_factory=_Event)
+    gross_draws: int = 0
+    forecast_gross: Fraction = Fraction(0)
+    historical_gross: Decimal = Decimal(0)
 
 
 @dataclass
@@ -41,6 +44,10 @@ class _Sample:
             accumulator.rows_expected += tier.forecast.expected_rows
             accumulator.rows_observed += len(tier.picks)
             accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
+            if tier.forecast.gross is not None and tier.gross is not None:
+                accumulator.gross_draws += 1
+                accumulator.forecast_gross += Fraction(tier.forecast.gross)
+                accumulator.historical_gross += tier.gross
         if report.settlement.paid is not None:
             self.payment.add(payment_probability, report.settlement.paid)
 
@@ -107,8 +114,24 @@ def _format_sample(title: str, sample: _Sample, collected: int) -> str:
             for correct, tier in sample.tiers.items()
         ),
         _format_event("Any payment", sample.payment, collected),
+        "Gross: Draws Omitted Forecast Historical",
+        *(
+            _format_gross(correct, tier, collected)
+            for correct, tier in sample.tiers.items()
+        ),
     ]
     return "\n".join(lines)
+
+
+def _format_gross(correct: int, tier: _Tier, collected: int) -> str:
+    amounts = (
+        f"{tier.forecast_gross:.2f} {tier.historical_gross:.2f}"
+        if tier.gross_draws
+        else "- -"
+    )
+    return (
+        f"Gross {correct}: {tier.gross_draws} {collected - tier.gross_draws} {amounts}"
+    )
 
 
 def _format_event(label: str, event: _Event, collected: int) -> str:
