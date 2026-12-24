@@ -5,7 +5,7 @@ from typing import TextIO
 from flexmock import flexmock
 
 import stryktips.core as stryktips_core
-from stryktips.cli_progress import TimerFactory
+from stryktips.cli_output import TimerFactory
 from stryktips.dependencies import Dependencies
 
 

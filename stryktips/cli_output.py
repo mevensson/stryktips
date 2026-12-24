@@ -1,4 +1,4 @@
-"""Terminal progress for CLI operations."""
+"""Coordinated terminal output for CLI operations."""
 
 import threading
 from collections.abc import Callable
@@ -18,19 +18,21 @@ class Timer(Protocol):
 TimerFactory = Callable[[float, Callable[[], None]], Timer]
 
 
-class LookupProgress:
-    """Show delayed progress without racing cleanup or diagnostics."""
+class CliOutput:
+    """Coordinate delayed progress, diagnostics, and reports."""
 
     def __init__(
         self,
         diagnostic: Diagnostic,
         stream: TextIO,
+        stdout: TextIO,
         timer_factory: TimerFactory | None = None,
         *,
         enabled: bool = True,
     ) -> None:
         self._diagnostic = diagnostic
         self._stream = stream
+        self._stdout = stdout
         self._timer_factory = (
             threading.Timer if timer_factory is None else timer_factory
         )
@@ -41,7 +43,7 @@ class LookupProgress:
         self._frame = 0
         self._enabled = enabled
 
-    def __enter__(self) -> "LookupProgress":
+    def __enter__(self) -> "CliOutput":
         if self._enabled:
             self._timer.daemon = True
             self._timer.start()
@@ -61,7 +63,7 @@ class LookupProgress:
     def report(self, message: str) -> None:
         with self._lock:
             self._clear()
-            print(message)  # noqa: T201
+            print(message, file=self._stdout)
 
     def _tick(self) -> None:
         with self._lock:

@@ -17,7 +17,7 @@ from stryktips.api import (
 from stryktips.api import (
     fetch_draws_by_month as api_fetch_month_entries,
 )
-from stryktips.cli_progress import LookupProgress, TimerFactory
+from stryktips.cli_output import CliOutput, TimerFactory
 from stryktips.collection import collect_period
 from stryktips.dependencies import (
     Clock,
@@ -108,11 +108,15 @@ def main(
     try:
         dependencies = create_dependencies()
         stream = sys.stderr if progress_stream is None else progress_stream
-        with LookupProgress(
-            dependencies.diagnostic, stream, timer_factory, enabled=stream.isatty()
-        ) as progress:
+        with CliOutput(
+            dependencies.diagnostic,
+            stream,
+            sys.stdout,
+            timer_factory,
+            enabled=stream.isatty(),
+        ) as output:
             return _run(
-                args, replace(dependencies, diagnostic=progress.diagnostic), progress
+                args, replace(dependencies, diagnostic=output.diagnostic), output
             )
     except DrawNotFound as e:
         return _report_draw_not_found(e)
@@ -388,12 +392,10 @@ def _draw_bounds_reversed(args: _ParsedArgs) -> bool:
     )
 
 
-def _run(
-    args: _ParsedArgs, dependencies: Dependencies, progress: LookupProgress
-) -> int:
+def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> int:
     if args.command == "fetch":
         _display_draw(
-            _required_selector(args.draw, args.date, args.week), dependencies, progress
+            _required_selector(args.draw, args.date, args.week), dependencies, output
         )
     elif args.command == "check-odds":
         _run_report(
@@ -401,27 +403,27 @@ def _run(
             _selector(args.end_draw, args.end_date, args.end_week),
             args.sigma,
             dependencies,
-            progress,
+            output,
         )
     elif (
         args.start_draw is not None
         or args.start_date is not None
         or args.start_week is not None
     ):
-        _compare_period_systems(args, dependencies, progress)
+        _compare_period_systems(args, dependencies, output)
     else:
         _compare_draw_prizes(
             _required_selector(args.draw, args.date, args.week),
             dependencies,
             args.min_profit,
             args.rows,
-            progress,
+            output,
         )
     return 0
 
 
 def _compare_period_systems(
-    args: _ParsedArgs, dependencies: Dependencies, progress: LookupProgress
+    args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
 ) -> None:
     missing: set[int] = set()
     draws = _prepare_report(
@@ -434,9 +436,9 @@ def _compare_period_systems(
     period = aggregate_period_prizes(
         draws, dependencies.fetch_draw_result, on_comparison=systems.add
     )
-    progress.report(format_period_comparison(period))
+    output.report(format_period_comparison(period))
     omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
-    progress.report(systems.format(omissions))
+    output.report(systems.format(omissions))
 
 
 def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Dependencies:
@@ -453,14 +455,14 @@ def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Depen
 
 
 def _display_draw(
-    selector: DrawSelector, dependencies: Dependencies, progress: LookupProgress
+    selector: DrawSelector, dependencies: Dependencies, output: CliOutput
 ) -> None:
     draw_number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(draw_number)
     header = format_header(draw)
     lines = format_matches(draw.matches)
     joined = "\n".join([header, *lines])
-    progress.report(joined)
+    output.report(joined)
 
 
 def _compare_draw_prizes(
@@ -468,16 +470,16 @@ def _compare_draw_prizes(
     dependencies: Dependencies,
     minimum: Decimal,
     count: int,
-    progress: LookupProgress,
+    output: CliOutput,
 ) -> None:
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
     comparison = compare_prizes(draw, result)
-    progress.report(format_prize_comparison(comparison))
+    output.report(format_prize_comparison(comparison))
     selection = compare_systems(draw, minimum, count)
     report = build_system_comparison_report(selection, comparison)
-    progress.report(format_system_comparison(report))
+    output.report(format_system_comparison(report))
 
 
 def _run_report(
@@ -485,7 +487,7 @@ def _run_report(
     end_selector: DrawSelector | None,
     sigma: Decimal | None,
     dependencies: Dependencies,
-    progress: LookupProgress,
+    output: CliOutput,
 ) -> None:
     draws = _prepare_report(start_selector, end_selector, dependencies)
     report = (
@@ -493,7 +495,7 @@ def _run_report(
         if sigma is None
         else format_aggregate_report(draws, sigma)
     )
-    progress.report(report)
+    output.report(report)
 
 
 def _prepare_report(
