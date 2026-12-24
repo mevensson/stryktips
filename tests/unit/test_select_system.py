@@ -30,33 +30,78 @@ def symmetric_five_match_draw():
     )
 
 
+def symmetric_thirteen_match_draw():
+    shares = SvenskaFolket(Decimal(25), Decimal(25), Decimal(50))
+    odds = Odds(Decimal(3), Decimal(3), Decimal(3))
+    return replace(
+        make_draw(
+            matches=[
+                make_match(event_number=number, odds=odds, svenska_folket=shares)
+                for number in range(1, 14)
+            ]
+        ),
+        sales=Decimal(10**9),
+    )
+
+
 @pytest.mark.parametrize(
-    ("draw_factory", "minimum", "settings", "expected"),
+    ("draw_factory", "minimum", "settings", "expected", "qualifying_count"),
     [
-        (symmetric_five_match_draw, "40000", {}, ["11111", "11XXX", "XX11X", "XXXX1"]),
+        (
+            symmetric_five_match_draw,
+            "40000",
+            {},
+            ["11111", "11XXX", "XX11X", "XXXX1"],
+            32,
+        ),
         (
             symmetric_five_match_draw,
             "40000",
             {"min_row_difference": 5},
             ["11111", "XXXXX"],
+            32,
         ),
         (
             symmetric_five_match_draw,
             "40000",
             {"min_row_difference": 1, "max_rows": 3},
             ["11111", "1111X", "111X1"],
+            32,
         ),
         (
             symmetric_five_match_draw,
             "40000",
             {"min_row_difference": 13, "max_rows": 3},
             ["11111"],
+            32,
+        ),
+        (
+            symmetric_thirteen_match_draw,
+            "2.99",
+            {"min_row_difference": 13},
+            ["1" * 13, "X" * 13],
+            8192,
+        ),
+        (
+            symmetric_five_match_draw,
+            "40000",
+            {"max_rows": 2},
+            ["11111", "11XXX"],
+            32,
+        ),
+        (
+            symmetric_five_match_draw,
+            "40000",
+            {"min_row_difference": 5, "max_rows": 1},
+            ["11111"],
+            32,
         ),
         (
             exact_minimum_draw,
             "0.50",
             {"min_row_difference": 1},
             ["XX", "X2", "2X", "22"],
+            4,
         ),
     ],
     ids=[
@@ -65,10 +110,13 @@ def symmetric_five_match_draw():
         "one-capped",
         "thirteen-exhausted",
         "uncapped",
+        "default-capped",
+        "five-capped",
+        "exact-minimum",
     ],
 )
 def test_select_system_returns_ranked_rows_with_pairwise_difference(
-    draw_factory, minimum, settings, expected
+    draw_factory, minimum, settings, expected, qualifying_count
 ):
     # Equal odds and equal public shares make all 1/X Rows tie for the top
     # profit; 40000 excludes Rows containing 2. In 1/X lexicographic order,
@@ -80,6 +128,7 @@ def test_select_system_returns_ranked_rows_with_pairwise_difference(
 
     assert selection is not None
     assert [row.picks for row in selection.rows] == expected
+    assert selection.qualifying_count == qualifying_count
 
 
 @pytest.mark.parametrize(
