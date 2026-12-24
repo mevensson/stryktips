@@ -104,15 +104,8 @@ class CliOutput:
             line = f"{frames[self._frame % len(frames)]} {self._phase}"
             self._frame += 1
         else:
-            line = self._bar_line(width, *self._counts)
+            line = _bar_line(self._phase, self._counts, width)
         return line[:width]
-
-    def _bar_line(self, width: int, completed: int, total: int) -> str:
-        suffix = f" {completed}/{total}"
-        bar_width = max(0, min(20, width - len(self._phase) - len(suffix) - 3))
-        filled = completed * bar_width // total
-        bar = "#" * filled + "-" * (bar_width - filled)
-        return f"{self._phase} [{bar}]{suffix}"
 
     def _terminal_width(self) -> int:
         try:
@@ -125,3 +118,12 @@ class CliOutput:
             self._stream.write("\r\x1b[2K")
             self._stream.flush()
             self._rendered = ""
+
+
+def _bar_line(label: str, counts: tuple[int, int], width: int) -> str:
+    completed, total = counts
+    suffix = f" {completed}/{total}"
+    bar_width = max(0, min(20, width - len(label) - len(suffix) - 3))
+    filled = completed * bar_width // total
+    bar = "#" * filled + "-" * (bar_width - filled)
+    return f"{label} [{bar}]{suffix}"
