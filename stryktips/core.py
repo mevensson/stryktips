@@ -434,8 +434,14 @@ def _compare_period_systems(
         reuse_resolution_months=True,
     )
     systems = PeriodSystems(args.min_profit, args.rows, len(draws) + len(missing))
+    output.phase("System calculations")
+    if draws:
+        output.counts(0, len(draws))
     period = aggregate_period_prizes(
-        draws, dependencies.fetch_draw_result, on_comparison=systems.add
+        draws,
+        dependencies.fetch_draw_result,
+        on_comparison=systems.add,
+        on_progress=output.counts,
     )
     output.report(format_period_comparison(period))
     omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
@@ -478,6 +484,7 @@ def _compare_draw_prizes(
     result = dependencies.fetch_draw_result(number)
     comparison = compare_prizes(draw, result)
     output.report(format_prize_comparison(comparison))
+    output.phase("System calculations")
     selection = compare_systems(draw, minimum, count)
     report = build_system_comparison_report(selection, comparison)
     output.report(format_system_comparison(report))
