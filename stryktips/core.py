@@ -108,10 +108,12 @@ def main(
     try:
         dependencies = create_dependencies()
         stream = sys.stderr if progress_stream is None else progress_stream
-        if not stream.isatty():
-            return _run(args, dependencies)
-        with LookupProgress(dependencies.diagnostic, stream, timer_factory) as progress:
-            return _run(args, replace(dependencies, diagnostic=progress.diagnostic))
+        with LookupProgress(
+            dependencies.diagnostic, stream, timer_factory, enabled=stream.isatty()
+        ) as progress:
+            return _run(
+                args, replace(dependencies, diagnostic=progress.diagnostic), progress
+            )
     except DrawNotFound as e:
         return _report_draw_not_found(e)
     except (ValueError, RequestException) as e:
@@ -386,33 +388,41 @@ def _draw_bounds_reversed(args: _ParsedArgs) -> bool:
     )
 
 
-def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
+def _run(
+    args: _ParsedArgs, dependencies: Dependencies, progress: LookupProgress
+) -> int:
     if args.command == "fetch":
-        _display_draw(_required_selector(args.draw, args.date, args.week), dependencies)
+        _display_draw(
+            _required_selector(args.draw, args.date, args.week), dependencies, progress
+        )
     elif args.command == "check-odds":
         _run_report(
             _required_selector(args.start_draw, args.start_date, args.start_week),
             _selector(args.end_draw, args.end_date, args.end_week),
             args.sigma,
             dependencies,
+            progress,
         )
     elif (
         args.start_draw is not None
         or args.start_date is not None
         or args.start_week is not None
     ):
-        _compare_period_systems(args, dependencies)
+        _compare_period_systems(args, dependencies, progress)
     else:
         _compare_draw_prizes(
             _required_selector(args.draw, args.date, args.week),
             dependencies,
             args.min_profit,
             args.rows,
+            progress,
         )
     return 0
 
 
-def _compare_period_systems(args: _ParsedArgs, dependencies: Dependencies) -> None:
+def _compare_period_systems(
+    args: _ParsedArgs, dependencies: Dependencies, progress: LookupProgress
+) -> None:
     missing: set[int] = set()
     draws = _prepare_report(
         _required_selector(args.start_draw, args.start_date, args.start_week),
@@ -424,9 +434,9 @@ def _compare_period_systems(args: _ParsedArgs, dependencies: Dependencies) -> No
     period = aggregate_period_prizes(
         draws, dependencies.fetch_draw_result, on_comparison=systems.add
     )
-    print(format_period_comparison(period))  # noqa: T201
+    progress.report(format_period_comparison(period))
     omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
-    print(systems.format(omissions))  # noqa: T201
+    progress.report(systems.format(omissions))
 
 
 def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Dependencies:
@@ -442,13 +452,15 @@ def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Depen
     return replace(dependencies, fetch_draw=fetch_draw)
 
 
-def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
+def _display_draw(
+    selector: DrawSelector, dependencies: Dependencies, progress: LookupProgress
+) -> None:
     draw_number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(draw_number)
     header = format_header(draw)
     lines = format_matches(draw.matches)
     joined = "\n".join([header, *lines])
-    print(joined)  # noqa: T201
+    progress.report(joined)
 
 
 def _compare_draw_prizes(
@@ -456,15 +468,16 @@ def _compare_draw_prizes(
     dependencies: Dependencies,
     minimum: Decimal,
     count: int,
+    progress: LookupProgress,
 ) -> None:
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
     comparison = compare_prizes(draw, result)
-    print(format_prize_comparison(comparison))  # noqa: T201
+    progress.report(format_prize_comparison(comparison))
     selection = compare_systems(draw, minimum, count)
     report = build_system_comparison_report(selection, comparison)
-    print(format_system_comparison(report))  # noqa: T201
+    progress.report(format_system_comparison(report))
 
 
 def _run_report(
@@ -472,6 +485,7 @@ def _run_report(
     end_selector: DrawSelector | None,
     sigma: Decimal | None,
     dependencies: Dependencies,
+    progress: LookupProgress,
 ) -> None:
     draws = _prepare_report(start_selector, end_selector, dependencies)
     report = (
@@ -479,7 +493,7 @@ def _run_report(
         if sigma is None
         else format_aggregate_report(draws, sigma)
     )
-    print(report)  # noqa: T201
+    progress.report(report)
 
 
 def _prepare_report(

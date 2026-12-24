@@ -26,6 +26,8 @@ class LookupProgress:
         diagnostic: Diagnostic,
         stream: TextIO,
         timer_factory: TimerFactory | None = None,
+        *,
+        enabled: bool = True,
     ) -> None:
         self._diagnostic = diagnostic
         self._stream = stream
@@ -37,10 +39,12 @@ class LookupProgress:
         self._visible = False
         self._closed = False
         self._frame = 0
+        self._enabled = enabled
 
     def __enter__(self) -> "LookupProgress":
-        self._timer.daemon = True
-        self._timer.start()
+        if self._enabled:
+            self._timer.daemon = True
+            self._timer.start()
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -53,6 +57,11 @@ class LookupProgress:
         with self._lock:
             self._clear()
             self._diagnostic(message)
+
+    def report(self, message: str) -> None:
+        with self._lock:
+            self._clear()
+            print(message)  # noqa: T201
 
     def _tick(self) -> None:
         with self._lock:
