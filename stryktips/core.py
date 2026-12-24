@@ -183,6 +183,11 @@ def create_parser() -> argparse.ArgumentParser:
         epilog=progress_help,
         allow_abbrev=False,
         description=(
+            "Replay one System per Draw. Consider qualifying Rows in descending "
+            "order of expected profit from 10–12 correct. Each new Row must "
+            "differ from every selected Row in at least the specified number "
+            "of Matches. Charge 1 kr per selected Row, even when fewer than "
+            "the maximum qualify. Skip Draws with no qualifying Rows. "
             "Use a start bound for a Period and optionally an inclusive end "
             "(default: latest Draw on or before today). Compare mean estimated "
             "and published prizes per Row for each tier where both are known. "
@@ -196,12 +201,10 @@ def create_parser() -> argparse.ArgumentParser:
             "winnings are excluded. A tier with no hits has zero historical winnings. "
             "For 10–13 and 10–12, each range charges the full System cost on "
             "matched Draws. Use a single Draw for a detailed replay. "
-            "Rank distinct Rows by expected profit "
-            "from 10–12 correct after "
-            "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
+            "Forecasts use currentNetSale to cap prizes at the "
             "available tier pool, which can reduce qualification. "
-            "System "
-            "Payout Probability is a lower bound when forecasts are unpriceable. "
+            "System Payout Probability is a lower bound when forecasts are "
+            "unpriceable. "
             "Replay reports exact-tier hits, forecast and historical winnings, "
             "and gross, net and return on cost for both 10–13 and 10–12; "
             "each uses the full cost of the System. Historical winnings assume "
@@ -234,7 +237,8 @@ def _add_system_arguments(system: argparse.ArgumentParser) -> None:
         "--min-row-difference",
         type=_parse_row_difference,
         default=DEFAULT_MIN_ROW_DIFFERENCE,
-        help="Minimum Row Difference between every pair (1–13; default: 3)",
+        help="Minimum Row Difference between every pair "
+        f"(1–13; default: {DEFAULT_MIN_ROW_DIFFERENCE})",
     )
 
 
