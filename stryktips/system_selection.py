@@ -21,6 +21,7 @@ type Picks = tuple[Fraction, ...]
 type MatchForecast = tuple[tuple[Fraction, Fraction], ...]
 
 _QUALIFICATION_TOLERANCE = 1e-12
+_MAX_NEIGHBOR_DIFFERENCE = 4
 
 
 @dataclass(frozen=True)
@@ -238,11 +239,12 @@ def select_system(
     max_rows: int | None = None,
     min_row_difference: int = 3,
 ) -> System | None:
-    """Select all qualifying Rows in profit order for an uncapped System."""
-    if max_rows is not None or min_row_difference != 1:
-        raise NotImplementedError(
-            "Only uncapped selection with Row Difference 1 is supported"
-        )
+    """Scan qualifying Rows in profit order, respecting pairwise Row Difference.
+
+    Stop at max_rows, if given, or when the qualifying population is exhausted.
+    qualifying_count always describes the entire population before selection.
+    Return None when the Draw lacks the inputs needed for selection.
+    """
     matches = sorted(draw.matches, key=lambda match: match.event_number)
     if draw.sales is None or any(
         match.outcome_probability is None or match.svenska_folket is None
@@ -251,13 +253,73 @@ def select_system(
         return None
     pricing, _ = _prepare_forecast(matches, draw.sales, minimum, None)
     rows = _construct_rows(
-        pricing.candidates.ordered,
+        _ranked_system_rows(
+            pricing.candidates.ordered, len(matches), max_rows, min_row_difference
+        ),
         pricing.values,
         pricing.forecasts,
         draw.sales,
         pricing.candidates.exact_profits,
     )
     return System(rows, len(pricing.candidates.ordered))
+
+
+def _ranked_system_rows(
+    ordered: npt.NDArray[np.intp],
+    match_count: int,
+    max_rows: int | None,
+    min_row_difference: int,
+) -> npt.NDArray[np.intp]:
+    if min_row_difference == 1:
+        return ordered[:max_rows]
+    if max_rows is not None and max_rows <= 0:
+        return ordered[:0]
+    if min_row_difference <= _MAX_NEIGHBOR_DIFFERENCE:
+        return _select_by_neighbors(ordered, match_count, max_rows, min_row_difference)
+    return _select_by_filtering(ordered, match_count, max_rows, min_row_difference)
+
+
+def _select_by_neighbors(  # noqa: PLR0915
+    ordered: npt.NDArray[np.intp],
+    match_count: int,
+    max_rows: int | None,
+    min_row_difference: int,
+) -> npt.NDArray[np.intp]:
+    offsets, distances = _neighborhood_offsets(match_count)
+    nearby = (offsets[distances < min_row_difference], distances)
+    forbidden = np.zeros(3**match_count, dtype=bool)
+    selected = []
+    for index in ordered:
+        if forbidden[index]:
+            continue
+        selected.append(index)
+        if max_rows is not None and len(selected) >= max_rows:
+            break
+        neighbors = _neighborhood_results(int(index), nearby, match_count)
+        forbidden[neighbors] = True
+    return np.asarray(selected, dtype=np.intp)
+
+
+def _select_by_filtering(  # noqa: PLR0915
+    ordered: npt.NDArray[np.intp],
+    match_count: int,
+    max_rows: int | None,
+    min_row_difference: int,
+) -> npt.NDArray[np.intp]:
+    remaining = ordered
+    selected = []
+    powers = 3 ** np.arange(match_count)
+    while len(remaining):
+        index = remaining[0]
+        selected.append(index)
+        if max_rows is not None and len(selected) >= max_rows:
+            break
+        remaining = remaining[1:]
+        distance = np.zeros(len(remaining), dtype=np.int8)
+        for power in powers:
+            distance += (remaining // power % 3) != (index // power % 3)
+        remaining = remaining[distance >= min_row_difference]
+    return np.asarray(selected, dtype=np.intp)
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
