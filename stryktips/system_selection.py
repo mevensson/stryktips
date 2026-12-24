@@ -243,9 +243,10 @@ def select_system(
 ) -> System | None:
     """Scan qualifying Rows in profit order, breaking ties in 1, X, 2 order.
 
-    Minimum must be finite and nonnegative. max_rows must be positive or None
-    (the default, meaning no limit). min_row_difference must be 1 through 13
-    inclusive and defaults to 3. Invalid settings raise ValueError.
+    Minimum must be finite and nonnegative. max_rows must be a positive integer
+    or None (the default, meaning no limit). min_row_difference must be an
+    integer from 1 through 13 inclusive and defaults to 3. Invalid settings
+    raise ValueError.
 
     Stop at max_rows or when the qualifying population is exhausted, respecting
     pairwise Row Difference. qualifying_count describes the entire population
@@ -276,10 +277,12 @@ def _validate_system_settings(
 ) -> None:
     if not minimum.is_finite() or minimum < 0:
         raise ValueError("minimum must be finite and nonnegative")
-    if max_rows is not None and max_rows < 1:
-        raise ValueError("max_rows must be positive")
-    if not 1 <= min_row_difference <= _MATCH_COUNT:
-        raise ValueError("min_row_difference must be between 1 and 13")
+    if max_rows is not None and (not isinstance(max_rows, int) or max_rows < 1):
+        raise ValueError("max_rows must be a positive integer")
+    if not isinstance(min_row_difference, int) or not (
+        1 <= min_row_difference <= _MATCH_COUNT
+    ):
+        raise ValueError("min_row_difference must be an integer between 1 and 13")
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
