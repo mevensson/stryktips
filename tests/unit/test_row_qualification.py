@@ -9,62 +9,25 @@ from stryktips.models import Draw, Odds, SvenskaFolket
 from stryktips.selection_format import format_selection
 from stryktips.system_selection import select_rows
 from tests.builders import make_draw, make_match
+from tests.unit.qualification_examples import (
+    close_profits_draw,
+    exact_minimum_draw,
+    zero_profit_draw,
+)
 
 
-# For result 11, the public 11-correct fraction is .0052 and the prize is
-# exactly 15 kr. Rows XX, X2, 2X and 22 each have gross 1.50 kr.
-# In the one-Match example, X and 2 have gross exactly 1 kr.
 @pytest.mark.parametrize(
-    ("matches", "minimum", "expected_count"),
+    ("draw_factory", "minimum", "expected_count"),
     [
-        (
-            [
-                make_match(
-                    odds=Odds(Decimal(2), Decimal(4), Decimal(4)),
-                    svenska_folket=SvenskaFolket(Decimal(98), Decimal(1), Decimal(1)),
-                ),
-                make_match(
-                    event_number=2,
-                    odds=Odds(Decimal(5), Decimal("2.5"), Decimal("2.5")),
-                    svenska_folket=SvenskaFolket(Decimal(74), Decimal(13), Decimal(13)),
-                ),
-            ],
-            "0.50",
-            4,
-        ),
-        (
-            [
-                make_match(
-                    odds=Odds(Decimal(2), Decimal(4), Decimal(4)),
-                    svenska_folket=SvenskaFolket(Decimal(98), Decimal(1), Decimal(1)),
-                ),
-                make_match(
-                    event_number=2,
-                    odds=Odds(Decimal(5), Decimal("2.5"), Decimal("2.5")),
-                    svenska_folket=SvenskaFolket(Decimal(74), Decimal(13), Decimal(13)),
-                ),
-            ],
-            "0.50000000000000000001",
-            0,
-        ),
-        (
-            [
-                make_match(
-                    odds=Odds(Decimal(15), Decimal("1.25"), Decimal("7.5")),
-                    svenska_folket=SvenskaFolket(
-                        Decimal("99.35"), Decimal("0.65"), Decimal(0)
-                    ),
-                )
-            ],
-            "0",
-            0,
-        ),
+        (exact_minimum_draw, "0.50", 4),
+        (exact_minimum_draw, "0.50000000000000000001", 0),
+        (zero_profit_draw, "0", 0),
     ],
 )
 def test_qualification_requires_positive_profit_at_least_minimum(
-    matches, minimum, expected_count
+    draw_factory, minimum, expected_count
 ):
-    draw = replace(make_draw(matches=matches), sales=Decimal("1000000000"))
+    draw = draw_factory()
 
     selection = select_rows(draw, Decimal(minimum), 1)
 
@@ -73,16 +36,8 @@ def test_qualification_requires_positive_profit_at_least_minimum(
 
 
 def test_distinct_exact_profits_with_identical_float_values_rank_by_profit():
-    matches = [
-        make_match(
-            event_number=number,
-            odds=Odds(Decimal(2), Decimal("3.99999999999999999999"), Decimal(4)),
-            svenska_folket=SvenskaFolket(Decimal("99.8"), Decimal(".1"), Decimal(".1")),
-        )
-        for number in (1, 2)
-    ]
+    draw = close_profits_draw()
 
-    draw = replace(make_draw(matches=matches), sales=Decimal("1000000000"))
     selection = select_rows(draw, Decimal(0), 1)
 
     # X is slightly more likely than 2. Both have the same public share.
