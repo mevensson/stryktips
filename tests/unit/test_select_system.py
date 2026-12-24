@@ -6,7 +6,6 @@ from fractions import Fraction
 
 import pytest
 
-from stryktips.models import Odds
 from stryktips.system_selection import select_system
 from tests.builders import make_draw, make_match
 from tests.unit.qualification_examples import (
@@ -45,13 +44,8 @@ def test_select_system_preserves_exact_profit_at_minimum():
 
 
 def test_select_system_returns_unrounded_positive_profit_near_zero():
-    draw = zero_profit_draw()
     home_odds = Decimal("14.99999999999999999999")
-    match = draw.matches[0]
-    draw.matches[0] = make_match(
-        odds=Odds(home_odds, Decimal("1.25"), Decimal("7.5")),
-        svenska_folket=match.svenska_folket,
-    )
+    draw = zero_profit_draw(home_odds)
     home_weight = 1 / Fraction(home_odds)
     home_probability = home_weight / (
         home_weight + 1 / Fraction("1.25") + 1 / Fraction("7.5")

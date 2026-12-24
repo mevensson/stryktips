@@ -27,13 +27,13 @@ def exact_minimum_draw() -> Draw:
     )
 
 
-def zero_profit_draw() -> Draw:
-    # X and 2 have gross exactly 1 kr.
+def zero_profit_draw(home_odds: Decimal = Decimal(15)) -> Draw:
+    # With default Odds, X and 2 have gross exactly 1 kr.
     return replace(
         make_draw(
             matches=[
                 make_match(
-                    odds=Odds(Decimal(15), Decimal("1.25"), Decimal("7.5")),
+                    odds=Odds(home_odds, Decimal("1.25"), Decimal("7.5")),
                     svenska_folket=SvenskaFolket(
                         Decimal("99.35"), Decimal("0.65"), Decimal(0)
                     ),
