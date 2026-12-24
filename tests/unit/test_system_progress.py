@@ -8,7 +8,8 @@ from decimal import Decimal
 
 import pytest
 
-from stryktips import core, period_systems
+from stryktips import core
+from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, DrawResult, SvenskaFolket
 from stryktips.system_selection import compare_systems
 from tests.builders import make_dependencies, make_draw, make_match
@@ -16,25 +17,7 @@ from tests.cli_harness import run_main
 from tests.controlled_terminal import ManualTimers, Stderr, rendered_terminal
 
 
-@pytest.mark.parametrize(
-    ("selector", "expected"),
-    [
-        (["--draw", "4900"], [r"[|/\\-] System calculations"]),
-        (
-            ["--start-draw", "4900", "--end-draw", "4902"],
-            [
-                r"System calculations.*\[.*\].*\b0\s*/\s*2\b",
-                r"System calculations.*\[.*\].*\b1\s*/\s*2\b",
-            ],
-        ),
-    ],
-    ids=["single-draw", "period-with-skipped-draw"],
-)
-def test_main_shows_system_calculation_progress(selector, expected, monkeypatch):  # noqa: PLR0915
-    terminal = Stderr(True)
-    stdout = Stderr(False)
-    timers = ManualTimers()
-    snapshots = []
+def system_dependencies() -> Dependencies:
     entries = [
         DatepickerEntry(date=date(2025, 5, 10), draw_number=4900),
         DatepickerEntry(date=date(2025, 5, 17), draw_number=4902),
@@ -53,9 +36,64 @@ def test_main_shows_system_calculation_progress(selector, expected, monkeypatch)
         )
         for entry in entries
     }
+    return make_dependencies({(2025, 5): entries}, draws=draws, today=date(2025, 5, 31))
+
+
+@pytest.fixture
+def streams(monkeypatch):
+    terminal = Stderr(True)
+    stdout = Stderr(False)
+    timers = ManualTimers()
+    monkeypatch.setattr(sys, "stdout", stdout)
+    monkeypatch.setattr(sys, "stderr", terminal)
+    return terminal, stdout, timers
+
+
+def test_period_progress_counts_omitted_and_successful_draws(streams):
+    terminal, stdout, timers = streams
+
+    def fetch_result(number):
+        timers.advance(1.01)
+        if number == 4900:
+            raise ValueError("Result unavailable")
+        return DrawResult(prizes={})
+
+    dependencies = replace(system_dependencies(), fetch_draw_result=fetch_result)
+    status = run_main(
+        dependencies,
+        [
+            "check-system",
+            "--start-draw",
+            "4900",
+            "--end-draw",
+            "4902",
+            "--rows",
+            "1",
+            "--min-profit",
+            "0",
+        ],
+        progress_stream=terminal,
+        timer_factory=timers.timer,
+    )
+
+    assert status == 0 and re.findall(
+        r"System calculations \[[#-]+\] (\d/2)", terminal.getvalue()
+    ) == [
+        "0/2",
+        "1/2",
+        "2/2",
+    ]
+    assert "Draw 4900: Result unavailable" in stdout.getvalue() and all(
+        text not in stdout.getvalue() for text in ("System calculations", "\x1b")
+    )
+    assert rendered_terminal(terminal.getvalue()) == ""
+
+
+def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
+    terminal, stdout, timers = streams
+    snapshots = []
     dependencies = replace(
-        make_dependencies({(2025, 5): entries}, draws=draws, today=date(2025, 5, 31)),
-        fetch_draw_result=lambda number: DrawResult(prizes={}),
+        system_dependencies(), fetch_draw_result=lambda number: DrawResult(prizes={})
     )
 
     def observe_calculation(draw, minimum, count):
@@ -64,22 +102,12 @@ def test_main_shows_system_calculation_progress(selector, expected, monkeypatch)
         return compare_systems(draw, minimum, count)
 
     monkeypatch.setattr(core, "compare_systems", observe_calculation)
-    monkeypatch.setattr(period_systems, "compare_systems", observe_calculation)
-    monkeypatch.setattr(sys, "stdout", stdout)
-    monkeypatch.setattr(sys, "stderr", terminal)
-
     status = run_main(
         dependencies,
-        ["check-system", *selector, "--rows", "1", "--min-profit", "0"],
+        ["check-system", "--draw", "4900", "--rows", "1", "--min-profit", "0"],
         progress_stream=terminal,
         timer_factory=timers.timer,
     )
 
-    assert status == 0
-    assert len(snapshots) == len(expected)
-    if len(expected) == 1:
-        assert "Draw 4900" in snapshots[0][1]
-    assert all(
-        re.search(pattern, snapshot.splitlines()[-1] if snapshot.splitlines() else "")
-        for (snapshot, _), pattern in zip(snapshots, expected, strict=True)
-    )
+    assert status == 0 and re.search(r"[|/\\-] System calculations", snapshots[0][0])
+    assert "Draw 4900" in snapshots[0][1]
