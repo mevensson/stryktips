@@ -11,6 +11,7 @@ import pytest
 from stryktips import core
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, DrawResult, SvenskaFolket
+from stryktips.period_systems import PeriodSystems
 from stryktips.system_selection import compare_systems
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
@@ -124,3 +125,38 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
         and re.search(r"[|/\\-] System calculations", snapshots[0][0])
         and "Draw 4900" in snapshots[0][1]
     )
+
+
+def test_slow_period_system_summary_shows_spinner(monkeypatch, streams):
+    terminal, stdout, timers = streams
+    redirect_streams(monkeypatch, terminal, stdout)
+    snapshots = []
+    original_format = PeriodSystems.format
+
+    def observe_format(systems, omissions):
+        timers.advance(1.01)
+        snapshots.append(rendered_terminal(terminal.getvalue()))
+        return original_format(systems, omissions)
+
+    monkeypatch.setattr(PeriodSystems, "format", observe_format)
+    run_main(
+        replace(
+            system_dependencies(),
+            fetch_draw_result=lambda number: DrawResult(prizes={}),
+        ),
+        [
+            "check-system",
+            "--start-draw",
+            "4900",
+            "--end-draw",
+            "4902",
+            "--rows",
+            "1",
+            "--min-profit",
+            "0",
+        ],
+        progress_stream=terminal,
+        timer_factory=timers.timer,
+    )
+
+    assert re.fullmatch(r"[|/\\-] System summary", snapshots[0])
