@@ -51,6 +51,7 @@ from stryktips.system_selection import compare_systems
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
+_MATCH_COUNT = 13
 
 
 class _ParsedArgs(argparse.Namespace):
@@ -66,7 +67,8 @@ class _ParsedArgs(argparse.Namespace):
     end_week: str | None
     sigma: Decimal | None
     min_profit: Decimal
-    rows: int
+    max_rows: int | None
+    min_row_difference: int
 
 
 def create_dependencies(
@@ -178,7 +180,7 @@ def create_parser() -> argparse.ArgumentParser:
             "Use a start bound for a Period and optionally an inclusive end "
             "(default: latest Draw on or before today). Compare mean estimated "
             "and published prizes per Row for each tier where both are known. "
-            "The prize sample is independent of --min-profit and --rows. "
+            "The prize sample is independent of System selection. "
             "For both strategies, compare expected and observed winning Rows "
             "and counts of Draws hitting each exact tier or receiving money. "
             "Draw counts have 95% Poisson-binomial prediction intervals "
@@ -188,12 +190,11 @@ def create_parser() -> argparse.ArgumentParser:
             "winnings are excluded. A tier with no hits has zero historical winnings. "
             "For 10–13 and 10–12, each range charges the full System cost on "
             "matched Draws. Use a single Draw for a detailed replay. "
-            "Compare the highest-profit System with a greedy System selected "
-            "for System Payout Probability. Rank distinct Rows by expected profit "
+            "Rank distinct Rows by expected profit "
             "from 10–12 correct after "
             "the 1 kr stake. Forecasts use currentNetSale to cap prizes at the "
             "available tier pool, which can reduce qualification. "
-            "The greedy selection counts known positive payments only, so System "
+            "System "
             "Payout Probability is a lower bound when forecasts are unpriceable. "
             "Replay reports exact-tier hits, forecast and historical winnings, "
             "and gross, net and return on cost for both 10–13 and 10–12; "
@@ -218,10 +219,15 @@ def _add_system_arguments(system: argparse.ArgumentParser) -> None:
         "expected profit must always be positive",
     )
     system.add_argument(
-        "--rows",
-        required=True,
+        "--max-rows",
         type=_parse_rows,
-        help="Number of Rows to select (positive integer)",
+        help="Maximum number of Rows (positive integer; default: unlimited)",
+    )
+    system.add_argument(
+        "--min-row-difference",
+        type=_parse_row_difference,
+        default=3,
+        help="Minimum Row Difference between every pair (1–13; default: 3)",
     )
 
 
@@ -362,10 +368,26 @@ def _parse_rows(value: str) -> int:
     try:
         rows = int(value)
     except ValueError:
-        raise argparse.ArgumentTypeError("rows must be a positive integer") from None
+        raise argparse.ArgumentTypeError(
+            "max-rows must be a positive integer"
+        ) from None
     if rows <= 0:
-        raise argparse.ArgumentTypeError("rows must be a positive integer")
+        raise argparse.ArgumentTypeError("max-rows must be a positive integer")
     return rows
+
+
+def _parse_row_difference(value: str) -> int:
+    try:
+        difference = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            "min-row-difference must be an integer from 1 to 13"
+        ) from None
+    if not 1 <= difference <= _MATCH_COUNT:
+        raise argparse.ArgumentTypeError(
+            "min-row-difference must be an integer from 1 to 13"
+        )
+    return difference
 
 
 def _parse_week(value: str) -> str:
@@ -424,7 +446,7 @@ def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> in
             _required_selector(args.draw, args.date, args.week),
             dependencies,
             args.min_profit,
-            args.rows,
+            _required_max_rows(args.max_rows),
             output,
         )
     return 0
@@ -441,7 +463,9 @@ def _compare_period_systems(
         output,
         reuse_resolution_months=True,
     )
-    systems = PeriodSystems(args.min_profit, args.rows, len(draws) + len(missing))
+    systems = PeriodSystems(
+        args.min_profit, _required_max_rows(args.max_rows), len(draws) + len(missing)
+    )
     period = aggregate_period_prizes(
         _count_system_draws(draws, output),
         dependencies.fetch_draw_result,
@@ -450,6 +474,12 @@ def _compare_period_systems(
     output.report(format_period_comparison(period))
     omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
     output.report(systems.format(omissions))
+
+
+def _required_max_rows(max_rows: int | None) -> int:
+    if max_rows is None:
+        raise ValueError("Unlimited System selection is not yet supported")
+    return max_rows
 
 
 def _count_system_draws(draws: list[Draw], output: CliOutput) -> Iterator[Draw]:
