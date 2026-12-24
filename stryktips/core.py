@@ -435,9 +435,6 @@ def _compare_period_systems(
         reuse_resolution_months=True,
     )
     systems = PeriodSystems(args.min_profit, args.rows, len(draws) + len(missing))
-    output.phase("System calculations")
-    if draws:
-        output.counts(0, len(draws))
     period = aggregate_period_prizes(
         _count_system_draws(draws, output),
         dependencies.fetch_draw_result,
@@ -449,9 +446,13 @@ def _compare_period_systems(
 
 
 def _count_system_draws(draws: list[Draw], output: CliOutput) -> Iterator[Draw]:
+    output.phase("System calculations")
+    if draws:
+        output.counts(0, len(draws))
     for completed, draw in enumerate(draws, 1):
         yield draw
         output.counts(completed, len(draws))
+    output.phase("System summary")
 
 
 def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Dependencies:
