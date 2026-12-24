@@ -182,8 +182,10 @@ def test_select_system_returns_unrounded_positive_profit_near_zero():
     [
         ("max_rows", -1),
         ("max_rows", 0),
+        ("max_rows", 1.5),
         ("min_row_difference", 0),
         ("min_row_difference", 14),
+        ("min_row_difference", 5.5),
         ("minimum", Decimal("-0.01")),
         ("minimum", Decimal("NaN")),
         ("minimum", Decimal("sNaN")),
