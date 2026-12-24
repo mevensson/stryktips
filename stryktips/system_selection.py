@@ -23,6 +23,7 @@ type Picks = tuple[Fraction, ...]
 type MatchForecast = tuple[tuple[Fraction, Fraction], ...]
 
 _QUALIFICATION_TOLERANCE = 1e-12
+_MATCH_COUNT = 13
 
 
 @dataclass(frozen=True)
@@ -240,12 +241,17 @@ def select_system(
     max_rows: int | None = None,
     min_row_difference: int = 3,
 ) -> System | None:
-    """Scan qualifying Rows in profit order, respecting pairwise Row Difference.
+    """Scan qualifying Rows in profit order, breaking ties in 1, X, 2 order.
 
-    Stop at max_rows, if given, or when the qualifying population is exhausted.
-    qualifying_count always describes the entire population before selection.
-    Return None when the Draw lacks the inputs needed for selection.
+    Minimum must be finite and nonnegative. max_rows must be positive or None
+    (the default, meaning no limit). min_row_difference must be 1 through 13
+    inclusive and defaults to 3. Invalid settings raise ValueError.
+
+    Stop at max_rows or when the qualifying population is exhausted, respecting
+    pairwise Row Difference. qualifying_count describes the entire population
+    before selection. Return None if sales, Odds, or svenskaFolket are missing.
     """
+    _validate_system_settings(minimum, max_rows, min_row_difference)
     matches = sorted(draw.matches, key=lambda match: match.event_number)
     if draw.sales is None or any(
         match.outcome_probability is None or match.svenska_folket is None
@@ -263,6 +269,17 @@ def select_system(
         pricing.candidates.exact_profits,
     )
     return System(rows, len(pricing.candidates.ordered))
+
+
+def _validate_system_settings(
+    minimum: Decimal, max_rows: int | None, min_row_difference: int
+) -> None:
+    if not minimum.is_finite() or minimum < 0:
+        raise ValueError("minimum must be finite and nonnegative")
+    if max_rows is not None and max_rows < 1:
+        raise ValueError("max_rows must be positive")
+    if not 1 <= min_row_difference <= _MATCH_COUNT:
+        raise ValueError("min_row_difference must be between 1 and 13")
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
