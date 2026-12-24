@@ -430,6 +430,7 @@ def _compare_period_systems(
         _required_selector(args.start_draw, args.start_date, args.start_week),
         _selector(args.end_draw, args.end_date, args.end_week),
         _track_missing_draws(dependencies, missing),
+        output,
         reuse_resolution_months=True,
     )
     systems = PeriodSystems(args.min_profit, args.rows, len(draws) + len(missing))
@@ -489,7 +490,8 @@ def _run_report(
     dependencies: Dependencies,
     output: CliOutput,
 ) -> None:
-    draws = _prepare_report(start_selector, end_selector, dependencies)
+    draws = _prepare_report(start_selector, end_selector, dependencies, output)
+    output.phase("Prediction Quality")
     report = (
         format_aggregate_report(draws)
         if sigma is None
@@ -502,6 +504,7 @@ def _prepare_report(
     start_selector: DrawSelector,
     end_selector: DrawSelector | None,
     dependencies: Dependencies,
+    output: CliOutput,
     *,
     reuse_resolution_months: bool = False,
 ) -> list[Draw]:
@@ -511,7 +514,8 @@ def _prepare_report(
     start = resolve_draw(start_selector, resolution_dependencies)
     end = resolve_end(end_selector, resolution_dependencies)
     if start <= end:
-        return collect_period(start, end, dependencies)
+        output.phase("Period collection")
+        return collect_period(start, end, dependencies, output.counts)
     if end_selector is not None:
         raise ValueError(
             f"--start bound resolved to draw {start}, which must not be"
