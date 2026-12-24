@@ -6,13 +6,21 @@ It never reaches for the concrete API, clock, or output stream, and this module
 does not import the CLI.
 """
 
+from collections import Counter
+from collections.abc import Callable
+
 from stryktips.api import DrawNotFoundError
 from stryktips.dependencies import Dependencies, Diagnostic
 from stryktips.models import Draw
 from stryktips.months import advance_month
 
 
-def collect_period(start: int, end: int, dependencies: Dependencies) -> list[Draw]:
+def collect_period(
+    start: int,
+    end: int,
+    dependencies: Dependencies,
+    on_progress: Callable[[int, int], None] | None = None,
+) -> list[Draw]:
     """Collect every Draw in the inclusive ``[start, end]`` Period.
 
     A single-draw Period fetches only that Draw. A spanning Period walks the
@@ -22,31 +30,84 @@ def collect_period(start: int, end: int, dependencies: Dependencies) -> list[Dra
     ``dependencies.diagnostic``. A missing anchor yields an empty Period without
     walking the datepicker.
     """
+    if start == end:
+        return _single_draw(start, dependencies, on_progress)
     try:
         anchor = dependencies.fetch_draw(start)
     except DrawNotFoundError:
         return []
-    draws = [anchor]
-    if start != end:
-        draws.extend(_interior_draws(start, end, _draw_month(anchor), dependencies))
+    return [
+        anchor,
+        *_interior_draws(start, end, _draw_month(anchor), dependencies, on_progress),
+    ]
+
+
+def _single_draw(
+    number: int,
+    dependencies: Dependencies,
+    on_progress: Callable[[int, int], None] | None,
+) -> list[Draw]:
+    if on_progress is not None:
+        on_progress(0, 1)
+    try:
+        draws = [dependencies.fetch_draw(number)]
+    except DrawNotFoundError:
+        draws = []
+    if on_progress is not None:
+        on_progress(1, 1)
     return draws
 
 
 def _interior_draws(
-    start: int, end: int, anchor_month: tuple[int, int], dependencies: Dependencies
+    start: int,
+    end: int,
+    anchor_month: tuple[int, int],
+    dependencies: Dependencies,
+    on_progress: Callable[[int, int], None] | None,
 ) -> list[Draw]:
     """Fetch non-anchor Draws, warning when missing and propagating other failures."""
+    progress = _CollectionProgress(
+        start,
+        _draw_numbers_in_period(start, end, anchor_month, dependencies),
+        on_progress,
+    )
     collected: dict[int, Draw] = {}
-    for number in _draw_numbers_in_period(start, end, anchor_month, dependencies):
+    for number in progress.numbers:
         if number == start or number in collected:
             continue
         try:
-            draw = dependencies.fetch_draw(number)
+            collected[number] = dependencies.fetch_draw(number)
         except DrawNotFoundError:
             _warn_skipped_draw(number, dependencies.diagnostic)
-        else:
-            collected[number] = draw
+        progress.handled(number, number in collected)
     return list(collected.values())
+
+
+class _CollectionProgress:
+    def __init__(
+        self,
+        start: int,
+        numbers: list[int],
+        on_progress: Callable[[int, int], None] | None,
+    ) -> None:
+        self.total = len(set(numbers) | {start})
+        self.numbers = numbers
+        self.seen = {start}
+        self.occurrences = Counter(numbers)
+        self.pending = set(numbers) - {start}
+        self.callback = on_progress
+        if on_progress is not None:
+            on_progress(1, self.total)
+
+    def handled(self, number: int, collected: bool) -> None:
+        self.occurrences[number] -= 1
+        if collected or self.occurrences[number] == 0:
+            self.pending.discard(number)
+        self.seen.add(number)
+        if self.callback is not None:
+            self.callback(
+                min(len(self.seen), self.total - int(bool(self.pending))), self.total
+            )
 
 
 def _draw_month(draw: Draw) -> tuple[int, int]:

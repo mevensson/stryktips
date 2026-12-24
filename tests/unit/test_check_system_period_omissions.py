@@ -127,6 +127,26 @@ def test_period_prizes_average_only_available_pairs():
     )
 
 
+def test_period_prizes_accepts_one_pass_draws():
+    _, draws, results = make_period_scenario()
+    observed = []
+
+    def fetch_result(number: int) -> DrawResult:
+        if number == 4905:
+            raise ValueError("Result unavailable")
+        return results[number]
+
+    period = aggregate_period_prizes(
+        iter(draws.values()),
+        fetch_result,
+        on_comparison=lambda draw, comparison: observed.append(draw.draw_number),
+    )
+
+    assert period.collected == len(draws)
+    assert period.omissions
+    assert observed == [4900, 4901, 4902, 4903]
+
+
 def test_period_report_breaks_down_omissions_and_confirmed_zeroes_per_tier():
     _, draws, results = make_period_scenario()
 

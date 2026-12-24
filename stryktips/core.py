@@ -1,8 +1,10 @@
 import argparse
 import sys
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from typing import TextIO
 
 from requests import RequestException
 
@@ -16,6 +18,7 @@ from stryktips.api import (
 from stryktips.api import (
     fetch_draws_by_month as api_fetch_month_entries,
 )
+from stryktips.cli_output import CliOutput, TimerFactory
 from stryktips.collection import collect_period
 from stryktips.dependencies import (
     Clock,
@@ -95,11 +98,27 @@ def create_dependencies(
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    progress_stream: TextIO | None = None,
+    timer_factory: TimerFactory | None = None,
+) -> int:
     """Main entry point for the CLI."""
     args = _parse_args(argv)
     try:
-        return _run(args, create_dependencies())
+        dependencies = create_dependencies()
+        stream = sys.stderr if progress_stream is None else progress_stream
+        with CliOutput(
+            dependencies.diagnostic,
+            stream,
+            sys.stdout,
+            timer_factory,
+            enabled=stream.isatty(),
+        ) as output:
+            return _run(
+                args, replace(dependencies, diagnostic=output.diagnostic), output
+            )
     except DrawNotFound as e:
         return _report_draw_not_found(e)
     except (ValueError, RequestException) as e:
@@ -124,19 +143,25 @@ def _parse_args(argv: list[str] | None) -> _ParsedArgs:
 
 def create_parser() -> argparse.ArgumentParser:
     """Create and return the argument parser for the stryktips CLI."""
+    progress_help = (
+        "After one second, progress appears on terminal stderr only: "
+        "a spinner for unknown totals and a progress bar for known totals."
+    )
     parser = argparse.ArgumentParser(
         prog="stryktips.py",
         description="Stryktips command line interface.",
+        epilog=progress_help,
         allow_abbrev=False,
     )
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser(
-        "fetch", help="Display a single Draw", allow_abbrev=False
+        "fetch", help="Display a single Draw", epilog=progress_help, allow_abbrev=False
     )
     _add_display_arguments(fetch.add_mutually_exclusive_group(required=True))
     report = commands.add_parser(
         "check-odds",
         help="Report Prediction Quality",
+        epilog=progress_help,
         allow_abbrev=False,
         description=(
             "Report Prediction Quality. Without an end bound, use the latest Draw "
@@ -147,6 +172,7 @@ def create_parser() -> argparse.ArgumentParser:
     system = commands.add_parser(
         "check-system",
         help="Replay a Draw or compare System hits, payments and prizes over a Period",
+        epilog=progress_help,
         allow_abbrev=False,
         description=(
             "Use a start bound for a Period and optionally an inclusive end "
@@ -374,47 +400,66 @@ def _draw_bounds_reversed(args: _ParsedArgs) -> bool:
     )
 
 
-def _run(args: _ParsedArgs, dependencies: Dependencies) -> int:
+def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> int:
     if args.command == "fetch":
-        _display_draw(_required_selector(args.draw, args.date, args.week), dependencies)
+        _display_draw(
+            _required_selector(args.draw, args.date, args.week), dependencies, output
+        )
     elif args.command == "check-odds":
         _run_report(
             _required_selector(args.start_draw, args.start_date, args.start_week),
             _selector(args.end_draw, args.end_date, args.end_week),
             args.sigma,
             dependencies,
+            output,
         )
     elif (
         args.start_draw is not None
         or args.start_date is not None
         or args.start_week is not None
     ):
-        _compare_period_systems(args, dependencies)
+        _compare_period_systems(args, dependencies, output)
     else:
         _compare_draw_prizes(
             _required_selector(args.draw, args.date, args.week),
             dependencies,
             args.min_profit,
             args.rows,
+            output,
         )
     return 0
 
 
-def _compare_period_systems(args: _ParsedArgs, dependencies: Dependencies) -> None:
+def _compare_period_systems(
+    args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
+) -> None:
     missing: set[int] = set()
     draws = _prepare_report(
         _required_selector(args.start_draw, args.start_date, args.start_week),
         _selector(args.end_draw, args.end_date, args.end_week),
         _track_missing_draws(dependencies, missing),
+        output,
         reuse_resolution_months=True,
     )
     systems = PeriodSystems(args.min_profit, args.rows, len(draws) + len(missing))
     period = aggregate_period_prizes(
-        draws, dependencies.fetch_draw_result, on_comparison=systems.add
+        _count_system_draws(draws, output),
+        dependencies.fetch_draw_result,
+        on_comparison=systems.add,
     )
-    print(format_period_comparison(period))  # noqa: T201
+    output.report(format_period_comparison(period))
     omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
-    print(systems.format(omissions))  # noqa: T201
+    output.report(systems.format(omissions))
+
+
+def _count_system_draws(draws: list[Draw], output: CliOutput) -> Iterator[Draw]:
+    output.phase("System calculations")
+    if draws:
+        output.counts(0, len(draws))
+    for completed, draw in enumerate(draws, 1):
+        yield draw
+        output.counts(completed, len(draws))
+    output.phase("System summary")
 
 
 def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Dependencies:
@@ -430,13 +475,15 @@ def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Depen
     return replace(dependencies, fetch_draw=fetch_draw)
 
 
-def _display_draw(selector: DrawSelector, dependencies: Dependencies) -> None:
+def _display_draw(
+    selector: DrawSelector, dependencies: Dependencies, output: CliOutput
+) -> None:
     draw_number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(draw_number)
     header = format_header(draw)
     lines = format_matches(draw.matches)
     joined = "\n".join([header, *lines])
-    print(joined)  # noqa: T201
+    output.report(joined)
 
 
 def _compare_draw_prizes(
@@ -444,15 +491,17 @@ def _compare_draw_prizes(
     dependencies: Dependencies,
     minimum: Decimal,
     count: int,
+    output: CliOutput,
 ) -> None:
     number = resolve_draw(selector, dependencies)
     draw = dependencies.fetch_draw(number)
     result = dependencies.fetch_draw_result(number)
     comparison = compare_prizes(draw, result)
-    print(format_prize_comparison(comparison))  # noqa: T201
+    output.report(format_prize_comparison(comparison))
+    output.phase("System calculations")
     selection = compare_systems(draw, minimum, count)
     report = build_system_comparison_report(selection, comparison)
-    print(format_system_comparison(report))  # noqa: T201
+    output.report(format_system_comparison(report))
 
 
 def _run_report(
@@ -460,20 +509,23 @@ def _run_report(
     end_selector: DrawSelector | None,
     sigma: Decimal | None,
     dependencies: Dependencies,
+    output: CliOutput,
 ) -> None:
-    draws = _prepare_report(start_selector, end_selector, dependencies)
+    draws = _prepare_report(start_selector, end_selector, dependencies, output)
+    output.phase("Prediction Quality")
     report = (
         format_aggregate_report(draws)
         if sigma is None
         else format_aggregate_report(draws, sigma)
     )
-    print(report)  # noqa: T201
+    output.report(report)
 
 
 def _prepare_report(
     start_selector: DrawSelector,
     end_selector: DrawSelector | None,
     dependencies: Dependencies,
+    output: CliOutput,
     *,
     reuse_resolution_months: bool = False,
 ) -> list[Draw]:
@@ -483,7 +535,8 @@ def _prepare_report(
     start = resolve_draw(start_selector, resolution_dependencies)
     end = resolve_end(end_selector, resolution_dependencies)
     if start <= end:
-        return collect_period(start, end, dependencies)
+        output.phase("Period collection")
+        return collect_period(start, end, dependencies, output.counts)
     if end_selector is not None:
         raise ValueError(
             f"--start bound resolved to draw {start}, which must not be"

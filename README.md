@@ -33,6 +33,14 @@ python stryktips.py check-odds --start-date 2025-05-10
 Run `python stryktips.py --help` to list commands. Append `--help` to any
 command to see its options.
 
+After one second, each command shows its current phase if stderr is a
+terminal. A spinner runs during lookup, single-Draw System calculations
+and report summaries. Period collection switches to a bar once the Draw
+numbers are known. Retries count only once. For System calculations over
+a Period, the bar tracks processed Draws, including omissions. Redirecting stdout
+still lets you watch progress while saving a report. Redirecting stderr
+keeps warnings and errors in the log without progress updates.
+
 ### Migrating existing scripts
 
 There is **no compatibility period**. Commands are required immediately, and
@@ -280,7 +288,7 @@ and 4883 into one report.
   before the resolved start (the start is after the most recent draw), the tool
   prints an empty report (`eligible: 0, excluded: 0, predictions: 0`) and exits 0 without fetching
   the start draw.
-  Successful implicit-end resolution itself emits no stderr message, including
+  Successful implicit-end resolution itself emits no diagnostic, including
   when a start after that end produces an empty report.
   Date and unindexed-week ends use that same bounded backward search with an
   optional date limit: search from the earlier of today and the limit, or from

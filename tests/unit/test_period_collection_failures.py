@@ -302,3 +302,51 @@ def _month_fetcher(
         return list(months[(year, month)])
 
     return fetch
+
+
+@pytest.mark.parametrize(
+    "recover", [True, False], ids=["recovered", "terminal-missing"]
+)
+def test_collection_progress_finishes_after_retries(recover):
+    entries = [
+        DatepickerEntry(date=date(2025, 5, 3), draw_number=number)
+        for number in (4882, 4883, 4884, 4883)
+    ]
+    counts = []
+    anchor = make_draw(draw_number=4882, reg_close_time=datetime(2025, 5, 3))
+    retry = make_draw(draw_number=4883) if recover else DrawNotFoundError("missing")
+    fetch = Mock(
+        side_effect=[
+            anchor,
+            DrawNotFoundError("missing"),
+            make_draw(draw_number=4884),
+            retry,
+        ]
+    )
+    dependencies = replace(
+        make_dependencies(), fetch_draw=fetch, fetch_month_entries=lambda y, m: entries
+    )
+
+    collect_period(
+        4882, 4884, dependencies, lambda done, total: counts.append((done, total))
+    )
+
+    assert counts == [(1, 3), (2, 3), (2, 3), (3, 3)]
+
+
+@pytest.mark.parametrize("missing", [True, False], ids=["missing", "found"])
+def test_single_draw_collection_reports_final_progress(missing):
+    counts = []
+
+    def fetch(number):
+        if missing:
+            raise DrawNotFoundError("missing")
+        return make_draw(draw_number=number)
+
+    dependencies = replace(make_dependencies(), fetch_draw=fetch)
+
+    collect_period(
+        4900, 4900, dependencies, lambda done, total: counts.append((done, total))
+    )
+
+    assert counts == [(0, 1), (1, 1)]

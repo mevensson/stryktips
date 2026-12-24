@@ -4,6 +4,14 @@ import subprocess
 import sys
 
 
+def test_command_help_explains_delayed_terminal_progress():
+    help_text = " ".join(_help("fetch").lower().split())
+
+    assert "progress" in help_text
+    assert "one second" in help_text
+    assert "stderr" in help_text and "terminal" in help_text
+
+
 def test_top_level_help_describes_all_commands():
     help_text = _help()
 
