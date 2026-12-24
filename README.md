@@ -543,6 +543,37 @@ weighting it by the number of predictions. The **largest absolute gap** shows
 the biggest discrepancy in either direction. Here it comes from the
 57–100% bin.
 
+## Selecting one system in Python
+
+Given a `Draw` with archived odds, public shares and sales, use
+`select_system` to limit the stake or take every row the rule admits:
+
+```python
+from decimal import Decimal
+from stryktips.system_selection import select_system
+
+system = select_system(draw, Decimal("0.50"), max_rows=100)
+if system is not None:
+    print(f"{len(system.rows)} rows selected from {system.qualifying_count} qualifying")
+```
+
+The selector uses the same [prize model](#prize-sharing) as `check-system`.
+It ignores results and published prizes. Expected profit from 10–12 must
+be positive and at least the minimum before rounding. Exactly 0.50 kr
+qualifies in this example. Rows are considered once, highest profit first,
+breaking ties in match order with `1` before `X` before `2`.
+
+The first qualifying row is accepted. Each later row must differ from
+**every** selected row in at least `min_row_difference` matches (1–13,
+default 3). The selector never replaces a row or relaxes the minimum.
+It stops at `max_rows` or when it runs out of candidates. A smaller or
+empty system costs 1 kr per row actually selected. Omit `max_rows` for
+unlimited selection; with `min_row_difference=1` this returns every
+qualifying row.
+
+This rule is available through Python. Both `check-system` modes still
+compare two systems of exactly `--rows` rows.
+
 ## Development
 
 - **Tests:** `pytest`
