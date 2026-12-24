@@ -212,6 +212,16 @@ def _assemble_system(
     )
 
 
+def select_system(
+    draw: Draw,
+    minimum: Decimal,
+    *,
+    max_rows: int | None = None,
+    min_row_difference: int = 3,
+) -> Selection | None:
+    return None
+
+
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     """Rank in 1, X, 2 order; missing Odds prevent selection."""
     matches = sorted(draw.matches, key=lambda match: match.event_number)
