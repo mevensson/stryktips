@@ -12,8 +12,7 @@ from stryktips.api import DrawNotFoundError
 from stryktips.models import DatepickerEntry, Draw
 from tests.builders import make_dependencies, make_draw
 from tests.cli_harness import run_main
-from tests.controlled_terminal import ManualTimers, Stderr
-from tests.unit.test_lookup_progress import rendered_terminal
+from tests.controlled_terminal import ManualTimers, Stderr, rendered_terminal
 
 
 @pytest.mark.parametrize(
@@ -92,8 +91,7 @@ def test_main_period_collection_shows_distinct_draw_progress(argv, monkeypatch):
         "draw 4906",
     ]
     discovery = rendered_terminal(snapshots[0][1]).splitlines()[-1]
-    assert re.search(r"[|/\\-]", discovery)
-    assert "period collection" in discovery.lower()
+    assert re.fullmatch(r"[|/\\-] Period collection", discovery)
     for (_, snapshot), count in zip(snapshots[2:], [1, 2, 3, 3], strict=True):
         progress = rendered_terminal(snapshot).splitlines()[-1]
         assert "period collection" in progress.lower()

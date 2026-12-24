@@ -11,7 +11,7 @@ from requests import RequestException
 from stryktips.models import DatepickerEntry, DrawResult
 from tests.builders import make_dependencies, make_draw
 from tests.cli_harness import run_main
-from tests.controlled_terminal import ManualTimers, Stderr
+from tests.controlled_terminal import ManualTimers, Stderr, rendered_terminal
 
 
 @pytest.mark.parametrize(
@@ -70,33 +70,6 @@ def test_main_clears_visible_lookup_before_successful_output(argv, monkeypatch):
     assert clean_output
     assert "lookup" in snapshots[0].lower()
     assert (status, rendered_terminal(terminal.getvalue())) == (0, clean_output)
-
-
-def rendered_terminal(output: str) -> str:  # noqa: PLR0915
-    """Render carriage returns and line erasures as a terminal would."""
-    lines = [""]
-    column = 0
-    for token in re.findall(r"\x1b\[[0-9;]*[A-Za-z]|.", output, re.DOTALL):
-        if token == "\r":
-            column = 0
-        elif token == "\n":
-            lines.append("")
-            column = 0
-        elif token.startswith("\x1b[") and token.endswith("K"):
-            mode = token[2:-1] or "0"
-            if mode == "2":
-                lines[-1] = ""
-            elif mode == "0":
-                lines[-1] = lines[-1][:column]
-            elif mode == "1":
-                lines[-1] = (
-                    " " * min(column + 1, len(lines[-1])) + lines[-1][column + 1 :]
-                )
-        else:
-            line = lines[-1].ljust(column)
-            lines[-1] = line[:column] + token + line[column + 1 :]
-            column += 1
-    return "\n".join(lines)
 
 
 @pytest.mark.parametrize(

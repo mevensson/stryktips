@@ -1,6 +1,7 @@
 """Deterministic terminal and timer collaborators for CLI tests."""
 
 import io
+import re
 from collections.abc import Callable
 
 
@@ -66,3 +67,30 @@ class Stderr(io.StringIO):
 
     def isatty(self) -> bool:
         return self.interactive
+
+
+def rendered_terminal(output: str) -> str:  # noqa: PLR0915
+    """Render carriage returns and line erasures as a terminal would."""
+    lines = [""]
+    column = 0
+    for token in re.findall(r"\x1b\[[0-9;]*[A-Za-z]|.", output, re.DOTALL):
+        if token == "\r":
+            column = 0
+        elif token == "\n":
+            lines.append("")
+            column = 0
+        elif token.startswith("\x1b[") and token.endswith("K"):
+            mode = token[2:-1] or "0"
+            if mode == "2":
+                lines[-1] = ""
+            elif mode == "0":
+                lines[-1] = lines[-1][:column]
+            elif mode == "1":
+                lines[-1] = (
+                    " " * min(column + 1, len(lines[-1])) + lines[-1][column + 1 :]
+                )
+        else:
+            line = lines[-1].ljust(column)
+            lines[-1] = line[:column] + token + line[column + 1 :]
+            column += 1
+    return "\n".join(lines)
