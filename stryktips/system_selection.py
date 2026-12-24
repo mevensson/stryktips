@@ -20,6 +20,8 @@ FloatArray = npt.NDArray[np.float64]
 type Picks = tuple[Fraction, ...]
 type MatchForecast = tuple[tuple[Fraction, Fraction], ...]
 
+_QUALIFICATION_TOLERANCE = 1e-12
+
 
 @dataclass(frozen=True)
 class SelectedRow:
@@ -651,7 +653,7 @@ def _rank_exact_rows(
     # This window only selects candidates for exact re-evaluation; it does not
     # relax either qualification boundary.
     close = np.isfinite(profit) & (
-        np.isclose(profit, 0, rtol=0, atol=1e-12)
+        np.isclose(profit, 0, rtol=0, atol=_QUALIFICATION_TOLERANCE)
         | np.isclose(profit, float(minimum), rtol=1e-12, atol=1e-12)
     )
     for index in np.flatnonzero(close):
@@ -819,7 +821,11 @@ def _construct_rows(
 def _display_profit(
     value: float, index: int, forecasts: list[MatchForecast], sales: Decimal
 ) -> float | Fraction:
-    return _exact_profit(index, forecasts, sales) if _near_half_cent(value) else value
+    return (
+        _exact_profit(index, forecasts, sales)
+        if abs(value) <= _QUALIFICATION_TOLERANCE or _near_half_cent(value)
+        else value
+    )
 
 
 def _display_valuation(
