@@ -178,6 +178,28 @@ def test_select_system_returns_unrounded_positive_profit_near_zero():
 
 
 @pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("max_rows", -1),
+        ("max_rows", 0),
+        ("min_row_difference", 0),
+        ("min_row_difference", 14),
+        ("minimum", Decimal("-0.01")),
+        ("minimum", Decimal("NaN")),
+        ("minimum", Decimal("sNaN")),
+        ("minimum", Decimal("Infinity")),
+        ("minimum", Decimal("-Infinity")),
+    ],
+)
+def test_select_system_rejects_invalid_settings(setting, value):
+    draw = exact_minimum_draw()
+    settings = {"minimum": Decimal(0), setting: value}
+
+    with pytest.raises(ValueError, match=setting):
+        select_system(draw, **settings)
+
+
+@pytest.mark.parametrize(
     "draw",
     [
         replace(
