@@ -159,10 +159,17 @@ def forecast_system(
     masks = _payout_coverage(pricing, public, draw.sales)
     neighborhoods = neighborhood_offsets(len(public), 3)
     weights = _result_weights(pricing.forecasts)
+    covered, counts = _tier_hits(
+        rows, pricing.result_probability, neighborhoods, len(pricing.tier_values)
+    )
     return SystemForecast(
-        _assemble_system(rows, pricing, draw.sales, neighborhoods, weights),
-        _system_probability(
-            rows, pricing.result_probability.ravel(), masks, neighborhoods, weights
+        _assemble_system(rows, pricing, draw.sales, covered, counts, weights),
+        weights.mass(
+            np.flatnonzero(
+                np.logical_or.reduce(
+                    [tier & mask for tier, mask in zip(covered, masks, strict=True)]
+                )
+            )
         ),
         ExactForecast(tuple(int(i) for i in rows), pricing.forecasts, draw.sales),
     )
@@ -183,7 +190,8 @@ def _assemble_system(
     rows: npt.NDArray[np.intp],
     pricing: _PricingAndRanking,
     sales: Decimal,
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    covered: list[npt.NDArray[np.bool_]],
+    counts: list[float],
     weights: _ResultWeights,
 ) -> Selection:
     return Selection(
@@ -196,7 +204,7 @@ def _assemble_system(
         ),
         len(pricing.candidates.ordered),
         len(rows),
-        _system_tier_forecasts(rows, pricing, neighborhoods, sales, weights),
+        _system_tier_forecasts(rows, pricing, covered, counts, sales, weights),
     )
 
 
@@ -300,13 +308,12 @@ def _prepare_forecast(
 def _system_tier_forecasts(
     rows: npt.NDArray[np.intp],
     pricing: _PricingAndRanking,
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    covered: list[npt.NDArray[np.bool_]],
+    counts: list[float],
     sales: Decimal,
     weights: _ResultWeights,
 ) -> tuple[TierForecast, ...]:
-    probability = pricing.result_probability
     tier_values = pricing.tier_values
-    covered, counts = _tier_hits(rows, probability, neighborhoods, len(tier_values))
     forecasts: list[TierForecast] = []
     for tier in range(10, 14):
         misses = 13 - tier
@@ -396,36 +403,6 @@ def _tier_hits(
             tier_covered[tier_results] = True
             counts[misses] += float(np.sum(flat_probability[tier_results]))
     return covered, counts
-
-
-def _paying_results(
-    index: int,
-    masks: list[npt.NDArray[np.bool_]],
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    n: int,
-) -> npt.NDArray[np.intp]:
-    distances = neighborhoods[1]
-    indices = neighborhood_results(index, neighborhoods[0], n)
-    paying = np.zeros(len(indices), dtype=bool)
-    for distance, mask in enumerate(masks):
-        positions = distances == distance
-        paying[positions] = mask[indices[positions]]
-    return indices[paying]
-
-
-def _system_probability(
-    indices: npt.NDArray[np.intp],
-    probability: FloatArray,
-    masks: list[npt.NDArray[np.bool_]],
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    weights: _ResultWeights,
-) -> Fraction:
-    covered = np.zeros(len(probability), dtype=bool)
-    for index in indices:
-        covered[
-            _paying_results(int(index), masks, neighborhoods, neighborhoods[0].shape[1])
-        ] = True
-    return weights.mass(np.flatnonzero(covered))
 
 
 def _selection_inputs(matches: list[Match]) -> tuple[list[Picks], list[Picks]]:
