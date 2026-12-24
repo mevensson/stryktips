@@ -55,8 +55,8 @@ def test_period_start_after_latest_draw_has_no_pairs(capsys):
 
     assert (status, captured.err, "Draws collected: 0" in captured.out) == (0, "", True)
     assert captured.out.count("N/A") == 8
-    assert captured.out.count("Hit 10: - - 0 0 -") == 2
-    assert captured.out.count("Any payment: - - 0 0 -") == 2
+    assert captured.out.count("Hit 10: - - 0 0 -") == 1
+    assert captured.out.count("Any payment: - - 0 0 -") == 1
 
 
 def make_period_scenario() -> tuple[

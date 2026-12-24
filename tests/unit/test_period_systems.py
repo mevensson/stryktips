@@ -21,7 +21,6 @@ def test_empty_system_samples_report_each_event_as_omitted():
     ]
     assert event_lines == [
         f"{label}: - - 0 2 -"
-        for _ in range(2)
         for label in ("Hit 10", "Hit 11", "Hit 12", "Hit 13", "Any payment")
     ]
 
@@ -51,4 +50,4 @@ def test_period_forecast_rounds_exact_aggregate_half_cent():
     ] == [
         "Gross 12: 2 0 3.32 0.00",
         "Forecast 10–12: gross 3.32 kr, cost 2.00 kr, net 1.32 kr, return 65.75%",
-    ] * 2
+    ]
