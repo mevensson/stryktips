@@ -6,8 +6,7 @@ from decimal import Decimal
 import pytest
 
 from stryktips.models import Draw, Odds, SvenskaFolket
-from stryktips.selection_format import format_selection
-from stryktips.system_selection import select_rows
+from stryktips.system_selection import select_system
 from tests.builders import make_draw, make_match
 from tests.unit.qualification_examples import (
     close_profits_draw,
@@ -29,7 +28,7 @@ def test_qualification_requires_positive_profit_at_least_minimum(
 ):
     draw = draw_factory()
 
-    selection = select_rows(draw, Decimal(minimum), 1)
+    selection = select_system(draw, Decimal(minimum), max_rows=1, min_row_difference=1)
 
     assert selection is not None
     assert selection.qualifying_count == expected_count
@@ -38,7 +37,7 @@ def test_qualification_requires_positive_profit_at_least_minimum(
 def test_distinct_exact_profits_with_identical_float_values_rank_by_profit():
     draw = close_profits_draw()
 
-    selection = select_rows(draw, Decimal(0), 1)
+    selection = select_system(draw, Decimal(0), max_rows=1, min_row_difference=1)
 
     # X is slightly more likely than 2. Both have the same public share.
     # For 22, the paying 11-correct results include 1X and X1 instead of 12
@@ -56,10 +55,16 @@ def test_full_valuation_rounds_the_exact_half_cent_including_13():
     )
 
     draw = replace(make_draw(matches=[match]), sales=Decimal("1000000000"))
-    report = format_selection(select_rows(draw, Decimal(0), 1))
+    selection = select_system(draw, Decimal(0), max_rows=1, min_row_difference=1)
 
     # 1.50 for 12 plus 40 * 6403/8000 for 13 is exactly 33.515.
-    assert "Row 1: X 0.50 33.52" in report
+    assert selection is not None
+    row = selection.rows[0]
+    assert (row.picks, f"{row.profit:.2f}", f"{row.valuation:.2f}") == (
+        "X",
+        "0.50",
+        "33.52",
+    )
 
 
 def test_13_only_cap_displays_exact_half_even_valuation():
@@ -71,31 +76,36 @@ def test_13_only_cap_displays_exact_half_even_valuation():
     )
     draw = replace(make_draw(matches=[match]), sales=Decimal(5000052))
 
-    report = format_selection(select_rows(draw, Decimal("0.50"), 1))
+    selection = select_system(draw, Decimal("0.50"), max_rows=1, min_row_difference=1)
 
-    assert report == (
-        "Selected Rows: expected profit from 10–12 (kr), RowValuation (kr)\n"
-        "Row 1: X 0.50 1056262.48"
+    assert selection is not None
+    row = selection.rows[0]
+    assert (row.picks, f"{row.profit:.2f}", f"{row.valuation:.2f}") == (
+        "X",
+        "0.50",
+        "1056262.48",
     )
 
 
 def test_cap_below_floor_prevents_qualification():
     draw = replace(_draw(), sales=Decimal(10))
 
-    report = format_selection(select_rows(draw, Decimal("0.50"), 2))
+    selection = select_system(draw, Decimal("0.50"), max_rows=2, min_row_difference=1)
 
     # The 12-correct pool is .975 kr, below the 15 kr floor.
-    assert report == "System unavailable: 0 qualifying Rows; 2 requested."
+    assert selection is not None
+    assert selection.rows == ()
 
 
 def test_unpriceable_13_correct_is_displayed_as_na():
     draw = _draw()
 
-    report = format_selection(select_rows(draw, Decimal("0.50"), 2))
+    selection = select_system(draw, Decimal("0.50"), max_rows=2, min_row_difference=1)
 
-    assert report.splitlines()[1:3] == [
-        "Row 1: X 0.50 33.50",
-        "Row 2: 2 0.50 N/A",
+    assert selection is not None
+    assert [(row.picks, row.valuation) for row in selection.rows] == [
+        ("X", pytest.approx(33.5)),
+        ("2", None),
     ]
 
 
@@ -106,23 +116,25 @@ def test_exact_half_cent_profit_at_minimum_displays_rounded_up():
     )
     draw = replace(make_draw(matches=[match]), sales=Decimal("1000000000"))
 
-    report = format_selection(select_rows(draw, Decimal("0.015"), 1))
+    selection = select_system(draw, Decimal("0.015"), max_rows=1, min_row_difference=1)
 
     # A home result has probability 203/3000 and pays 15 kr for 12 hits.
-    assert report.splitlines()[1].startswith("Row 1: X 0.02 ")
+    assert selection is not None
+    assert (selection.rows[0].picks, f"{selection.rows[0].profit:.2f}") == ("X", "0.02")
 
 
 @pytest.mark.parametrize(
     ("minimum", "count", "available"), [("0.51", 1, 0), ("0", 3, 2)]
 )
-def test_no_smaller_system_or_credit_for_13(minimum, count, available):
+def test_selection_uses_available_rows_without_credit_for_13(minimum, count, available):
     draw = _draw()
 
-    report = format_selection(select_rows(draw, Decimal(minimum), count))
-
-    assert report == (
-        f"System unavailable: {available} qualifying Rows; {count} requested."
+    selection = select_system(
+        draw, Decimal(minimum), max_rows=count, min_row_difference=1
     )
+
+    assert selection is not None
+    assert len(selection.rows) == available
 
 
 def test_unpriceable_11_correct_prevents_qualification_despite_12_correct_profit():
@@ -136,7 +148,7 @@ def test_unpriceable_11_correct_prevents_qualification_despite_12_correct_profit
     )
 
     draw = replace(make_draw(matches=[first, match]), sales=Decimal("1000000000"))
-    selection = select_rows(draw, Decimal(0), 1)
+    selection = select_system(draw, Decimal(0), max_rows=1, min_row_difference=1)
 
     assert selection is not None
     assert selection.qualifying_count == 1
@@ -146,8 +158,9 @@ def test_unpriceable_11_correct_prevents_qualification_despite_12_correct_profit
 def test_selection_requires_public_shares_even_when_odds_are_available():
     draw = make_draw(matches=[make_match(svenska_folket=None)])
 
-    with pytest.raises(ValueError, match="public shares"):
-        select_rows(draw, Decimal(0), 1)
+    selection = select_system(draw, Decimal(0), max_rows=1, min_row_difference=1)
+
+    assert selection is None
 
 
 def test_tied_single_one_rows_are_ranked_in_1x2_order():
@@ -162,7 +175,7 @@ def test_tied_single_one_rows_are_ranked_in_1x2_order():
         sales=Decimal("1000000000"),
     )
 
-    selection = select_rows(draw, Decimal(0), 8193)
+    selection = select_system(draw, Decimal(0), max_rows=8193, min_row_difference=1)
 
     assert selection is not None
     assert next(row.picks for row in selection.rows if row.picks.count("1") == 1) == (

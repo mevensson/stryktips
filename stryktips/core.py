@@ -530,11 +530,11 @@ def _compare_draw_prizes(  # noqa: PLR0913
     output.phase("System calculations")
     forecast = forecast_system(draw, minimum, count, min_row_difference)
     report = (
-        build_system_report(forecast.selection, comparison)
-        if forecast and forecast.selection.rows
+        build_system_report(forecast, comparison)
+        if forecast and forecast.system.rows
         else None
     )
-    output.report(format_system_forecast(forecast if report else None, report))
+    output.report(format_system_forecast(report))
 
 
 def _run_report(

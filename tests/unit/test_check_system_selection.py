@@ -38,6 +38,25 @@ def test_check_system_reports_payout_probability_for_selected_rows(capsys):
     ) == (0, "", ["0.37%"])
 
 
+def test_empty_system_is_currently_reported_as_unavailable(capsys):
+    dependencies = symmetric_dependencies()
+    draw = replace(dependencies.fetch_draw(4900), sales=Decimal(0))
+    dependencies = replace(dependencies, fetch_draw=lambda number: draw)
+
+    exit_code = run_main(
+        dependencies, ["check-system", "--draw", "4900", "--min-profit", "0"]
+    )
+    output = capsys.readouterr().out
+
+    assert (
+        exit_code,
+        "System unavailable: missing usable Odds or sales." in output,
+    ) == (
+        0,
+        True,
+    )
+
+
 def symmetric_dependencies() -> Dependencies:
     shares = SvenskaFolket(Decimal(25), Decimal(25), Decimal(50))
     odds = Odds(Decimal(3), Decimal(3), Decimal(3))

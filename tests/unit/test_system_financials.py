@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 
@@ -13,8 +14,9 @@ from stryktips.system_financials import (
 )
 from stryktips.system_replay import SystemSettlement, TierSettlement
 from stryktips.system_selection import (
-    SelectedRow,
-    Selection,
+    ExactForecast,
+    System,
+    SystemForecast,
     TierForecast,
     forecast_system,
 )
@@ -100,19 +102,19 @@ from tests.builders import make_draw, make_match
 def test_summarize_financials_reports_both_ranges(
     gross_13, gross_12, settlement, expected
 ):
-    selection = Selection(
-        (SelectedRow("1111111111111", 0, 0), SelectedRow("X111111111111", 0, 0)),
-        2,
-        2,
+    forecast = SystemForecast(
+        System(("1111111111111", "X111111111111"), 2),
         (
             TierForecast(10, 0, 0, 0.0),
             TierForecast(11, 0, 0, 0.0),
             TierForecast(12, 0, 0, gross_12),
             TierForecast(13, 0, 0, gross_13),
         ),
+        Fraction(0),
+        ExactForecast((), [], Decimal(0)),
     )
 
-    result = summarize_financials(selection, settlement)
+    result = summarize_financials(forecast, settlement)
 
     assert result == expected
 
@@ -126,7 +128,7 @@ def test_system_forecast_rounds_exact_half_cent_like_selected_row():
     forecast = forecast_system(draw, Decimal(0), 1, min_row_difference=1)
     assert forecast is not None
 
-    summary = summarize_financials(forecast.selection, SystemSettlement((), False))
+    summary = summarize_financials(forecast, SystemSettlement((), False))
 
     # A home result has probability 0.1 and pays the capped 21.45 kr.
     assert (
@@ -147,7 +149,7 @@ def test_system_forecast_return_rounds_exact_half_percentage_point():
     forecast = forecast_system(draw, Decimal(0), 1, min_row_difference=1)
     assert forecast is not None
 
-    summary = summarize_financials(forecast.selection, SystemSettlement((), False))
+    summary = summarize_financials(forecast, SystemSettlement((), False))
 
     # A home result has probability 0.1 and pays 20.5725 kr; the return is 105.725%.
     assert f"{summary.forecast_10_12.return_on_cost:.2%}" == "105.72%"
@@ -161,9 +163,9 @@ def test_unknown_13_forecast_preserves_known_10_to_12_financials():
     draw = replace(make_draw(matches=[match]), sales=Decimal(200))
     forecast = forecast_system(draw, Decimal(0), 2, min_row_difference=1)
     assert forecast is not None
-    assert tuple(row.picks for row in forecast.selection.rows) == ("X", "2")
+    assert forecast.system.rows == ("X", "2")
 
-    summary = summarize_financials(forecast.selection, SystemSettlement((), False))
+    summary = summarize_financials(forecast, SystemSettlement((), False))
 
     assert (summary.forecast_10_13, summary.forecast_10_12) == (
         FinancialFigures(None, None, None),

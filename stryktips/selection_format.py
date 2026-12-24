@@ -5,38 +5,18 @@ from fractions import Fraction
 
 from stryktips.system_financials import FinancialFigures
 from stryktips.system_report import SystemReport, TierReport
-from stryktips.system_selection import Selection, SystemForecast
 
 
-def format_system_forecast(
-    forecast: SystemForecast | Selection | None, report: SystemReport | None
-) -> str:
-    if not isinstance(forecast, SystemForecast):
-        return format_selection(forecast)
-    assert report is not None  # noqa: S101
+def format_system_forecast(report: SystemReport | None) -> str:
+    if report is None:
+        return "System unavailable: missing usable Odds or sales."
     return "\n".join(
         (
             "System",
-            f"System Payout Probability: {forecast.payout_probability:.2%}",
+            f"System Payout Probability: {report.payout_probability:.2%}",
             _format_report(report),
         )
     )
-
-
-def format_selection(selection: Selection | None) -> str:
-    """Render selection without changing its requested size or threshold."""
-    if selection is None:
-        return "System unavailable: missing usable Odds or sales."
-    if selection.qualifying_count < selection.requested:
-        return (
-            f"System unavailable: {selection.qualifying_count} qualifying Rows; "
-            f"{selection.requested} requested."
-        )
-    lines = ["Selected Rows: expected profit from 10–12 (kr), RowValuation (kr)"]
-    for number, row in enumerate(selection.rows, 1):
-        valuation = "N/A" if row.valuation is None else f"{row.valuation:.2f}"
-        lines.append(f"Row {number}: {row.picks} {row.profit:.2f} {valuation}")
-    return "\n".join(lines)
 
 
 def _format_report(report: SystemReport) -> str:

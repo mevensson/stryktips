@@ -133,15 +133,15 @@ class PeriodSystems:
             reason = "missing sales" if draw.sales is None else "missing Odds"
             self.skipped.append(f"Draw {draw.draw_number}: {reason}")
             return
-        if not forecast.selection.rows:
+        if not forecast.system.rows:
             self.skipped.append(f"Draw {draw.draw_number}: no qualifying Rows")
             return
         self.sample.add(
-            settle_system(forecast.selection, prizes),
+            settle_system(forecast, prizes),
             forecast.payout_probability,
             prizes,
             forecast.exact,
-            Decimal(len(forecast.selection.rows)),
+            Decimal(len(forecast.system.rows)),
         )
 
     def format(self, whole_omissions: tuple[str, ...]) -> str:

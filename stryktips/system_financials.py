@@ -5,7 +5,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from stryktips.system_replay import SystemSettlement
-from stryktips.system_selection import Selection
+from stryktips.system_selection import SystemForecast
 
 
 @dataclass(frozen=True)
@@ -25,11 +25,11 @@ class FinancialSummary:
 
 
 def summarize_financials(
-    selection: Selection, settlement: SystemSettlement
+    forecast: SystemForecast, settlement: SystemSettlement
 ) -> FinancialSummary:
     """Summarize forecast and historical System finances."""
-    cost = Decimal(len(selection.rows))
-    forecasts = {tier.correct: tier.gross for tier in selection.tier_forecasts}
+    cost = Decimal(len(forecast.system.rows))
+    forecasts = {tier.correct: tier.gross for tier in forecast.tier_forecasts}
     historical = {tier.correct: tier.gross for tier in settlement.tiers}
     return FinancialSummary(
         cost,
