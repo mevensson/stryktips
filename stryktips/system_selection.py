@@ -163,7 +163,7 @@ def forecast_system(
         rows, pricing.result_probability, neighborhoods, len(pricing.tier_values)
     )
     return SystemForecast(
-        _assemble_system(rows, pricing, draw.sales, covered, counts, weights),
+        _assemble_system(rows, pricing, draw.sales, (covered, counts), weights),
         weights.mass(
             np.flatnonzero(
                 np.logical_or.reduce(
@@ -190,8 +190,7 @@ def _assemble_system(
     rows: npt.NDArray[np.intp],
     pricing: _PricingAndRanking,
     sales: Decimal,
-    covered: list[npt.NDArray[np.bool_]],
-    counts: list[float],
+    hits: tuple[list[npt.NDArray[np.bool_]], list[float]],
     weights: _ResultWeights,
 ) -> Selection:
     return Selection(
@@ -204,7 +203,7 @@ def _assemble_system(
         ),
         len(pricing.candidates.ordered),
         len(rows),
-        _system_tier_forecasts(rows, pricing, covered, counts, sales, weights),
+        _system_tier_forecasts(rows, pricing, hits, sales, weights),
     )
 
 
@@ -308,12 +307,12 @@ def _prepare_forecast(
 def _system_tier_forecasts(
     rows: npt.NDArray[np.intp],
     pricing: _PricingAndRanking,
-    covered: list[npt.NDArray[np.bool_]],
-    counts: list[float],
+    hits: tuple[list[npt.NDArray[np.bool_]], list[float]],
     sales: Decimal,
     weights: _ResultWeights,
 ) -> tuple[TierForecast, ...]:
     tier_values = pricing.tier_values
+    covered, counts = hits
     forecasts: list[TierForecast] = []
     for tier in range(10, 14):
         misses = 13 - tier
