@@ -45,7 +45,7 @@ from stryktips.resolution import (
     resolve_end,
 )
 from stryktips.resolver import DrawNotFound
-from stryktips.selection_format import format_system_comparison
+from stryktips.selection_format import format_system_forecast
 from stryktips.selection_settings import (
     DEFAULT_MAX_ROWS,
     DEFAULT_MIN_ROW_DIFFERENCE,
@@ -53,8 +53,8 @@ from stryktips.selection_settings import (
     validate_min_row_difference,
     validate_minimum,
 )
-from stryktips.system_report import build_system_comparison_report
-from stryktips.system_selection import compare_systems
+from stryktips.system_report import build_system_report
+from stryktips.system_selection import forecast_system
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
@@ -187,7 +187,7 @@ def create_parser() -> argparse.ArgumentParser:
             "(default: latest Draw on or before today). Compare mean estimated "
             "and published prizes per Row for each tier where both are known. "
             "The prize sample is independent of System selection. "
-            "For both strategies, compare expected and observed winning Rows "
+            "Compare expected and observed winning Rows "
             "and counts of Draws hitting each exact tier or receiving money. "
             "Draw counts have 95% Poisson-binomial prediction intervals "
             "assuming independent Draws. Unknown payments are excluded from "
@@ -446,7 +446,8 @@ def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> in
             _required_selector(args.draw, args.date, args.week),
             dependencies,
             args.min_profit,
-            _required_max_rows(args.max_rows),
+            args.max_rows,
+            args.min_row_difference,
             output,
         )
     return 0
@@ -464,7 +465,10 @@ def _compare_period_systems(
         reuse_resolution_months=True,
     )
     systems = PeriodSystems(
-        args.min_profit, _required_max_rows(args.max_rows), len(draws) + len(missing)
+        args.min_profit,
+        args.max_rows,
+        len(draws) + len(missing),
+        args.min_row_difference,
     )
     period = aggregate_period_prizes(
         _count_system_draws(draws, output),
@@ -474,12 +478,6 @@ def _compare_period_systems(
     output.report(format_period_comparison(period))
     omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
     output.report(systems.format(omissions))
-
-
-def _required_max_rows(max_rows: int | None) -> int:
-    if max_rows is None:
-        raise ValueError("Unlimited System selection is not yet supported")
-    return max_rows
 
 
 def _count_system_draws(draws: list[Draw], output: CliOutput) -> Iterator[Draw]:
@@ -516,11 +514,12 @@ def _display_draw(
     output.report(joined)
 
 
-def _compare_draw_prizes(
+def _compare_draw_prizes(  # noqa: PLR0913
     selector: DrawSelector,
     dependencies: Dependencies,
     minimum: Decimal,
-    count: int,
+    count: int | None,
+    min_row_difference: int,
     output: CliOutput,
 ) -> None:
     number = resolve_draw(selector, dependencies)
@@ -529,9 +528,13 @@ def _compare_draw_prizes(
     comparison = compare_prizes(draw, result)
     output.report(format_prize_comparison(comparison))
     output.phase("System calculations")
-    selection = compare_systems(draw, minimum, count)
-    report = build_system_comparison_report(selection, comparison)
-    output.report(format_system_comparison(report))
+    forecast = forecast_system(draw, minimum, count, min_row_difference)
+    report = (
+        build_system_report(forecast.selection, comparison)
+        if forecast and forecast.selection.rows
+        else None
+    )
+    output.report(format_system_forecast(forecast if report else None, report))
 
 
 def _run_report(

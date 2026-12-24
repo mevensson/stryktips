@@ -1,6 +1,5 @@
 """Evaluate and select Rows using result-weighted exact Hamming shells."""
 
-import heapq
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
@@ -101,13 +100,10 @@ def display_forecast(
 
 
 @dataclass(frozen=True)
-class SystemComparison:
-    profit: Selection
-    greedy: Selection
-    profit_probability: Fraction
-    greedy_probability: Fraction
-    profit_exact: ExactForecast
-    greedy_exact: ExactForecast
+class SystemForecast:
+    selection: Selection
+    payout_probability: Fraction
+    exact: ExactForecast
 
 
 @dataclass(frozen=True)
@@ -142,81 +138,45 @@ class _ResultWeights:
         )
 
 
-@dataclass(frozen=True)
-class _GreedyInputs:
-    probability: FloatArray
-    masks: list[npt.NDArray[np.bool_]]
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]
-    forecasts: list[MatchForecast]
-    sales: Decimal
-    weights: _ResultWeights
-
-
-def compare_systems(
-    draw: Draw, minimum: Decimal, count: int
-) -> SystemComparison | Selection | None:
-    """Compare equal-sized Systems using the same qualifying population."""
-    matches = sorted(draw.matches, key=lambda match: match.event_number)
-    if (
-        any(match.outcome_probability is None for match in matches)
-        or draw.sales is None
-    ):
+def forecast_system(
+    draw: Draw,
+    minimum: Decimal,
+    max_rows: int | None = DEFAULT_MAX_ROWS,
+    min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
+) -> SystemForecast | None:
+    """Select and forecast one System using the same ranked population."""
+    prepared = _prepare_system(draw, minimum, max_rows, min_row_difference)
+    if prepared is None:
         return None
-    pricing, public = _prepare_forecast(matches, draw.sales, minimum, count)
-    if len(pricing.candidates.ordered) < count:
-        return Selection((), len(pricing.candidates.ordered), count)
-    return _compare_priced_systems(pricing, public, draw.sales, count)
-
-
-def _compare_priced_systems(
-    pricing: _PricingAndRanking, public: list[Picks], sales: Decimal, count: int
-) -> SystemComparison:
-    masks, bounds = _payout_coverage(pricing, public, sales)
+    pricing, public, rows = prepared
+    assert draw.sales is not None  # noqa: S101
+    if not len(rows):
+        return SystemForecast(
+            Selection((), len(pricing.candidates.ordered), 0),
+            Fraction(0),
+            ExactForecast((), pricing.forecasts, draw.sales),
+        )
+    masks = _payout_coverage(pricing, public, draw.sales)
     neighborhoods = neighborhood_offsets(len(public), 3)
     weights = _result_weights(pricing.forecasts)
-    greedy, greedy_covered = _greedy_rows(
-        pricing.candidates.ordered,
-        bounds.ravel(),
-        _GreedyInputs(
-            pricing.result_probability.ravel(),
-            masks,
-            neighborhoods,
-            pricing.forecasts,
-            sales,
-            weights,
+    return SystemForecast(
+        _assemble_system(rows, pricing, draw.sales, neighborhoods, weights),
+        _system_probability(
+            rows, pricing.result_probability.ravel(), masks, neighborhoods, weights
         ),
-        count,
-    )
-    profit_indices = pricing.candidates.ordered[:count]
-    profit_probability = _system_probability(
-        profit_indices,
-        pricing.result_probability.ravel(),
-        masks,
-        neighborhoods,
-        weights,
-    )
-    greedy_probability = weights.mass(np.flatnonzero(greedy_covered))
-    return SystemComparison(
-        _assemble_system(profit_indices, pricing, sales, neighborhoods, weights),
-        _assemble_system(greedy, pricing, sales, neighborhoods, weights),
-        profit_probability,
-        greedy_probability,
-        ExactForecast(tuple(int(i) for i in profit_indices), pricing.forecasts, sales),
-        ExactForecast(tuple(int(i) for i in greedy), pricing.forecasts, sales),
+        ExactForecast(tuple(int(i) for i in rows), pricing.forecasts, draw.sales),
     )
 
 
 def _payout_coverage(
     pricing: _PricingAndRanking, public: list[Picks], sales: Decimal
-) -> tuple[list[npt.NDArray[np.bool_]], FloatArray]:
+) -> list[npt.NDArray[np.bool_]]:
     masks = []
-    bounds = np.zeros_like(pricing.result_probability)
     for misses in range(min(3, len(public)) + 1):
         prizes = _tier_prizes(pricing.hits[misses], misses, public)
         mask = (prizes > 0) & (tier_pool(13 - misses, sales) >= MINIMUM_PRIZE)
         masks.append(mask.ravel())
-        bounds += _shell(pricing.result_probability * mask, misses)
-    return masks, bounds
+    return masks
 
 
 def _assemble_system(
@@ -258,6 +218,24 @@ def select_system(
     pairwise Row Difference. qualifying_count describes the entire population
     before selection. Return None if sales, Odds, or svenskaFolket are missing.
     """
+    prepared = _prepare_system(draw, minimum, max_rows, min_row_difference)
+    if prepared is None:
+        return None
+    pricing, _, indices = prepared
+    assert draw.sales is not None  # noqa: S101
+    rows = _construct_rows(
+        indices,
+        pricing.values,
+        pricing.forecasts,
+        draw.sales,
+        pricing.candidates.exact_profits,
+    )
+    return System(rows, len(pricing.candidates.ordered))
+
+
+def _prepare_system(
+    draw: Draw, minimum: Decimal, max_rows: int | None, min_row_difference: int
+) -> tuple[_PricingAndRanking, list[Picks], npt.NDArray[np.intp]] | None:
     validate_minimum(minimum)
     validate_max_rows(max_rows)
     validate_min_row_difference(min_row_difference)
@@ -267,17 +245,11 @@ def select_system(
         for match in matches
     ):
         return None
-    pricing, _ = _prepare_forecast(matches, draw.sales, minimum, None)
-    rows = _construct_rows(
-        ranked_system_rows(
-            pricing.candidates.ordered, len(matches), max_rows, min_row_difference
-        ),
-        pricing.values,
-        pricing.forecasts,
-        draw.sales,
-        pricing.candidates.exact_profits,
+    pricing, public = _prepare_forecast(matches, draw.sales, minimum, None)
+    indices = ranked_system_rows(
+        pricing.candidates.ordered, len(matches), max_rows, min_row_difference
     )
-    return System(rows, len(pricing.candidates.ordered))
+    return pricing, public, indices
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
@@ -454,95 +426,6 @@ def _system_probability(
             _paying_results(int(index), masks, neighborhoods, neighborhoods[0].shape[1])
         ] = True
     return weights.mass(np.flatnonzero(covered))
-
-
-def _greedy_rows(
-    ordered: npt.NDArray[np.intp],
-    bounds: FloatArray,
-    inputs: _GreedyInputs,
-    count: int,
-) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.bool_]]:
-    heap = [(-float(bounds[i]), int(i), -1) for i in ordered]
-    heapq.heapify(heap)
-    covered = np.zeros(len(inputs.probability), dtype=bool)
-    selected = []
-    for round_number in range(count):
-        winner = _next_greedy_row(heap, round_number, covered, inputs)
-        selected.append(winner)
-        covered[
-            _paying_results(
-                winner, inputs.masks, inputs.neighborhoods, len(inputs.forecasts)
-            )
-        ] = True
-    return np.asarray(selected, dtype=np.intp), covered
-
-
-def _next_greedy_row(
-    heap: list[tuple[float, int, int]],
-    round_number: int,
-    covered: npt.NDArray[np.bool_],
-    inputs: _GreedyInputs,
-) -> int:
-    contenders = _greedy_contenders(heap, round_number, covered, inputs)
-    # Close floating-point gains require exact arithmetic before tie breaks.
-    if len(contenders) == 1:
-        winner = contenders[0][1]
-    else:
-        winner = max(
-            (index for _, index in contenders),
-            key=lambda i: (
-                _exact_gain(
-                    i, covered, inputs.masks, inputs.neighborhoods, inputs.weights
-                ),
-                _exact_profit(i, inputs.forecasts, inputs.sales),
-                -i,
-            ),
-        )
-    for gain, index in contenders:
-        if index != winner:
-            heapq.heappush(heap, (-gain, index, round_number))
-    return winner
-
-
-def _greedy_contenders(  # noqa: PLR0915
-    heap: list[tuple[float, int, int]],
-    round_number: int,
-    covered: npt.NDArray[np.bool_],
-    inputs: _GreedyInputs,
-) -> list[tuple[float, int]]:
-    contenders = []
-    best = -1.0
-    while heap:
-        negative, index, stamp = heapq.heappop(heap)
-        bound = -negative
-        if (
-            best >= 0
-            and bound < best
-            and not np.isclose(bound, best, rtol=1e-12, atol=1e-18)
-        ):
-            heapq.heappush(heap, (negative, index, stamp))
-            break
-        if stamp != round_number:
-            results = _paying_results(
-                index, inputs.masks, inputs.neighborhoods, len(inputs.forecasts)
-            )
-            gain = float(np.sum(inputs.probability[results[~covered[results]]]))
-            heapq.heappush(heap, (-gain, index, round_number))
-            continue
-        best = max(best, bound)
-        contenders.append((bound, index))
-    return contenders
-
-
-def _exact_gain(
-    index: int,
-    covered: npt.NDArray[np.bool_],
-    masks: list[npt.NDArray[np.bool_]],
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    weights: _ResultWeights,
-) -> Fraction:
-    results = _paying_results(index, masks, neighborhoods, neighborhoods[0].shape[1])
-    return weights.mass(results[~covered[results]])
 
 
 def _selection_inputs(matches: list[Match]) -> tuple[list[Picks], list[Picks]]:
