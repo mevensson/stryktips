@@ -55,7 +55,9 @@ def test_draw_4900_replays_every_row_admitted_at_default_difference(
     assert svenska_spel == [draw_url, f"{draw_url}/result"]
     assert "Draw 4900\nResult: 22X222X1X121X" in output
     assert [
-        line.split() for line in output.splitlines() if line.strip()[:1].isdigit()
+        line.split()
+        for line in output.partition("System Payout Probability:")[0].splitlines()
+        if line.strip()[:1].isdigit()
     ] == [
         ["10", "110", "136", "25,703"],
         ["11", "506", "625", "2,684"],
