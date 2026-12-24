@@ -41,8 +41,9 @@ def test_check_system_help_explains_draw_replay():
     assert "currentNetSale" in help_text
     assert "positive" in help_text
     text = " ".join(help_text.split()).lower()
-    assert "highest-profit" in text
-    assert "greedy" in text
+    assert "row difference" in text
+    assert "default: 3" in text
+    assert "unlimited" in text
     assert "system payout probability" in text
     assert "return on cost" in text and "10–13" in text
 
@@ -67,7 +68,8 @@ def test_check_system_help_lists_period_bounds_and_default_end():
         "--end-date",
         "--end-week",
         "--min-profit",
-        "--rows",
+        "--max-rows",
+        "--min-row-difference",
     ]
 
 
