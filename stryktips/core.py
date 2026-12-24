@@ -1,9 +1,9 @@
 import argparse
 import sys
-import threading
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from typing import TextIO
 
 from requests import RequestException
 
@@ -17,6 +17,7 @@ from stryktips.api import (
 from stryktips.api import (
     fetch_draws_by_month as api_fetch_month_entries,
 )
+from stryktips.cli_progress import LookupProgress, TimerFactory
 from stryktips.collection import collect_period
 from stryktips.dependencies import (
     Clock,
@@ -96,67 +97,25 @@ def create_dependencies(
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    progress_stream: TextIO | None = None,
+    timer_factory: TimerFactory | None = None,
+) -> int:
     """Main entry point for the CLI."""
     args = _parse_args(argv)
     try:
         dependencies = create_dependencies()
-        if not sys.stderr.isatty():
+        stream = sys.stderr if progress_stream is None else progress_stream
+        if not stream.isatty():
             return _run(args, dependencies)
-        with _LookupProgress(dependencies.diagnostic) as progress:
+        with LookupProgress(dependencies.diagnostic, stream, timer_factory) as progress:
             return _run(args, replace(dependencies, diagnostic=progress.diagnostic))
     except DrawNotFound as e:
         return _report_draw_not_found(e)
     except (ValueError, RequestException) as e:
         return _report_error(e)
-
-
-class _LookupProgress:
-    """Show delayed progress without racing cleanup or diagnostics."""
-
-    def __init__(self, diagnostic: Diagnostic) -> None:
-        self._diagnostic = diagnostic
-        self._stream = sys.stderr
-        self._lock = threading.Lock()
-        self._timer = threading.Timer(1.0, self._tick)
-        self._visible = False
-        self._closed = False
-        self._frame = 0
-
-    def __enter__(self) -> "_LookupProgress":
-        self._timer.daemon = True
-        self._timer.start()
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        with self._lock:
-            self._closed = True
-            self._timer.cancel()
-            self._clear()
-
-    def diagnostic(self, message: str) -> None:
-        with self._lock:
-            self._clear()
-            self._diagnostic(message)
-
-    def _tick(self) -> None:
-        with self._lock:
-            if self._closed:
-                return
-            frames = "|/-\\"
-            self._stream.write(f"\r{frames[self._frame % len(frames)]} Draw lookup")
-            self._stream.flush()
-            self._visible = True
-            self._frame += 1
-            self._timer = threading.Timer(0.1, self._tick)
-            self._timer.daemon = True
-            self._timer.start()
-
-    def _clear(self) -> None:
-        if self._visible:
-            self._stream.write("\r\x1b[2K")
-            self._stream.flush()
-            self._visible = False
 
 
 def _parse_args(argv: list[str] | None) -> _ParsedArgs:
