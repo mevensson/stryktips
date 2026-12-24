@@ -69,6 +69,12 @@ _Avoid_: Rad, ticket, coupon
 **System**:
 A set of distinct Rows for the same Draw.
 
+**Row Difference**:
+The number of Matches where two Rows have different picks. A minimum Row
+Difference applies to every pair of Rows in a System. At the default of 3,
+a candidate differing from the first Row in five Matches and the second in
+two is rejected.
+
 **PrizeTier**:
 A payout bucket for Rows achieving exactly N correct predictions (10, 11, 12, or 13).
 _Avoid_: Prize pool, vinstgrupp
@@ -96,7 +102,9 @@ RowValuation minus the cost of the Row, in kronor.
 The expected gross payout from exactly 10, 11 and 12 correct, less the full cost of the Row. The payout for 13 correct contributes nothing to this measure.
 
 **Qualifying Row**:
-A Row whose Expected Profit from 10–12 is positive and at least the chosen minimum in kronor.
+A Row whose unrounded Expected Profit from 10–12 is positive and at least
+the chosen minimum in kronor. Row Difference and the maximum System size
+affect selection only; they do not change which Rows qualify.
 
 **PrizeTier Hit Probability**:
 The probability that at least one Row in a System has exactly the number of correct predictions for a given PrizeTier. A System can hit several PrizeTiers in the same Draw.
