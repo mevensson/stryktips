@@ -143,19 +143,25 @@ def _parse_args(argv: list[str] | None) -> _ParsedArgs:
 
 def create_parser() -> argparse.ArgumentParser:
     """Create and return the argument parser for the stryktips CLI."""
+    progress_help = (
+        "After one second, progress appears on terminal stderr only: "
+        "a spinner for unknown totals and a progress bar for known totals."
+    )
     parser = argparse.ArgumentParser(
         prog="stryktips.py",
         description="Stryktips command line interface.",
+        epilog=progress_help,
         allow_abbrev=False,
     )
     commands = parser.add_subparsers(dest="command", required=True)
     fetch = commands.add_parser(
-        "fetch", help="Display a single Draw", allow_abbrev=False
+        "fetch", help="Display a single Draw", epilog=progress_help, allow_abbrev=False
     )
     _add_display_arguments(fetch.add_mutually_exclusive_group(required=True))
     report = commands.add_parser(
         "check-odds",
         help="Report Prediction Quality",
+        epilog=progress_help,
         allow_abbrev=False,
         description=(
             "Report Prediction Quality. Without an end bound, use the latest Draw "
@@ -166,6 +172,7 @@ def create_parser() -> argparse.ArgumentParser:
     system = commands.add_parser(
         "check-system",
         help="Replay a Draw or compare System hits, payments and prizes over a Period",
+        epilog=progress_help,
         allow_abbrev=False,
         description=(
             "Use a start bound for a Period and optionally an inclusive end "
