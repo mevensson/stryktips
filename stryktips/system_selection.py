@@ -219,7 +219,23 @@ def select_system(
     max_rows: int | None = None,
     min_row_difference: int = 3,
 ) -> Selection | None:
-    return None
+    """Select all qualifying Rows in profit order for an uncapped System."""
+    if max_rows is not None or min_row_difference != 1:
+        raise NotImplementedError(
+            "Only uncapped selection with Row Difference 1 is supported"
+        )
+    matches = sorted(draw.matches, key=lambda match: match.event_number)
+    if draw.sales is None or any(
+        match.outcome_probability is None or match.svenska_folket is None
+        for match in matches
+    ):
+        return None
+    public, probabilities = _selection_inputs(matches)
+    pricing = _price_and_rank(public, probabilities, draw.sales, minimum, None)
+    rows = _construct_rows(
+        pricing.ordered, pricing.values, pricing.forecasts, draw.sales
+    )
+    return Selection(rows, len(pricing.ordered), len(rows))
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
@@ -247,7 +263,7 @@ def _price_and_rank(
     probabilities: list[Picks],
     sales: Decimal,
     minimum: Decimal,
-    count: int,
+    count: int | None,
 ) -> _PricingAndRanking:
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values, tier_values = _price_tiers(result_probability, hits, public, sales)
@@ -619,7 +635,7 @@ def _rank_exact_rows(
     profit: FloatArray,
     minimum: Decimal,
     forecasts: list[MatchForecast],
-    count: int,
+    count: int | None,
     sales: Decimal,
 ) -> npt.NDArray[np.intp]:
     eligible = (profit > 0) & (profit >= float(minimum))
@@ -634,10 +650,12 @@ def _rank_exact_rows(
         eligible[index] = exact > 0 and exact >= minimum
         profit[index] = float(exact)
     ordered = np.flatnonzero(eligible)
-    if len(ordered) < count:
+    if count is not None and len(ordered) < count:
         return ordered
     ordered = ordered[np.argsort(-profit[ordered], kind="stable")]
-    _resolve_close_ranks(ordered, profit, forecasts, count, sales)
+    _resolve_close_ranks(
+        ordered, profit, forecasts, len(ordered) if count is None else count, sales
+    )
     return ordered
 
 
