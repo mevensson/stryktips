@@ -12,6 +12,12 @@ Draws with both amounts known, including confirmed zeros. Neither Odds nor
 System selection or payment determines the prize comparison sample.
 Both forms require `--rows` and `--min-profit`.
 
+The CLI distinguishes Draw lookup (including Period bound resolution),
+Period collection and System calculations. A Period's numeric bounds can
+contain gaps, so their difference does not determine the Draw count for
+progress. After one second, interactive stderr shows the current phase
+with a spinner for unknown totals or a bar for measurable work.
+
 The Period report also compares both Systems at those settings. It counts
 all hitting Rows per exact PrizeTier and overall. A Draw contributes at
 most one hit per tier and one payment event across tiers. Unknown payment

@@ -33,6 +33,12 @@ python stryktips.py check-odds --start-date 2025-05-10
 Run `python stryktips.py --help` to list commands. Append `--help` to any
 command to see its options.
 
+After one second, each command shows its current phase if stderr is a
+terminal. A spinner runs while the amount of work is unknown. A progress
+bar shows completed Draws once the total is known. Redirecting stdout
+still lets you watch progress while saving a report. Redirecting stderr
+keeps warnings and errors in the log without progress updates.
+
 ### Migrating existing scripts
 
 There is **no compatibility period**. Commands are required immediately, and
