@@ -12,7 +12,7 @@ from stryktips import core
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, DrawResult, SvenskaFolket
 from stryktips.period_systems import PeriodSystems
-from stryktips.system_selection import compare_systems
+from stryktips.system_selection import forecast_system
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 from tests.controlled_terminal import ManualTimers, Stderr, rendered_terminal
@@ -111,8 +111,6 @@ def test_period_progress_transitions_from_calculations_to_summary(  # noqa: PLR0
         and len(summary) == 1
         and re.fullmatch(r"[|/\\-] System summary", summary[0])
         and "Draw 4900: Result unavailable" in stdout.getvalue()
-        and "Highest-profit System" in stdout.getvalue()
-        and "Greedy System" in stdout.getvalue()
         and all(
             text not in stdout.getvalue()
             for text in ("System calculations", "System summary", "\x1b")
@@ -129,12 +127,12 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
         system_dependencies(), fetch_draw_result=lambda number: DrawResult(prizes={})
     )
 
-    def observe_calculation(draw, minimum, count):
+    def observe_calculation(draw, minimum, count=None, min_row_difference=3):
         timers.advance(1.01)
         snapshots.append((rendered_terminal(terminal.getvalue()), stdout.getvalue()))
-        return compare_systems(draw, minimum, count)
+        return forecast_system(draw, minimum, count, min_row_difference)
 
-    monkeypatch.setattr(core, "compare_systems", observe_calculation)
+    monkeypatch.setattr(core, "forecast_system", observe_calculation)
     status = run_main(
         dependencies,
         ["check-system", "--draw", "4900", "--max-rows", "1", "--min-profit", "0"],

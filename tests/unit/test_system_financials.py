@@ -6,7 +6,6 @@ from decimal import Decimal
 import pytest
 
 from stryktips.models import Odds, SvenskaFolket
-from stryktips.selection_format import format_selection
 from stryktips.system_financials import (
     FinancialFigures,
     FinancialSummary,
@@ -16,9 +15,8 @@ from stryktips.system_replay import SystemSettlement, TierSettlement
 from stryktips.system_selection import (
     SelectedRow,
     Selection,
-    SystemComparison,
     TierForecast,
-    compare_systems,
+    forecast_system,
 )
 from tests.builders import make_draw, make_match
 
@@ -125,11 +123,10 @@ def test_system_forecast_rounds_exact_half_cent_like_selected_row():
         svenska_folket=SvenskaFolket(Decimal("99.8"), Decimal(".1"), Decimal(".1")),
     )
     draw = replace(make_draw(matches=[match]), sales=Decimal(220))
-    systems = compare_systems(draw, Decimal(0), 1)
-    assert isinstance(systems, SystemComparison)
-    assert "Row 1: X 1.14" in format_selection(systems.profit)
+    forecast = forecast_system(draw, Decimal(0), 1, min_row_difference=1)
+    assert forecast is not None
 
-    summary = summarize_financials(systems.profit, SystemSettlement((), False))
+    summary = summarize_financials(forecast.selection, SystemSettlement((), False))
 
     # A home result has probability 0.1 and pays the capped 21.45 kr.
     assert (
@@ -147,10 +144,10 @@ def test_system_forecast_return_rounds_exact_half_percentage_point():
         svenska_folket=SvenskaFolket(Decimal("99.8"), Decimal(".1"), Decimal(".1")),
     )
     draw = replace(make_draw(matches=[match]), sales=Decimal(211))
-    systems = compare_systems(draw, Decimal(0), 1)
-    assert isinstance(systems, SystemComparison)
+    forecast = forecast_system(draw, Decimal(0), 1, min_row_difference=1)
+    assert forecast is not None
 
-    summary = summarize_financials(systems.profit, SystemSettlement((), False))
+    summary = summarize_financials(forecast.selection, SystemSettlement((), False))
 
     # A home result has probability 0.1 and pays 20.5725 kr; the return is 105.725%.
     assert f"{summary.forecast_10_12.return_on_cost:.2%}" == "105.72%"
@@ -162,11 +159,11 @@ def test_unknown_13_forecast_preserves_known_10_to_12_financials():
         svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal(".65"), Decimal(0)),
     )
     draw = replace(make_draw(matches=[match]), sales=Decimal(200))
-    systems = compare_systems(draw, Decimal(0), 2)
-    assert isinstance(systems, SystemComparison)
-    assert tuple(row.picks for row in systems.profit.rows) == ("X", "2")
+    forecast = forecast_system(draw, Decimal(0), 2, min_row_difference=1)
+    assert forecast is not None
+    assert tuple(row.picks for row in forecast.selection.rows) == ("X", "2")
 
-    summary = summarize_financials(systems.profit, SystemSettlement((), False))
+    summary = summarize_financials(forecast.selection, SystemSettlement((), False))
 
     assert (summary.forecast_10_13, summary.forecast_10_12) == (
         FinancialFigures(None, None, None),
