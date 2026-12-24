@@ -40,17 +40,23 @@ def system_dependencies() -> Dependencies:
 
 
 @pytest.fixture
-def streams(monkeypatch):
+def streams():
     terminal = Stderr(True)
     stdout = Stderr(False)
     timers = ManualTimers()
-    monkeypatch.setattr(sys, "stdout", stdout)
-    monkeypatch.setattr(sys, "stderr", terminal)
     return terminal, stdout, timers
 
 
-def test_period_progress_counts_omitted_and_successful_draws(streams):
+def redirect_streams(
+    monkeypatch: pytest.MonkeyPatch, terminal: Stderr, stdout: Stderr
+) -> None:
+    monkeypatch.setattr(sys, "stdout", stdout)
+    monkeypatch.setattr(sys, "stderr", terminal)
+
+
+def test_period_progress_counts_omitted_and_successful_draws(monkeypatch, streams):
     terminal, stdout, timers = streams
+    redirect_streams(monkeypatch, terminal, stdout)
 
     def fetch_result(number):
         timers.advance(1.01)
@@ -83,14 +89,18 @@ def test_period_progress_counts_omitted_and_successful_draws(streams):
         "1/2",
         "2/2",
     ]
-    assert "Draw 4900: Result unavailable" in stdout.getvalue() and all(
-        text not in stdout.getvalue() for text in ("System calculations", "\x1b")
+    assert (
+        "Draw 4900: Result unavailable" in stdout.getvalue()
+        and all(
+            text not in stdout.getvalue() for text in ("System calculations", "\x1b")
+        )
+        and rendered_terminal(terminal.getvalue()) == ""
     )
-    assert rendered_terminal(terminal.getvalue()) == ""
 
 
 def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
     terminal, stdout, timers = streams
+    redirect_streams(monkeypatch, terminal, stdout)
     snapshots = []
     dependencies = replace(
         system_dependencies(), fetch_draw_result=lambda number: DrawResult(prizes={})
@@ -109,5 +119,8 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
         timer_factory=timers.timer,
     )
 
-    assert status == 0 and re.search(r"[|/\\-] System calculations", snapshots[0][0])
-    assert "Draw 4900" in snapshots[0][1]
+    assert (
+        status == 0
+        and re.search(r"[|/\\-] System calculations", snapshots[0][0])
+        and "Draw 4900" in snapshots[0][1]
+    )
