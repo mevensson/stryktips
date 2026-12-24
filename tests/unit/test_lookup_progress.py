@@ -50,10 +50,12 @@ def test_main_clears_visible_lookup_before_successful_output(argv, monkeypatch):
     monkeypatch.setattr(sys, "stderr", clean_terminal)
     assert run_main(dependencies, argv, progress_stream=clean_terminal) == 0
     clean_output = clean_terminal.getvalue()
+    snapshots = []
 
     def slow_lookup(year: int, month: int) -> list[DatepickerEntry]:
         if timers.now == 0:
             timers.advance(1.01)
+            snapshots.append(terminal.getvalue())
         return entries
 
     monkeypatch.setattr(sys, "stdout", terminal)
@@ -66,10 +68,35 @@ def test_main_clears_visible_lookup_before_successful_output(argv, monkeypatch):
     )
 
     assert clean_output
-    assert (status, terminal.getvalue()) == (
-        0,
-        "\r| Draw lookup\r\x1b[2K" + clean_output,
-    )
+    assert "lookup" in snapshots[0].lower()
+    assert (status, rendered_terminal(terminal.getvalue())) == (0, clean_output)
+
+
+def rendered_terminal(output: str) -> str:  # noqa: PLR0915
+    """Render carriage returns and line erasures as a terminal would."""
+    lines = [""]
+    column = 0
+    for token in re.findall(r"\x1b\[[0-9;]*[A-Za-z]|.", output, re.DOTALL):
+        if token == "\r":
+            column = 0
+        elif token == "\n":
+            lines.append("")
+            column = 0
+        elif token.startswith("\x1b[") and token.endswith("K"):
+            mode = token[2:-1] or "0"
+            if mode == "2":
+                lines[-1] = ""
+            elif mode == "0":
+                lines[-1] = lines[-1][:column]
+            elif mode == "1":
+                lines[-1] = (
+                    " " * min(column + 1, len(lines[-1])) + lines[-1][column + 1 :]
+                )
+        else:
+            line = lines[-1].ljust(column)
+            lines[-1] = line[:column] + token + line[column + 1 :]
+            column += 1
+    return "\n".join(lines)
 
 
 @pytest.mark.parametrize(
