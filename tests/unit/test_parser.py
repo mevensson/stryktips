@@ -1,8 +1,28 @@
 """Unit tests for the stryktips argument parser."""
 
+from decimal import Decimal
+
 import pytest
 
 from stryktips import create_parser
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ([], (Decimal("0"), None, 3)),
+        (["--max-rows", "1", "--min-row-difference", "1"], (Decimal("0"), 1, 1)),
+        (["--min-row-difference", "13"], (Decimal("0"), None, 13)),
+    ],
+)
+def test_check_system_parses_selection_settings(options, expected):
+    parser = create_parser()
+
+    args = parser.parse_args(
+        ["check-system", "--draw", "4900", "--min-profit", "0", *options]
+    )
+
+    assert (args.min_profit, args.max_rows, args.min_row_difference) == expected
 
 
 @pytest.mark.parametrize(

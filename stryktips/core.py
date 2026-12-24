@@ -46,12 +46,18 @@ from stryktips.resolution import (
 )
 from stryktips.resolver import DrawNotFound
 from stryktips.selection_format import format_system_comparison
+from stryktips.selection_settings import (
+    DEFAULT_MAX_ROWS,
+    DEFAULT_MIN_ROW_DIFFERENCE,
+    validate_max_rows,
+    validate_min_row_difference,
+    validate_minimum,
+)
 from stryktips.system_report import build_system_comparison_report
 from stryktips.system_selection import compare_systems
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
-_MATCH_COUNT = 13
 
 
 class _ParsedArgs(argparse.Namespace):
@@ -221,12 +227,13 @@ def _add_system_arguments(system: argparse.ArgumentParser) -> None:
     system.add_argument(
         "--max-rows",
         type=_parse_rows,
+        default=DEFAULT_MAX_ROWS,
         help="Maximum number of Rows (positive integer; default: unlimited)",
     )
     system.add_argument(
         "--min-row-difference",
         type=_parse_row_difference,
-        default=3,
+        default=DEFAULT_MIN_ROW_DIFFERENCE,
         help="Minimum Row Difference between every pair (1–13; default: 3)",
     )
 
@@ -353,40 +360,33 @@ def _parse_sigma(value: str) -> Decimal:
 def _parse_min_profit(value: str) -> Decimal:
     try:
         profit = Decimal(value)
-    except InvalidOperation:
+        validate_minimum(profit)
+    except (InvalidOperation, ValueError):
         raise argparse.ArgumentTypeError(
             "min-profit must be a nonnegative finite decimal"
         ) from None
-    if not profit.is_finite() or profit < 0:
-        raise argparse.ArgumentTypeError(
-            "min-profit must be a nonnegative finite decimal"
-        )
     return profit
 
 
 def _parse_rows(value: str) -> int:
     try:
         rows = int(value)
+        validate_max_rows(rows)
     except ValueError:
         raise argparse.ArgumentTypeError(
             "max-rows must be a positive integer"
         ) from None
-    if rows <= 0:
-        raise argparse.ArgumentTypeError("max-rows must be a positive integer")
     return rows
 
 
 def _parse_row_difference(value: str) -> int:
     try:
         difference = int(value)
+        validate_min_row_difference(difference)
     except ValueError:
         raise argparse.ArgumentTypeError(
             "min-row-difference must be an integer from 1 to 13"
         ) from None
-    if not 1 <= difference <= _MATCH_COUNT:
-        raise argparse.ArgumentTypeError(
-            "min-row-difference must be an integer from 1 to 13"
-        )
     return difference
 
 

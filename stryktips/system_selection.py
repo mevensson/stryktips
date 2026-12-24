@@ -17,13 +17,19 @@ from stryktips.neighborhood import neighborhood_offsets, neighborhood_results
 from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
 from stryktips.prize_model import tier_pool, tier_prize, uncapped_tier_prize
 from stryktips.row_difference import ranked_system_rows
+from stryktips.selection_settings import (
+    DEFAULT_MAX_ROWS,
+    DEFAULT_MIN_ROW_DIFFERENCE,
+    validate_max_rows,
+    validate_min_row_difference,
+    validate_minimum,
+)
 
 FloatArray = npt.NDArray[np.float64]
 type Picks = tuple[Fraction, ...]
 type MatchForecast = tuple[tuple[Fraction, Fraction], ...]
 
 _QUALIFICATION_TOLERANCE = 1e-12
-_MATCH_COUNT = 13
 
 
 @dataclass(frozen=True)
@@ -238,8 +244,8 @@ def select_system(
     draw: Draw,
     minimum: Decimal,
     *,
-    max_rows: int | None = None,
-    min_row_difference: int = 3,
+    max_rows: int | None = DEFAULT_MAX_ROWS,
+    min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
 ) -> System | None:
     """Scan qualifying Rows in profit order, breaking ties in 1, X, 2 order.
 
@@ -252,7 +258,9 @@ def select_system(
     pairwise Row Difference. qualifying_count describes the entire population
     before selection. Return None if sales, Odds, or svenskaFolket are missing.
     """
-    _validate_system_settings(minimum, max_rows, min_row_difference)
+    validate_minimum(minimum)
+    validate_max_rows(max_rows)
+    validate_min_row_difference(min_row_difference)
     matches = sorted(draw.matches, key=lambda match: match.event_number)
     if draw.sales is None or any(
         match.outcome_probability is None or match.svenska_folket is None
@@ -270,19 +278,6 @@ def select_system(
         pricing.candidates.exact_profits,
     )
     return System(rows, len(pricing.candidates.ordered))
-
-
-def _validate_system_settings(
-    minimum: Decimal, max_rows: int | None, min_row_difference: int
-) -> None:
-    if not minimum.is_finite() or minimum < 0:
-        raise ValueError("minimum must be finite and nonnegative")
-    if max_rows is not None and (not isinstance(max_rows, int) or max_rows < 1):
-        raise ValueError("max_rows must be a positive integer")
-    if not isinstance(min_row_difference, int) or not (
-        1 <= min_row_difference <= _MATCH_COUNT
-    ):
-        raise ValueError("min_row_difference must be an integer between 1 and 13")
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
