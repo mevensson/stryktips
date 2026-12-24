@@ -122,8 +122,12 @@ class CliOutput:
 
 def _bar_line(label: str, counts: tuple[int, int], width: int) -> str:
     completed, total = counts
-    suffix = f" {completed}/{total}"
-    bar_width = max(0, min(20, width - len(label) - len(suffix) - 3))
+    count_text = f"{completed}/{total}"
+    label_width = width - len(count_text) - 5
+    if label_width < 1:
+        return count_text
+    label = label[:label_width]
+    bar_width = min(20, width - len(label) - len(count_text) - 4)
     filled = completed * bar_width // total
     bar = "#" * filled + "-" * (bar_width - filled)
-    return f"{label} [{bar}]{suffix}"
+    return f"{label} [{bar}] {count_text}"
