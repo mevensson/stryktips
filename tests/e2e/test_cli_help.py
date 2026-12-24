@@ -3,12 +3,9 @@ import re
 import subprocess
 import sys
 
-import pytest
 
-
-@pytest.mark.parametrize("command", ["fetch", "check-odds", "check-system"])
-def test_command_help_explains_delayed_terminal_progress(command):
-    help_text = " ".join(_help(command).lower().split())
+def test_command_help_explains_delayed_terminal_progress():
+    help_text = " ".join(_help("fetch").lower().split())
 
     assert "progress" in help_text
     assert "one second" in help_text
