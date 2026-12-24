@@ -1,5 +1,6 @@
 import argparse
 import sys
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -438,14 +439,19 @@ def _compare_period_systems(
     if draws:
         output.counts(0, len(draws))
     period = aggregate_period_prizes(
-        draws,
+        _count_system_draws(draws, output),
         dependencies.fetch_draw_result,
         on_comparison=systems.add,
-        on_progress=output.counts,
     )
     output.report(format_period_comparison(period))
     omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
     output.report(systems.format(omissions))
+
+
+def _count_system_draws(draws: list[Draw], output: CliOutput) -> Iterator[Draw]:
+    for completed, draw in enumerate(draws, 1):
+        yield draw
+        output.counts(completed, len(draws))
 
 
 def _track_missing_draws(dependencies: Dependencies, missing: set[int]) -> Dependencies:

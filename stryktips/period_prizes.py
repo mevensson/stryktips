@@ -1,7 +1,7 @@
 """Aggregate paired prize comparisons over a Period."""
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -30,16 +30,15 @@ class PeriodPrizes:
 
 
 def aggregate_period_prizes(  # noqa: PLR0915 - Keep aggregation and failure handling together.
-    draws: list[Draw],
+    draws: Iterable[Draw],
     fetch_result: FetchDrawResult,
     *,
     on_comparison: Callable[[Draw, PrizeComparison], None] | None = None,
-    on_progress: Callable[[int, int], None] | None = None,
 ) -> PeriodPrizes:
     """Compare eligible Draws and retain paired amounts independently per tier."""
     comparisons: list[tuple[Draw, PrizeComparison]] = []
     omissions: list[str] = []
-    for completed, draw in enumerate(draws, 1):
+    for draw in draws:
         try:
             result = fetch_result(draw.draw_number)
             comparison = compare_prizes(draw, result)
@@ -55,13 +54,11 @@ def aggregate_period_prizes(  # noqa: PLR0915 - Keep aggregation and failure han
             comparisons.append((draw, comparison))
             if on_comparison is not None:
                 on_comparison(draw, comparison)
-        if on_progress is not None:
-            on_progress(completed, len(draws))
     summaries = tuple(
         _tier_summary(comparisons, correct, len(omissions)) for correct in range(10, 14)
     )
     return PeriodPrizes(
-        len(draws),
+        len(comparisons) + len(omissions),
         tuple(omissions),
         tuple(summary[0] for summary in summaries),
         tuple(summary[1] for summary in summaries),
