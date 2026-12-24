@@ -43,6 +43,12 @@ class Selection:
     tier_forecasts: tuple[TierForecast, ...] = ()
 
 
+@dataclass(frozen=True)
+class System:
+    rows: tuple[SelectedRow, ...]
+    qualifying_count: int
+
+
 @dataclass
 class ExactForecast:
     """Compact inputs for exact System tier forecasts."""
@@ -139,8 +145,7 @@ def compare_systems(
         or draw.sales is None
     ):
         return None
-    public, probabilities = _selection_inputs(matches)
-    pricing = _price_and_rank(public, probabilities, draw.sales, minimum, count)
+    pricing, public = _prepare_forecast(matches, draw.sales, minimum, count)
     if len(pricing.ordered) < count:
         return Selection((), len(pricing.ordered), count)
     return _compare_priced_systems(pricing, public, draw.sales, count)
@@ -218,7 +223,7 @@ def select_system(
     *,
     max_rows: int | None = None,
     min_row_difference: int = 3,
-) -> Selection | None:
+) -> System | None:
     """Select all qualifying Rows in profit order for an uncapped System."""
     if max_rows is not None or min_row_difference != 1:
         raise NotImplementedError(
@@ -230,12 +235,11 @@ def select_system(
         for match in matches
     ):
         return None
-    public, probabilities = _selection_inputs(matches)
-    pricing = _price_and_rank(public, probabilities, draw.sales, minimum, None)
+    pricing, _ = _prepare_forecast(matches, draw.sales, minimum, None)
     rows = _construct_rows(
         pricing.ordered, pricing.values, pricing.forecasts, draw.sales
     )
-    return Selection(rows, len(pricing.ordered), len(rows))
+    return System(rows, len(pricing.ordered))
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
@@ -243,10 +247,10 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     matches = sorted(draw.matches, key=lambda match: match.event_number)
     if any(match.outcome_probability is None for match in matches):
         return None
-    public, probabilities = _selection_inputs(matches)
     if draw.sales is None:
+        _selection_inputs(matches)
         return None
-    pricing = _price_and_rank(public, probabilities, draw.sales, minimum, count)
+    pricing, _ = _prepare_forecast(matches, draw.sales, minimum, count)
     if len(pricing.ordered) < count:
         return Selection((), len(pricing.ordered), count)
     return Selection(
@@ -258,19 +262,24 @@ def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
     )
 
 
-def _price_and_rank(
-    public: list[Picks],
-    probabilities: list[Picks],
+def _prepare_forecast(
+    matches: list[Match],
     sales: Decimal,
     minimum: Decimal,
     count: int | None,
-) -> _PricingAndRanking:
+) -> tuple[_PricingAndRanking, list[Picks]]:
+    # A None count ranks the full population; otherwise only the requested
+    # prefix needs exact tie resolution.
+    public, probabilities = _selection_inputs(matches)
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values, tier_values = _price_tiers(result_probability, hits, public, sales)
     forecasts = _zip_forecasts(public, probabilities)
     ordered = _rank_exact_rows(values[0] - 1, minimum, forecasts, count, sales)
-    return _PricingAndRanking(
-        result_probability, hits, values, tier_values, forecasts, ordered
+    return (
+        _PricingAndRanking(
+            result_probability, hits, values, tier_values, forecasts, ordered
+        ),
+        public,
     )
 
 
