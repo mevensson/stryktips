@@ -10,7 +10,9 @@ Without an end bound, the Period ends at the latest Draw dated on or before toda
 published prizes per **Row** for actual results. Each **PrizeTier** uses
 Draws with both amounts known, including confirmed zeros. Neither Odds nor
 System selection or payment determines the prize comparison sample.
-Both forms require `--rows` and `--min-profit`.
+Both forms require `--min-profit` and replay one **System** per eligible
+Draw. `--max-rows` sets an optional positive upper bound per Draw.
+`--min-row-difference` sets the minimum **Row Difference** (1–13, default 3).
 
 The CLI distinguishes Draw lookup (including Period bound resolution),
 Period collection and System calculations. A Period's numeric bounds can
@@ -18,15 +20,15 @@ contain gaps, so their difference does not determine the Draw count for
 progress. After one second, interactive stderr shows the current phase
 with a spinner for unknown totals or a bar for measurable work.
 
-The Period report also compares both Systems at those settings. It counts
-all hitting Rows per exact PrizeTier and overall. A Draw contributes at
-most one hit per tier and one payment event across tiers. Unknown payment
+The Period report counts all hitting Rows per exact PrizeTier and overall.
+A Draw contributes at most one hit per tier and one payment event across
+tiers. Unknown payment
 status excludes only that System's payment observation and forecast;
 confirmed zeros count as unpaid. Expected Draw counts sum the corresponding
 System probabilities. Each event has its own 95% Poisson-binomial prediction
 interval assuming independent Draws.
 
-For each strategy, the Period report matches forecast and historical
+The Period report matches forecast and historical
 gross winnings separately for each exact PrizeTier and for 10–13 and
 10–12. Each comparison includes only Draws with both amounts known for
 every included PrizeTier. A tier with no hits has zero historical winnings.
@@ -34,13 +36,14 @@ Each range charges the full System cost for its matched Draws and uses
 their total net profit and total cost to calculate **Return on cost**.
 
 With a single `fetch` selector, `check-system` compares estimated and published
-prizes per **Row** for the actual result. It compares two **Systems** of
-exactly `--rows` distinct **Qualifying Rows** each, using `--min-profit`
-as the common minimum. The highest-profit System ranks by **Expected Profit
-from 10–12**. The greedy System starts empty and adds the Row with the
-greatest increase in **System Payout Probability**, favoring higher Expected
-Profit from 10–12 on ties. Both break remaining ties in `1`, `X`, `2` order
-by Match. Greedy selection has no guarantee of a global optimum.
+prizes per **Row** for the actual result. In both modes, selection scans
+**Qualifying Rows** by descending **Expected Profit from 10–12**, breaking
+ties in Match order (`1`, `X`, `2`). It accepts the first Row and every
+subsequent Row meeting the minimum Row Difference from all accepted Rows,
+stopping at the maximum or exhaustion. Each selected Row costs 1 kr.
+With no Qualifying Rows the System abstains: the Draw contributes no
+miss, payment observation, stake or loss. Its **Correct Row** remains
+available for independent analysis.
 Forecasts use archived `startOdds`,
 `svenskaFolket` and `currentNetSale`. Final sales can introduce hindsight
 bias because sales accumulate until close. Scores and published prizes
@@ -71,6 +74,9 @@ _Avoid_: Juice, vig
 **Row**:
 A 13-element prediction vector with one 1/X/2 choice per Match.
 _Avoid_: Rad, ticket, coupon
+
+**Correct Row**:
+The Row matching all 13 results of a Draw, whether or not anyone played it.
 
 **System**:
 A set of distinct Rows for the same Draw.
