@@ -1,5 +1,6 @@
 """Coordinated terminal output for CLI operations."""
 
+import os
 import threading
 from collections.abc import Callable
 from typing import Protocol, TextIO
@@ -97,16 +98,27 @@ class CliOutput:
             self._rendered = line
 
     def _progress_line(self) -> str:
+        width = self._terminal_width()
         if self._counts is None:
             frames = "|/-\\"
             line = f"{frames[self._frame % len(frames)]} {self._phase}"
             self._frame += 1
         else:
-            completed, total = self._counts
-            filled = completed * 20 // total
-            bar = "#" * filled + "-" * (20 - filled)
-            line = f"{self._phase} [{bar}] {completed}/{total}"
-        return line
+            line = self._bar_line(width, *self._counts)
+        return line[:width]
+
+    def _bar_line(self, width: int, completed: int, total: int) -> str:
+        suffix = f" {completed}/{total}"
+        bar_width = max(0, min(20, width - len(self._phase) - len(suffix) - 3))
+        filled = completed * bar_width // total
+        bar = "#" * filled + "-" * (bar_width - filled)
+        return f"{self._phase} [{bar}]{suffix}"
+
+    def _terminal_width(self) -> int:
+        try:
+            return max(0, os.get_terminal_size(self._stream.fileno()).columns - 1)
+        except OSError:
+            return 79
 
     def _clear(self) -> None:
         if self._rendered:
