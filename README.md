@@ -571,6 +571,10 @@ empty system costs 1 kr per row actually selected. Omit `max_rows` for
 unlimited selection; with `min_row_difference=1` this returns every
 qualifying row.
 
+Missing odds, public shares or sales return `None`. When the inputs are
+available but no row qualifies, the returned system has an empty `rows`
+tuple and `qualifying_count` is zero.
+
 This rule is available through Python. Both `check-system` modes still
 compare two systems of exactly `--rows` rows.
 
