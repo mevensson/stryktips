@@ -2,10 +2,19 @@
 
 import re
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from stryktips.dependencies import Dependencies
-from stryktips.models import DrawResult, Odds, SvenskaFolket
+from stryktips.models import (
+    DatepickerEntry,
+    DrawResult,
+    Odds,
+    PublishedPrize,
+    SvenskaFolket,
+)
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
@@ -38,21 +47,58 @@ def test_check_system_reports_payout_probability_for_selected_rows(capsys):
     ) == (0, "", ["0.37%"])
 
 
-def test_empty_system_is_currently_reported_as_unavailable(capsys):
-    dependencies = symmetric_dependencies()
-    draw = replace(dependencies.fetch_draw(4900), sales=Decimal(0))
-    dependencies = replace(dependencies, fetch_draw=lambda number: draw)
+@pytest.mark.parametrize(
+    ("selector", "period"),
+    [
+        (["--draw", "4900"], False),
+        (["--start-draw", "4900", "--end-draw", "4900"], True),
+    ],
+    ids=["draw", "period"],
+)
+def test_no_qualifying_rows_abstains_but_preserves_prize_comparison(
+    selector, period, capsys
+):
+    draw = symmetric_dependencies().fetch_draw(4900)
+    entries = [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): entries}, draws={4900: draw}, today=date(2025, 5, 31)
+        ),
+        fetch_draw_result=lambda number: DrawResult(
+            {tier: PublishedPrize(Decimal(25), 1) for tier in range(10, 14)}
+        ),
+    )
 
     exit_code = run_main(
-        dependencies, ["check-system", "--draw", "4900", "--min-profit", "0"]
+        dependencies, ["check-system", *selector, "--min-profit", "999999999999999"]
     )
-    output = capsys.readouterr().out
+    captured = capsys.readouterr()
 
     assert (
         exit_code,
-        "System unavailable: missing usable Odds or sales." in output,
+        captured.err,
+        "no qualifying rows" in captured.out.lower(),
+        "missing usable odds" not in captured.out.lower(),
+        bool(re.search(r"13\s+(?:1\s+)?17,448,305\s+25", captured.out)),
+        (
+            all(
+                line in captured.out
+                for line in (
+                    "Hit 13: - - 0 1 -",
+                    "Any payment: - - 0 1 -",
+                    "Matched 10–13: 0 included, 1 omitted",
+                    "Historical 10–13: gross -, cost -, net -, return -",
+                )
+            )
+            if period
+            else "cost" not in captured.out.lower()
+        ),
     ) == (
         0,
+        "",
+        True,
+        True,
+        True,
         True,
     )
 
