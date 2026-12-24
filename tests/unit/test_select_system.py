@@ -6,6 +6,7 @@ from fractions import Fraction
 
 import pytest
 
+from stryktips.models import Odds, SvenskaFolket
 from stryktips.system_selection import select_system
 from tests.builders import make_draw, make_match
 from tests.unit.qualification_examples import (
@@ -13,6 +14,72 @@ from tests.unit.qualification_examples import (
     exact_minimum_draw,
     zero_profit_draw,
 )
+
+
+def symmetric_five_match_draw():
+    shares = SvenskaFolket(Decimal(1), Decimal(1), Decimal(98))
+    odds = Odds(Decimal(3), Decimal(3), Decimal(3))
+    return replace(
+        make_draw(
+            matches=[
+                make_match(event_number=number, odds=odds, svenska_folket=shares)
+                for number in range(1, 6)
+            ]
+        ),
+        sales=Decimal("1000000000"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("draw_factory", "minimum", "settings", "expected"),
+    [
+        (symmetric_five_match_draw, "40000", {}, ["11111", "11XXX", "XX11X", "XXXX1"]),
+        (
+            symmetric_five_match_draw,
+            "40000",
+            {"min_row_difference": 5},
+            ["11111", "XXXXX"],
+        ),
+        (
+            symmetric_five_match_draw,
+            "40000",
+            {"min_row_difference": 1, "max_rows": 3},
+            ["11111", "1111X", "111X1"],
+        ),
+        (
+            symmetric_five_match_draw,
+            "40000",
+            {"min_row_difference": 13, "max_rows": 3},
+            ["11111"],
+        ),
+        (
+            exact_minimum_draw,
+            "0.50",
+            {"min_row_difference": 1},
+            ["XX", "X2", "2X", "22"],
+        ),
+    ],
+    ids=[
+        "default-three",
+        "exact-boundary",
+        "one-capped",
+        "thirteen-exhausted",
+        "uncapped",
+    ],
+)
+def test_select_system_returns_ranked_rows_with_pairwise_difference(
+    draw_factory, minimum, settings, expected
+):
+    # Equal odds and equal public shares make all 1/X Rows tie for the top
+    # profit; 40000 excludes Rows containing 2. In 1/X lexicographic order,
+    # greedy distance 3 accepts 11111, 11XXX, XX11X, XXXX1. In particular,
+    # XXXXX is distance 5 from the first but only 2 from the second.
+    draw = draw_factory()
+
+    selection = select_system(draw, Decimal(minimum), **settings)
+
+    assert selection is not None
+    assert [row.picks for row in selection.rows] == expected
 
 
 @pytest.mark.parametrize(
@@ -68,8 +135,12 @@ def test_select_system_returns_unrounded_positive_profit_near_zero():
             make_draw(matches=[make_match(odds=None)]), sales=Decimal("1000000000")
         ),
         make_draw(matches=[make_match()]),
+        replace(
+            make_draw(matches=[make_match(svenska_folket=None)]),
+            sales=Decimal("1000000000"),
+        ),
     ],
-    ids=["missing-odds", "missing-sales"],
+    ids=["missing-odds", "missing-sales", "missing-public-shares"],
 )
 def test_select_system_is_unavailable_with_missing_inputs(draw):
     selection = select_system(draw, Decimal(0), min_row_difference=1)
