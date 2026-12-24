@@ -3,14 +3,73 @@
 import re
 import sys
 from dataclasses import replace
+from datetime import date
 
 import pytest
 from requests import RequestException
 
-from stryktips.models import DatepickerEntry
-from tests.builders import make_dependencies
+from stryktips.models import DatepickerEntry, DrawResult
+from tests.builders import make_dependencies, make_draw
 from tests.cli_harness import run_main
 from tests.controlled_terminal import ManualTimers, Stderr
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["fetch", "--date", "2025-05-10"],
+        ["check-odds", "--start-date", "2025-05-10", "--end-draw", "4900"],
+        [
+            "check-system",
+            "--start-date",
+            "2025-05-10",
+            "--end-draw",
+            "4900",
+            "--rows",
+            "1",
+            "--min-profit",
+            "0",
+        ],
+    ],
+    ids=["fetch", "check-odds", "check-system"],
+)
+def test_main_clears_visible_lookup_before_successful_output(argv, monkeypatch):  # noqa: PLR0915
+    terminal = Stderr(True)
+    clean_terminal = Stderr(False)
+    timers = ManualTimers()
+    entries = [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): entries},
+            draws={4900: make_draw(draw_number=4900)},
+            today=date(2025, 5, 20),
+        ),
+        fetch_draw_result=lambda number: DrawResult(prizes={}),
+    )
+    monkeypatch.setattr(sys, "stdout", clean_terminal)
+    monkeypatch.setattr(sys, "stderr", clean_terminal)
+    assert run_main(dependencies, argv, progress_stream=clean_terminal) == 0
+    clean_output = clean_terminal.getvalue()
+
+    def slow_lookup(year: int, month: int) -> list[DatepickerEntry]:
+        if timers.now == 0:
+            timers.advance(1.01)
+        return entries
+
+    monkeypatch.setattr(sys, "stdout", terminal)
+    monkeypatch.setattr(sys, "stderr", terminal)
+    status = run_main(
+        replace(dependencies, fetch_month_entries=slow_lookup),
+        argv,
+        progress_stream=terminal,
+        timer_factory=timers.timer,
+    )
+
+    assert clean_output
+    assert (status, terminal.getvalue()) == (
+        0,
+        "\r| Draw lookup\r\x1b[2K" + clean_output,
+    )
 
 
 @pytest.mark.parametrize(
