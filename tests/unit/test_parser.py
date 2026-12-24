@@ -37,6 +37,14 @@ def test_create_parser_help_includes_description():
     assert "Stryktips command line interface." in help_text
 
 
+def test_create_parser_help_explains_progress_for_unknown_and_known_totals():
+    parser = create_parser()
+
+    help_text = " ".join(parser.format_help().split())
+
+    assert "spinner for unknown totals and a progress bar for known totals" in help_text
+
+
 def test_create_parser_accepts_integer_draw():
     """fetch --draw parses multi-digit integers without loss."""
     # Arrange
