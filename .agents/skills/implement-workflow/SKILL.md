@@ -31,22 +31,20 @@ Push the branch to origin so the PR targets main.
 
 Identify where the changes will go. Use the project's domain glossary vocabulary.
 
-### 5. Decompose into e2e scenarios
+### 5. Decompose into scenarios
 
-From the ticket, enumerate the distinct end-to-end behaviors (scenarios) you need. Each scenario is one vertical slice.
+From the ticket, enumerate the distinct behaviors (scenarios) you need. Each scenario is one vertical slice.
 
-### 6. Implement each scenario via sub-agent
+Use the testing guidelines in `AGENTS.md` to determine whether each scenario qualifies for an e2e test. Record the scenarios and their test levels in a temporary checklist file.
 
-For each scenario, spawn a sub-agent that runs two-level TDD for one scenario only.
+### 6. Implement each scenario
 
-Spawn sub-agents **sequentially** — each subsequent scenario builds on the previous implementation.
+Work through the checklist one scenario at a time:
 
-**Sub-agent prompt** — include:
-- The scenario description (from the ticket)
-- The current codebase state
-- The ticket number for commit messages
-- The pre-commit checks from the `tdd-workflow` skill
-- Brief: "Implement this one scenario using two-level TDD: write a failing e2e test → commit `Red (e2e): <description> (#<ticket>)`. Then run the inner loop (Red unit → Green → Refactor) until the e2e test passes, delegating each inner-loop iteration to a sub-agent. Do not add any other scenarios."
+1. If the scenario qualifies for an e2e test, write the test, verify that it fails for the expected reason, and commit it. For unit-only scenarios, go directly to step 2.
+2. Run the `tdd-workflow` skill with the end goal of implementing the scenario.
+3. Run the tests that verify the scenario, including the e2e test if applicable, and confirm they pass.
+4. Cross off the scenario in the temporary checklist file.
 
 ### 7. Final verification
 
@@ -62,4 +60,4 @@ Push the branch and create a PR targeting main. The PR description must referenc
 
 ### 10. Tell the user
 
-Say the PR is ready for review. Provide the PR URL. Tell them to run `/code-review main` in a clean context on this branch to review the changes.
+Say the PR is ready for review. Provide the PR URL.

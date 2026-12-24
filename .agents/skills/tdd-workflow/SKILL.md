@@ -51,17 +51,20 @@ Delegate to the `implementer` subagent to make the test pass.
 
 ## Step 4 - Refactor
 
-The purpose of this step is to keep the code clean and prevent rot and must be performed in each iteration. The reason to review all code is to see the whole picture and not just focus on the changed code.
+**Mandatory:** Start this step immediately after every Green commit and complete it before proceeding to Step 5, even if the **end goal** appears to be met.
 
-**Note**: This step is mandatory, i.e., the review needs to always be performed, however if there are no findings the commit part can be skipped.
+- Never skip a review, even for trivial changes.
+- Never defer a review to a later iteration or combine reviews across iterations.
+- If there are no findings to address, skip only the refactoring commits.
 
-### Review all code
+### Review the latest change
 
-Delegate to the `reviewer` subagent to make a review of all code.
+Delegate the review to the `reviewer` subagent. Provide the Red and Green commit hashes for the current iteration. Leave out the **end goal**, the **next step**, and your explanation of the changes so the reviewer can assess them independently.
 
 **Sub agent prompt**
-- Tell the subagent to review all code in the project.
-- Do **not** send any information about **end goal**, **next step**, what test have been written, or how it was fixed.
+- Review the tests and implementation changed in both commits and the surrounding code.
+- Look for design problems the changes reveal or worsen, such as growing responsibilities, duplication, or misplaced abstractions.
+- Follow related code as needed to understand those problems. Recommend larger refactorings when warranted and explain how each finding relates to the latest change.
 - The result shall be a description of the **review findings**.
 
 ### Triage the findings
@@ -74,7 +77,8 @@ Rules:
   - Bugs introduced in the current session shall be added to **end goal**, and fixed in another iteration.
   - Preexisting bugs shall be added to **preexisting bugs list**.
 - Technical debt should in general be fixed, especially if it's large and/or crosscutting.
-- Don't reject a finding just because it's "preexisting / not touched by this branch / out of scope".
+- Let the design problem determine the scope of the refactoring, even if it spans multiple modules.
+- Don't reject a finding just because the underlying problem predates this iteration.
 
 ### Handle the review comments
 
@@ -86,6 +90,8 @@ Delegate to the `implementer` subagent to handle the **triaged review findings**
 - A separate commit shall be made for each finding. The commit messages shall start with "Refactor: ".
 
 ## Step 5 - Check if **end goal** has been reached
+
+**Precondition:** Complete the review and triage in Step 4 for the current iteration and address all **triaged review findings** before evaluating the **end goal**.
 
 Evaluate if the **end goal** has been reached. If the **end goal** has not been reached, do another iteration of Step 1 to 4.
 
