@@ -34,6 +34,16 @@ def test_select_system_returns_all_qualifying_rows_in_profit_order(
     assert selection.qualifying_count == len(expected)
 
 
+def test_select_system_preserves_exact_profit_at_minimum():
+    selection = select_system(
+        exact_minimum_draw(), Decimal("0.50"), min_row_difference=1
+    )
+
+    assert selection is not None
+    assert all(row.profit == Fraction(1, 2) for row in selection.rows)
+    assert all(isinstance(row.profit, Fraction) for row in selection.rows)
+
+
 def test_select_system_returns_unrounded_positive_profit_near_zero():
     draw = zero_profit_draw()
     home_odds = Decimal("14.99999999999999999999")
