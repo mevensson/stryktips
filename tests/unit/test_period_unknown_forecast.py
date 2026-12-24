@@ -18,7 +18,7 @@ def test_unknown_forecast_leaves_only_the_lower_range_measurable():
     # One selected Row picks the away team, whose public share is zero.
     zero = PublishedPrize(Decimal(0), 1)
     tiers = tuple(TierComparison(k, None, zero) for k in range(10, 14))
-    systems = PeriodSystems(Decimal(0), 2, 1)
+    systems = PeriodSystems(Decimal(0), 2, 1, min_row_difference=1)
 
     systems.add(draw, PrizeComparison(4900, "1", tiers))
     lines = systems.format(()).splitlines()
@@ -32,4 +32,4 @@ def test_unknown_forecast_leaves_only_the_lower_range_measurable():
         "Historical 10–13: gross -, cost -, net -, return -",
         "Matched 10–12: 1 included, 0 omitted",
         "Draw 4900: 13 correct omitted from gross and 10–13 (unknown forecast)",
-    ] * 2
+    ]
