@@ -187,7 +187,6 @@ def test_check_system_renders_complete_replay(  # noqa: PLR0913 - explicit scena
         "10 correct 0.000000% 0.000000 0 0.00 kr 0.00 kr",
         "11 correct 0.000000% 0.000000 0 0.00 kr 0.00 kr",
         *actual_rows,
-        f"{tier} correct: X111111111111",
         f"Any payment: {payment}",
         "Forecast 10–13: gross 33.50 kr, cost 1.00 kr, net 32.50 kr, return 3250.00%",
         "Forecast 10–12: gross 1.50 kr, cost 1.00 kr, net 0.50 kr, return 50.00%",
@@ -351,12 +350,14 @@ def test_check_system_charges_actual_selected_row_cost(selector, options, cost, 
     )
     output = capsys.readouterr()
 
+    # The second qualifying Row has an unknown 13-correct forecast, so
+    # only the 10–12 sample is matched for every selection.
     costs = [
         line.split("cost ", 1)[1].split(",", 1)[0]
         for line in output.out.splitlines()
-        if line.startswith(("Forecast 10–", "Historical 10–")) and "cost " in line
+        if line.strip().startswith(("Forecast 10–12:", "Historical 10–12:"))
     ]
-    assert (status, output.err, costs) == (0, "", [f"{cost} kr"] * 4)
+    assert (status, output.err, costs) == (0, "", [f"{cost} kr"] * 2)
 
 
 def _sales_draw(sales: Decimal | None, score: tuple[int, int] = (1, 0)) -> Draw:
