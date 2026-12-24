@@ -86,7 +86,7 @@ def test_period_progress_transitions_from_calculations_to_summary(  # noqa: PLR0
             "4900",
             "--end-draw",
             "4902",
-            "--rows",
+            "--max-rows",
             "1",
             "--min-profit",
             "0",
@@ -137,7 +137,7 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
     monkeypatch.setattr(core, "compare_systems", observe_calculation)
     status = run_main(
         dependencies,
-        ["check-system", "--draw", "4900", "--rows", "1", "--min-profit", "0"],
+        ["check-system", "--draw", "4900", "--max-rows", "1", "--min-profit", "0"],
         progress_stream=terminal,
         timer_factory=timers.timer,
     )

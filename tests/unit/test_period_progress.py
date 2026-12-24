@@ -25,7 +25,7 @@ from tests.controlled_terminal import ManualTimers, Stderr, rendered_terminal
             "4900",
             "--end-draw",
             "4906",
-            "--rows",
+            "--max-rows",
             "1",
             "--min-profit",
             "0",

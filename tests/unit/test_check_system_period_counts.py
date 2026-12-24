@@ -51,7 +51,7 @@ def test_period_hit_interval_excludes_unresolved_draw_at_exact_lower_tail(capsys
         fetch_draw_result=lambda number: DrawResult(prizes={}),
     )
 
-    args = "check-system --start-draw 4900 --end-draw 4901 --min-profit 2 --rows 1"
+    args = "check-system --start-draw 4900 --end-draw 4901 --min-profit 2 --max-rows 1"
     exit_code = run_main(dependencies, args.split())
     captured = capsys.readouterr()
 
@@ -102,7 +102,7 @@ def test_period_counts_match_forecasts_to_observed_system_events(capsys):  # noq
         fetch_draw_result=results.__getitem__,
     )
 
-    args = "check-system --start-draw 4900 --end-draw 4903 --min-profit 2 --rows 3"
+    args = "check-system --start-draw 4900 --end-draw 4903 --min-profit 2 --max-rows 3"
     exit_code = run_main(dependencies, args.split())
     captured = capsys.readouterr()
 

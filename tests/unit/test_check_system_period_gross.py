@@ -62,7 +62,7 @@ def period_gross_output(
     period_gross_dependencies: Dependencies,
 ) -> tuple[int, str, str]:
     stdout, stderr = StringIO(), StringIO()
-    args = "check-system --start-draw 4900 --end-draw 4904 --min-profit 2 --rows 3"
+    args = "check-system --start-draw 4900 --end-draw 4904 --min-profit 2 --max-rows 3"
     with redirect_stdout(stdout), redirect_stderr(stderr):
         exit_code = run_main(period_gross_dependencies, args.split())
     return exit_code, stdout.getvalue(), stderr.getvalue()
@@ -148,7 +148,7 @@ def test_period_gross_with_empty_sample(capsys, period_gross_dependencies):
     unknown = replace(
         period_gross_dependencies, fetch_draw_result=lambda number: DrawResult({})
     )
-    args = "check-system --start-draw 4902 --end-draw 4902 --min-profit 2 --rows 3"
+    args = "check-system --start-draw 4902 --end-draw 4902 --min-profit 2 --max-rows 3"
 
     exit_code = run_main(unknown, args.split())
     captured = capsys.readouterr()

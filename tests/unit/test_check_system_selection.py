@@ -15,7 +15,7 @@ def test_check_system_selects_distinct_highest_profit_rows_in_stable_order(capsy
 
     exit_code = run_main(
         dependencies,
-        ["check-system", "--draw", "4900", "--min-profit", "2", "--rows", "3"],
+        ["check-system", "--draw", "4900", "--min-profit", "2", "--max-rows", "3"],
     )
     captured = capsys.readouterr()
 
@@ -44,7 +44,7 @@ def test_check_system_compares_payout_probabilities_for_diverging_systems(capsys
 
     exit_code = run_main(
         dependencies,
-        ["check-system", "--draw", "4900", "--min-profit", "2", "--rows", "3"],
+        ["check-system", "--draw", "4900", "--min-profit", "2", "--max-rows", "3"],
     )
     captured = capsys.readouterr()
 

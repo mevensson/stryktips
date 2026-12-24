@@ -79,7 +79,7 @@ def test_check_system_compares_paired_prizes_across_inclusive_period(capsys):  #
             "4903",
             "--min-profit",
             "999999999999",
-            "--rows",
+            "--max-rows",
             "1",
         ],
     )
@@ -199,7 +199,7 @@ def test_check_system_renders_complete_replay(  # noqa: PLR0913 - explicit scena
 
     exit_code = run_main(
         dependencies,
-        ["check-system", "--draw", "4900", "--min-profit", "0", "--rows", "1"],
+        ["check-system", "--draw", "4900", "--min-profit", "0", "--max-rows", "1"],
     )
     captured = capsys.readouterr()
 
@@ -247,7 +247,7 @@ def test_check_system_uses_sales_for_selection_and_actual_prizes(
 
     exit_code = run_main(
         dependencies,
-        ["check-system", "--draw", "4900", "--min-profit", "0", "--rows", "1"],
+        ["check-system", "--draw", "4900", "--min-profit", "0", "--max-rows", "1"],
     )
     captured = capsys.readouterr()
 
@@ -302,7 +302,8 @@ def test_check_system_compares_prizes_for_selected_draw(
     dependencies = _comparison_dependencies(rare_matches, calls)
 
     exit_code = run_main(
-        dependencies, ["check-system", *selector, "--min-profit", "0", "--rows", "1"]
+        dependencies,
+        ["check-system", *selector, "--min-profit", "0", "--max-rows", "1"],
     )
     captured = capsys.readouterr()
 

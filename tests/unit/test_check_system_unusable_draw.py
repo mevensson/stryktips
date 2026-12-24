@@ -100,7 +100,7 @@ def test_check_system_rejects_unusable_draw_without_table(
 
     exit_code = run_main(
         dependencies,
-        ["check-system", "--draw", "4900", "--min-profit", "0", "--rows", "1"],
+        ["check-system", "--draw", "4900", "--min-profit", "0", "--max-rows", "1"],
     )
     captured = capsys.readouterr()
 

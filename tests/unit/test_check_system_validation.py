@@ -11,7 +11,15 @@ from tests.cli_harness import run_main
     [
         *[
             (
-                ["--start-draw", "4900", "--min-profit", "0", "--rows", "1", *extra],
+                [
+                    "--start-draw",
+                    "4900",
+                    "--min-profit",
+                    "0",
+                    "--max-rows",
+                    "1",
+                    *extra,
+                ],
                 error,
             )
             for extra, error in [
@@ -23,7 +31,7 @@ from tests.cli_harness import run_main
             ]
         ],
         (
-            ["--min-profit", "0", "--rows", "1"],
+            ["--min-profit", "0", "--max-rows", "1"],
             "one of the arguments --draw --date --week --start-draw "
             "--start-date --start-week is required",
         ),
@@ -35,7 +43,7 @@ from tests.cli_harness import run_main
                 "2025-05-10",
                 "--min-profit",
                 "0",
-                "--rows",
+                "--max-rows",
                 "1",
             ],
             "argument --date: not allowed with argument --draw",
@@ -48,33 +56,43 @@ from tests.cli_harness import run_main
                 "2025.19",
                 "--min-profit",
                 "0",
-                "--rows",
+                "--max-rows",
                 "1",
             ],
             "argument --week: not allowed with argument --date",
         ),
-        (["--draw", "4900", "--rows", "1"], "--min-profit"),
-        (["--draw", "4900", "--min-profit", "0"], "--rows"),
+        (["--draw", "4900", "--max-rows", "1"], "--min-profit"),
+        (
+            ["--draw", "4900", "--min-profit", "0", "--rows", "1"],
+            "unrecognized arguments: --rows",
+        ),
         *[
             (
-                ["--draw", "4900", "--min-profit", value, "--rows", "1"],
+                ["--draw", "4900", "--min-profit", value, "--max-rows", "1"],
                 "argument --min-profit",
             )
             for value in ["invalid", "-1", "NaN", "sNaN", "Infinity", "-Infinity"]
         ],
         *[
             (
-                ["--draw", "4900", "--min-profit", "0", "--rows", value],
-                "argument --rows",
+                ["--draw", "4900", "--min-profit", "0", "--max-rows", value],
+                "argument --max-rows",
             )
             for value in ["invalid", "0", "-1", "1.5"]
         ],
+        *[
+            (
+                ["--draw", "4900", "--min-profit", "0", "--min-row-difference", value],
+                "argument --min-row-difference",
+            )
+            for value in ["invalid", "0", "-1", "14", "1.5"]
+        ],
         (
-            ["--draw", "4900", "--min-profit", "0", "--rows", "1", "--sig", "2"],
+            ["--draw", "4900", "--min-profit", "0", "--max-rows", "1", "--sig", "2"],
             "unrecognized arguments: --sig",
         ),
         (
-            ["--draw", "4900", "--min-profit", "0", "--rows", "1", "--sigma", "2"],
+            ["--draw", "4900", "--min-profit", "0", "--max-rows", "1", "--sigma", "2"],
             "unrecognized arguments: --sigma",
         ),
         (
@@ -83,7 +101,7 @@ from tests.cli_harness import run_main
                 "4900",
                 "--min-profit",
                 "0",
-                "--rows",
+                "--max-rows",
                 "1",
                 "--start-draw",
                 "4899",
@@ -96,16 +114,16 @@ from tests.cli_harness import run_main
                 "4900",
                 "--min-profit",
                 "0",
-                "--rows",
+                "--max-rows",
                 "1",
                 "--end-date",
                 "2025-05-10",
             ],
             "--end-date requires --start-draw",
         ),
-        (["--draw", "4900", "--min-prof", "0", "--rows", "1"], "--min-profit"),
+        (["--draw", "4900", "--min-prof", "0", "--max-rows", "1"], "--min-profit"),
         (
-            ["--draw", "4900", "--min-profit", "0", "--rows", "1", "--ro", "2"],
+            ["--draw", "4900", "--min-profit", "0", "--max-rows", "1", "--ro", "2"],
             "unrecognized arguments: --ro",
         ),
         (
@@ -114,7 +132,7 @@ from tests.cli_harness import run_main
                 "4900",
                 "--min-profit",
                 "0",
-                "--rows",
+                "--max-rows",
                 "1",
                 "--da",
                 "2025-05-10",
@@ -154,7 +172,7 @@ def test_check_system_rejects_malformed_end_date_before_lookup(capsys):
             "2025-02-31",
             "--min-profit",
             "0",
-            "--rows",
+            "--max-rows",
             "1",
         ],
     )

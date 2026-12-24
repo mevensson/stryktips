@@ -19,7 +19,7 @@ def test_forecast_weights_both_missed_outcomes_independently_of_history(
 
     run_main(
         dependencies,
-        ["check-system", "--draw", "1", "--min-profit", "0", "--rows", "1"],
+        ["check-system", "--draw", "1", "--min-profit", "0", "--max-rows", "1"],
     )
     output = capsys.readouterr().out
 

@@ -33,7 +33,7 @@ def test_period_result_request_failure_is_fatal_even_for_invalid_json(capsys):
     def failed_result(number: int) -> DrawResult:
         raise error
 
-    args = "check-system --start-draw 4900 --min-profit 0 --rows 1"
+    args = "check-system --start-draw 4900 --min-profit 0 --max-rows 1"
 
     status = run_main(
         replace(dependencies, fetch_draw_result=failed_result), args.split()
@@ -48,7 +48,7 @@ def test_period_start_after_latest_draw_has_no_pairs(capsys):
     dependencies = make_dependencies(
         {(2025, 5): [DatepickerEntry(date=today, draw_number=4900)]}, today=today
     )
-    args = "check-system --start-draw 4901 --min-profit 0 --rows 1"
+    args = "check-system --start-draw 4901 --min-profit 0 --max-rows 1"
 
     status = run_main(dependencies, args.split())
     captured = capsys.readouterr()
@@ -205,7 +205,7 @@ def test_check_system_period_reports_omissions_and_retains_available_pairs(capsy
             "2025-05-01",
             "--min-profit",
             "0",
-            "--rows",
+            "--max-rows",
             "1",
         ],
     )
