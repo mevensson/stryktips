@@ -13,15 +13,16 @@ import numpy as np
 import numpy.typing as npt
 
 from stryktips.models import Draw, Match
+from stryktips.neighborhood import neighborhood_offsets, neighborhood_results
 from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
 from stryktips.prize_model import tier_pool, tier_prize, uncapped_tier_prize
+from stryktips.row_difference import ranked_system_rows
 
 FloatArray = npt.NDArray[np.float64]
 type Picks = tuple[Fraction, ...]
 type MatchForecast = tuple[tuple[Fraction, Fraction], ...]
 
 _QUALIFICATION_TOLERANCE = 1e-12
-_MAX_NEIGHBOR_DIFFERENCE = 4
 
 
 @dataclass(frozen=True)
@@ -164,7 +165,7 @@ def _compare_priced_systems(
     pricing: _PricingAndRanking, public: list[Picks], sales: Decimal, count: int
 ) -> SystemComparison:
     masks, bounds = _payout_coverage(pricing, public, sales)
-    neighborhoods = _neighborhood_offsets(len(public))
+    neighborhoods = neighborhood_offsets(len(public), 3)
     weights = _result_weights(pricing.forecasts)
     greedy, greedy_covered = _greedy_rows(
         pricing.candidates.ordered,
@@ -253,7 +254,7 @@ def select_system(
         return None
     pricing, _ = _prepare_forecast(matches, draw.sales, minimum, None)
     rows = _construct_rows(
-        _ranked_system_rows(
+        ranked_system_rows(
             pricing.candidates.ordered, len(matches), max_rows, min_row_difference
         ),
         pricing.values,
@@ -262,64 +263,6 @@ def select_system(
         pricing.candidates.exact_profits,
     )
     return System(rows, len(pricing.candidates.ordered))
-
-
-def _ranked_system_rows(
-    ordered: npt.NDArray[np.intp],
-    match_count: int,
-    max_rows: int | None,
-    min_row_difference: int,
-) -> npt.NDArray[np.intp]:
-    if min_row_difference == 1:
-        return ordered[:max_rows]
-    if max_rows is not None and max_rows <= 0:
-        return ordered[:0]
-    if min_row_difference <= _MAX_NEIGHBOR_DIFFERENCE:
-        return _select_by_neighbors(ordered, match_count, max_rows, min_row_difference)
-    return _select_by_filtering(ordered, match_count, max_rows, min_row_difference)
-
-
-def _select_by_neighbors(  # noqa: PLR0915
-    ordered: npt.NDArray[np.intp],
-    match_count: int,
-    max_rows: int | None,
-    min_row_difference: int,
-) -> npt.NDArray[np.intp]:
-    offsets, distances = _neighborhood_offsets(match_count)
-    nearby = (offsets[distances < min_row_difference], distances)
-    forbidden = np.zeros(3**match_count, dtype=bool)
-    selected = []
-    for index in ordered:
-        if forbidden[index]:
-            continue
-        selected.append(index)
-        if max_rows is not None and len(selected) >= max_rows:
-            break
-        neighbors = _neighborhood_results(int(index), nearby, match_count)
-        forbidden[neighbors] = True
-    return np.asarray(selected, dtype=np.intp)
-
-
-def _select_by_filtering(  # noqa: PLR0915
-    ordered: npt.NDArray[np.intp],
-    match_count: int,
-    max_rows: int | None,
-    min_row_difference: int,
-) -> npt.NDArray[np.intp]:
-    remaining = ordered
-    selected = []
-    powers = 3 ** np.arange(match_count)
-    while len(remaining):
-        index = remaining[0]
-        selected.append(index)
-        if max_rows is not None and len(selected) >= max_rows:
-            break
-        remaining = remaining[1:]
-        distance = np.zeros(len(remaining), dtype=np.int8)
-        for power in powers:
-            distance += (remaining // power % 3) != (index // power % 3)
-        remaining = remaining[distance >= min_row_difference]
-    return np.asarray(selected, dtype=np.intp)
 
 
 def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
@@ -460,26 +403,12 @@ def _tier_hits(
     covered = [np.zeros(flat_probability.size, dtype=bool) for _ in range(tier_count)]
     counts = [0.0] * tier_count
     for row in rows:
-        results = _neighborhood_results(int(row), neighborhoods, probability.ndim)
+        results = neighborhood_results(int(row), neighborhoods[0], probability.ndim)
         for misses, tier_covered in enumerate(covered):
             tier_results = results[neighborhoods[1] == misses]
             tier_covered[tier_results] = True
             counts[misses] += float(np.sum(flat_probability[tier_results]))
     return covered, counts
-
-
-def _neighborhood_offsets(n: int) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]:
-    offsets = []
-    distances = []
-    for distance in range(min(3, n) + 1):
-        for axes in combinations(range(n), distance):
-            for choices in product((1, 2), repeat=distance):
-                digits = [0] * n
-                for axis, choice in zip(axes, choices, strict=True):
-                    digits[axis] = choice
-                offsets.append(digits)
-                distances.append(distance)
-    return np.asarray(offsets, dtype=np.intp), np.asarray(distances, dtype=np.intp)
 
 
 def _paying_results(
@@ -489,22 +418,12 @@ def _paying_results(
     n: int,
 ) -> npt.NDArray[np.intp]:
     distances = neighborhoods[1]
-    indices = _neighborhood_results(index, neighborhoods, n)
+    indices = neighborhood_results(index, neighborhoods[0], n)
     paying = np.zeros(len(indices), dtype=bool)
     for distance, mask in enumerate(masks):
         positions = distances == distance
         paying[positions] = mask[indices[positions]]
     return indices[paying]
-
-
-def _neighborhood_results(
-    index: int,
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    n: int,
-) -> npt.NDArray[np.intp]:
-    offsets, _ = neighborhoods
-    digits = np.asarray(np.unravel_index(index, (3,) * n))
-    return ((offsets + digits) % 3) @ (3 ** np.arange(n - 1, -1, -1))
 
 
 def _system_probability(
