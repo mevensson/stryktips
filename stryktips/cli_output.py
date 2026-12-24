@@ -21,7 +21,7 @@ TimerFactory = Callable[[float, Callable[[], None]], Timer]
 class CliOutput:
     """Coordinate delayed progress, diagnostics, and reports."""
 
-    def __init__(  # noqa: PLR0915
+    def __init__(
         self,
         diagnostic: Diagnostic,
         stream: TextIO,
@@ -38,13 +38,10 @@ class CliOutput:
         )
         self._lock = threading.Lock()
         self._timer = self._timer_factory(1.0, self._tick)
-        self._visible = False
-        self._closed = False
-        self._frame = 0
+        self._closed, self._frame = False, 0
         self._enabled = enabled
-        self._phase = "Draw lookup"
+        self._phase, self._rendered = "Draw lookup", ""
         self._counts: tuple[int, int] | None = None
-        self._rendered = ""
 
     def __enter__(self) -> "CliOutput":
         if self._enabled:
@@ -73,14 +70,14 @@ class CliOutput:
         with self._lock:
             self._phase = label
             self._counts = None
-            if self._visible:
+            if self._rendered:
                 self._render()
 
     def counts(self, completed: int, total: int) -> None:
         """Show measurable work for the current phase."""
         with self._lock:
             self._counts = (completed, total)
-            if self._visible:
+            if self._rendered:
                 self._render()
 
     def _tick(self) -> None:
@@ -92,7 +89,14 @@ class CliOutput:
             self._timer.daemon = True
             self._timer.start()
 
-    def _render(self) -> None:  # noqa: PLR0915
+    def _render(self) -> None:
+        line = self._progress_line()
+        if line != self._rendered:
+            self._stream.write(f"\r\x1b[2K{line}")
+            self._stream.flush()
+            self._rendered = line
+
+    def _progress_line(self) -> str:
         if self._counts is None:
             frames = "|/-\\"
             line = f"{frames[self._frame % len(frames)]} {self._phase}"
@@ -102,14 +106,10 @@ class CliOutput:
             filled = completed * 20 // total
             bar = "#" * filled + "-" * (20 - filled)
             line = f"{self._phase} [{bar}] {completed}/{total}"
-        if not self._visible or line != self._rendered:
-            self._stream.write(f"\r\x1b[2K{line}")
-            self._stream.flush()
-            self._visible = True
-            self._rendered = line
+        return line
 
     def _clear(self) -> None:
-        if self._visible:
+        if self._rendered:
             self._stream.write("\r\x1b[2K")
             self._stream.flush()
-            self._visible = False
+            self._rendered = ""
