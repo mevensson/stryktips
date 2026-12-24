@@ -8,6 +8,7 @@ from stryktips.models import Draw
 from stryktips.prediction_interval import prediction_interval
 from stryktips.prize_comparison import PrizeComparison
 from stryktips.selection_format import format_financials
+from stryktips.selection_settings import DEFAULT_MIN_ROW_DIFFERENCE
 from stryktips.system_financials import forecast_total, historical_total
 from stryktips.system_report import SettledSystem, TierReport, settle_system
 from stryktips.system_selection import (
@@ -113,12 +114,12 @@ class PeriodSystems:
     def __init__(
         self,
         minimum: Decimal,
-        count: int | None,
+        max_rows: int | None,
         collected: int,
-        min_row_difference: int = 3,
+        min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
     ) -> None:
         self.minimum = minimum
-        self.count = count
+        self.max_rows = max_rows
         self.collected = collected
         self.min_row_difference = min_row_difference
         self.sample = _Sample()
@@ -126,7 +127,7 @@ class PeriodSystems:
 
     def add(self, draw: Draw, prizes: PrizeComparison) -> None:
         forecast = forecast_system(
-            draw, self.minimum, self.count, self.min_row_difference
+            draw, self.minimum, self.max_rows, self.min_row_difference
         )
         if forecast is None:
             reason = "missing sales" if draw.sales is None else "missing Odds"
