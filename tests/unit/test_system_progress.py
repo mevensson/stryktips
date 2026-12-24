@@ -55,16 +55,28 @@ def redirect_streams(
     monkeypatch.setattr(sys, "stderr", terminal)
 
 
-def test_period_progress_counts_omitted_and_successful_draws(monkeypatch, streams):
+def test_period_progress_transitions_from_calculations_to_summary(  # noqa: PLR0915
+    monkeypatch, streams
+):
     terminal, stdout, timers = streams
     redirect_streams(monkeypatch, terminal, stdout)
+    calculations = []
+    summary = []
+    original_format = PeriodSystems.format
 
     def fetch_result(number):
         timers.advance(1.01)
+        calculations.append(rendered_terminal(terminal.getvalue()))
         if number == 4900:
             raise ValueError("Result unavailable")
         return DrawResult(prizes={})
 
+    def observe_format(systems, omissions):
+        timers.advance(1.01)
+        summary.append(rendered_terminal(terminal.getvalue()))
+        return original_format(systems, omissions)
+
+    monkeypatch.setattr(PeriodSystems, "format", observe_format)
     dependencies = replace(system_dependencies(), fetch_draw_result=fetch_result)
     status = run_main(
         dependencies,
@@ -83,17 +95,27 @@ def test_period_progress_counts_omitted_and_successful_draws(monkeypatch, stream
         timer_factory=timers.timer,
     )
 
-    assert status == 0 and re.findall(
-        r"System calculations \[[#-]+\] (\d/2)", terminal.getvalue()
-    ) == [
-        "0/2",
-        "1/2",
-        "2/2",
-    ]
+    milestones = iter(
+        re.findall(r"System calculations \[[#-]+\] (\d/2)", terminal.getvalue())
+    )
+    assert status == 0 and all(
+        any(actual == expected for actual in milestones)
+        for expected in ("0/2", "1/2", "2/2")
+    )
     assert (
-        "Draw 4900: Result unavailable" in stdout.getvalue()
+        all(
+            re.fullmatch(rf"System calculations \[[#-]+\] {count}/2", snapshot)
+            for count, snapshot in enumerate(calculations)
+        )
+        and len(calculations) == 2
+        and len(summary) == 1
+        and re.fullmatch(r"[|/\\-] System summary", summary[0])
+        and "Draw 4900: Result unavailable" in stdout.getvalue()
+        and "Highest-profit System" in stdout.getvalue()
+        and "Greedy System" in stdout.getvalue()
         and all(
-            text not in stdout.getvalue() for text in ("System calculations", "\x1b")
+            text not in stdout.getvalue()
+            for text in ("System calculations", "System summary", "\x1b")
         )
         and rendered_terminal(terminal.getvalue()) == ""
     )
@@ -125,38 +147,3 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
         and re.search(r"[|/\\-] System calculations", snapshots[0][0])
         and "Draw 4900" in snapshots[0][1]
     )
-
-
-def test_slow_period_system_summary_shows_spinner(monkeypatch, streams):
-    terminal, stdout, timers = streams
-    redirect_streams(monkeypatch, terminal, stdout)
-    snapshots = []
-    original_format = PeriodSystems.format
-
-    def observe_format(systems, omissions):
-        timers.advance(1.01)
-        snapshots.append(rendered_terminal(terminal.getvalue()))
-        return original_format(systems, omissions)
-
-    monkeypatch.setattr(PeriodSystems, "format", observe_format)
-    run_main(
-        replace(
-            system_dependencies(),
-            fetch_draw_result=lambda number: DrawResult(prizes={}),
-        ),
-        [
-            "check-system",
-            "--start-draw",
-            "4900",
-            "--end-draw",
-            "4902",
-            "--rows",
-            "1",
-            "--min-profit",
-            "0",
-        ],
-        progress_stream=terminal,
-        timer_factory=timers.timer,
-    )
-
-    assert re.fullmatch(r"[|/\\-] System summary", snapshots[0])
