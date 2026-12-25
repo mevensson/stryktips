@@ -69,6 +69,61 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):
     )
 
 
+def test_10_to_11_total_counts_outcomes_once_and_all_hitting_rows(capsys):
+    draw = _hit_report_draw(4900, 3, Odds(Decimal(21), Decimal(8), Decimal(8)))
+    draw = replace(
+        draw,
+        matches=[
+            replace(match, home_score=0, away_score=0 if i == 2 else 1)
+            if i in (2, 3)
+            else match
+            for i, match in enumerate(draw.matches, 1)
+        ],
+    )
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
+            draws={4900: draw},
+            today=date(2025, 5, 10),
+        ),
+        fetch_draw_result=lambda number: DrawResult(
+            {
+                tier: PublishedPrize(Decimal(5 if tier == 10 else 7), 1)
+                for tier in range(10, 14)
+            }
+        ),
+    )
+
+    exit_code = run_main(
+        dependencies,
+        (
+            "check-system --draw 4900 --min-profit 0 "
+            "--max-rows 2 --min-row-difference 3"
+        ).split(),
+    )
+    captured = capsys.readouterr()
+
+    # Selected Rows start 111 and XXX; the first ends X, the second ends 1.
+    # The Correct Row starts 1X2 and ends 1, so they hit 10 and 11.
+    # Enumerating the three uncertain Matches gives union probability
+    # .703648 and 1.022176 expected hits, counting overlapping hits twice.
+    # Historical gross is 5 + 7 kr, less the full 2 kr stake.
+    total = [
+        " ".join(line.split())
+        for line in captured.out.splitlines()
+        if line.startswith("10–11 ")
+    ]
+    assert (
+        exit_code,
+        captured.err,
+        [line.split()[:4] + line.split()[-1:] for line in total],
+    ) == (
+        0,
+        "",
+        [["10–11", "70.4%", "1.0", "2", "+10"]],
+    )
+
+
 def _hit_report_draw(number: int, uncertain_matches: int, odds: Odds) -> Draw:
     matches = [
         make_match(
