@@ -19,8 +19,11 @@ with a spinner for unknown totals or a bar for measurable work.
 
 The report shows the **Hit Probability** averaged across replayed Systems
 and sums expected and actual hitting Rows for each exact PrizeTier and for
-10–12 and 10–13. Each System has equal weight in the probability average.
-Rows count as hits even without a payment.
+the fixed 10–11, 10–12 and 10–13 totals. Each System has equal weight in the
+probability average. Within each Draw, a result counts once toward the Hit
+Probability for a total even if several Rows hit different PrizeTiers in
+that range. Every hitting Row counts toward the Row totals, even without
+a payment.
 
 The report summarizes Expected Profit from 10–12 across the **Correct Row
 Sample** with a minimum, arithmetic mean, maximum and count qualifying before
@@ -28,9 +31,11 @@ selection. Row Difference, the maximum System size and published prizes do not
 affect these figures.
 
 The report uses one **Financial Sample** for forecast and historical gross
-winnings across every exact PrizeTier and both total lines, 10–12 and 10–13.
+winnings across every exact PrizeTier and all three total lines.
 Forecast profit and actual profit each deduct the full matched stake from
 their respective gross winnings on each total line.
+The same report layout shows replay coverage, Financial Sample coverage and
+Correct Row statistics for a single Draw, a Period or an empty replay.
 
 Selection scans **Qualifying Rows** by descending **Expected Profit from 10–12** computed
 in floating point. Only equal computed profits use Match order (`1`, `X`, `2`)

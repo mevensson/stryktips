@@ -120,22 +120,25 @@ only 13 correct, the row can qualify and still contribute to the hit report.
 
 #### Reading the replay
 
-The heading gives the draw number or resolved period bounds. The report
-shows the selection settings, replayed systems out of the draws considered,
-skips by reason, selected rows and total stake. An empty sample keeps the
-same table and uses `-` for unavailable measurements. A draw reported as
-not found counts once as skipped, even if it appeared in several monthly listings.
+The heading gives the draw number or resolved period bounds alongside the
+selection settings. Above the table, the report shows replayed systems out
+of the draws considered, skips by reason, selected rows and total stake,
+financial coverage, and Correct Row statistics. The table aligns numbers
+in columns, groups thousands with spaces, and labels monetary amounts in
+kr. An empty replay keeps the same layout and uses `-` for unavailable
+measurements. A draw reported as not found counts once as skipped, even if
+it appeared in several monthly listings.
 
 | Column | Meaning |
 | --- | --- |
-| Correct | Exactly 10, 11, 12 or 13 correct, or the inclusive ranges 10–12 and 10–13. |
+| Correct | Exactly 10, 11, 12 or 13 correct, or the inclusive ranges 10–11, 10–12 and 10–13. |
 | Hit % | Average probability that a system hits the tier or range at least once. Each system has equal weight regardless of size. Within a tier or range, each possible result counts once even if several rows hit. |
 | Expected Rows | Sum of all hitting rows weighted by the probability of their results. |
 | Actual Rows | Number of hitting rows in the replay. Three hits in one draw count as three rows. |
 | Forecast | Probability-weighted gross winnings in kr. |
 | Historical | Published prize per hitting row, summed in kr. Two hits at 136 kr contribute 272 kr. An asterisk marks the sole-winner exception below. |
-| Forecast profit | Forecast gross winnings less the full matched stake, shown on both total lines. |
-| Actual profit | Replay winnings less the full matched stake, shown on both total lines. An asterisk carries through from the Historical amount. |
+| Forecast profit | Forecast gross winnings less the full matched stake, shown on each total line. |
+| Actual profit | Replay winnings less the full matched stake, shown on each total line. An asterisk carries through from the Historical amount. |
 
 Unpaid hits count in all three hit columns. Hit % and Expected Rows are
 rounded to one decimal after aggregation. On Draw 4900 the first example
@@ -146,24 +149,23 @@ For example, the 100-row replay shows the settings, Correct Row statistics,
 hit statistics, and financial comparison together:
 
 ```text
-Draw 4900
-Minimum profit: 0.50 kr
-Minimum Row Difference: 3
-Maximum Rows: 100
-Systems: 1 / 1 Draws
-Skipped Draws: 0
-Selected Rows: 100; total stake: 100 kr
-Correct Row Expected Profit from 10–12 (kr): min -0.53; mean -0.53; max -0.53
-Correct Rows qualifying: 0 / 1
-Financial Systems: 1 / 1; matched stake: 100 kr
-Estimated sole-winner prizes: 0
-Correct Hit % Expected Rows Actual Rows Forecast Historical Forecast profit Actual profit
-10 2.2% 0.0 0 37 0 - -
-11 0.3% 0.0 0 41 0 - -
-12 0.0% 0.0 0 122 0 - -
-13 0.0% 0.0 0 33 0 - -
-10–12 2.3% 0.0 0 200 0 +100 -100
-10–13 2.3% 0.0 0 232 0 +132 -100
+Draw 4900  |  Min profit 0.50 kr  |  Min Row Difference 3  |  Max Rows 100
+
+Systems    1 of 1 Draws  |  100 Rows  |  Stake 100 kr
+Skipped    0 Draws
+Finances   1 of 1 Systems  |  Stake 100 kr  |  0 estimated prizes
+
+Correct Row profit (10–12)   Min -0.53 kr   Mean -0.53 kr   Max -0.53 kr   Qualified 0/1
+
+Correct   Hit %   Expected Rows   Actual Rows   Forecast   Historical   Forecast profit   Actual profit
+     10    2.2%             0.0             0      37 kr         0 kr                 -               -
+     11    0.3%             0.0             0      41 kr         0 kr                 -               -
+     12    0.0%             0.0             0     122 kr         0 kr                 -               -
+     13    0.0%             0.0             0      33 kr         0 kr                 -               -
+-------------------------------------------------------------------------------------------------------
+  10–11    2.3%             0.0             0      78 kr         0 kr            -22 kr         -100 kr
+  10–12    2.3%             0.0             0     200 kr         0 kr           +100 kr         -100 kr
+  10–13    2.3%             0.0             0     232 kr         0 kr           +132 kr         -100 kr
 ```
 
 #### Comparing systems across a period
@@ -184,7 +186,7 @@ The Correct Row matches the Draw's 13 settled results. Each Draw with a
 computable Correct Row Expected Profit from 10–12 contributes one estimate,
 including negative estimates and Draws with no Qualifying Rows or no published
 winners. The report displays the minimum, arithmetic mean and maximum in kr
-to two decimals after aggregation. An empty sample shows dashes and `0 / 0`.
+to two decimals after aggregation. An empty sample shows dashes and `Qualified 0/0`.
 
 The qualification count uses the unrounded estimate: it must be strictly
 positive and at least `--min-profit`. The denominator is the number of
@@ -196,12 +198,14 @@ sample. `--max-rows` and `--min-row-difference` affect selection only.
 All financial columns use the same systems and matched stake. A system
 qualifies for this financial sample only when both forecast and replay
 winnings are known for all four tiers, using the sole-winner estimate if
-applicable. The **Financial Systems** line shows the number in this sample
+applicable. The **Finances** line shows the number in this sample
 out of all replayed systems and their matched stake.
-The **10–12** total leaves out the top prize; **10–13** includes it. Each
-signed profit deducts the full matched stake once. Amounts are aggregated
-before rounding to whole kr, so displayed tier amounts can add up to a
-different figure from a displayed total.
+
+The **10–11** total shows the two lowest tiers; **10–12** adds the 12-correct
+tier, and **10–13** also includes the top prize. Each signed profit deducts
+the full matched stake once. Amounts are aggregated before rounding to
+whole kr, so displayed tier amounts can add up to a different figure from
+a displayed total.
 
 The report lists unresolved amounts by draw, tier and reason. Each affected
 system and its stake are excluded from the entire financial sample, while
@@ -226,26 +230,35 @@ The report counts available estimates and gives one note per estimate, even
 if another unknown amount excludes that system from the financial sample.
 An asterisk marks only figures that include an estimate.
 
-For example, consider 10 draws with 9 replayed systems and 870 kr of
+In this illustrative period, 9 systems were replayed with 870 kr of
 matched stake. Three of the 10 Correct Rows qualified, and one selected row
-hit 13 with zero published winners. Sales of 20,000,000 kr give an
-estimated 5,200,000 kr payout. With 544 kr of published lower-tier winnings,
-the financial columns show:
+hit 13 with zero published winners:
 
 ```text
-Financial Systems: 9 / 9; matched stake: 870 kr
-Estimated sole-winner prizes: 1
-Correct   Forecast   Historical   Forecast profit   Actual profit
-13             280     5200000*                 -               -
-10–12         1020          544              +150            -326
-10–13         1300     5200544*              +430       +5199674*
+Period 4900–4909  |  Min profit 0.50 kr  |  Min Row Difference 3  |  Max Rows 100
+
+Systems    9 of 10 Draws  |  870 Rows  |  Stake 870 kr
+Skipped    1 Draw  |  no qualifying Rows: 1
+Finances   9 of 9 Systems  |  Stake 870 kr  |  1 estimated prize
+
+Correct Row profit (10–12)   Min -0.82 kr   Mean +0.16 kr   Max +1.24 kr   Qualified 3/10
+
+Correct   Hit %   Expected Rows   Actual Rows   Forecast      Historical   Forecast profit    Actual profit
+     10   29.8%             3.4             4     460 kr          544 kr                 -                -
+     11    8.7%             0.9             0     340 kr            0 kr                 -                -
+     12    2.1%             0.2             0     220 kr            0 kr                 -                -
+     13    0.1%             0.0             1     280 kr   5 200 000 kr*                 -                -
+-----------------------------------------------------------------------------------------------------------
+  10–11   35.1%             4.3             4     800 kr          544 kr            -70 kr          -326 kr
+  10–12   36.2%             4.5             4   1 020 kr          544 kr           +150 kr          -326 kr
+  10–13   36.3%             4.5             5   1 300 kr   5 200 544 kr*           +430 kr   +5 199 674 kr*
+
+* Draw 4907: zero published 13-correct winners; sales 20 000 000 kr × 65% × 40% = 5 200 000 kr estimated sole-winner prize. Excludes jackpot, guarantee and redistribution.
 ```
 
-The note identifies the draw and explains the calculation and its limits:
-
-```text
-* Draw 4900: zero published 13-correct winners; sales 20,000,000 kr × 65% × 40% = 5,200,000 kr estimated sole-winner prize. Excludes jackpot, guarantee and redistribution.
-```
+The historical 10–11 and 10–12 totals both show a 326 kr loss. The 10–13
+profit depends on the estimated top prize. All three totals deduct the
+same 870 kr stake.
 
 ### `check-odds`
 
