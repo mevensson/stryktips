@@ -161,7 +161,7 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
         parts[0]: parts
         for line in lines
         if (parts := line.split())
-        and parts[0] in {"10", "11", "12", "13", "10–12", "10–13"}
+        and parts[0] in {"10", "11", "12", "13", "10–11", "10–12", "10–13"}
     }
     marked = [
         (tier, index)
@@ -175,7 +175,7 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
         captured.err,
         "Financial Systems: 1 / 1; matched stake: 870 kr" in lines,
         "Estimated sole-winner prizes: 1" in lines,
-        [table[tier][-4:] for tier in ("13", "10–12", "10–13")],
+        [table[tier][-4:] for tier in ("13", "10–11", "10–12", "10–13")],
         marked,
         note,
     ) == (
@@ -185,6 +185,7 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
         True,
         [
             ["280", "5200000*", "-", "-"],
+            ["300", "0", "-570", "-870"],
             ["1020", "544", "+150", "-326"],
             ["1300", "5200544*", "+430", "+5199674*"],
         ],
