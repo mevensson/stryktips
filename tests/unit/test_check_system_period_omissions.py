@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from requests.exceptions import JSONDecodeError
 
+from stryktips.api import DrawNotFoundError
 from stryktips.models import (
     DatepickerEntry,
     Draw,
@@ -15,6 +16,61 @@ from stryktips.models import (
 )
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
+
+
+def test_missing_resolved_draw_has_same_compact_report_for_draw_and_period(capsys):  # noqa: PLR0915 - compare complete CLI journeys
+    today = date(2025, 5, 10)
+    dependencies = make_dependencies(
+        {(2025, 5): [DatepickerEntry(date=today, draw_number=4900)]}, today=today
+    )
+
+    def missing_draw(number: int) -> Draw:
+        raise DrawNotFoundError(f"Draw {number} not found")
+
+    dependencies = replace(dependencies, fetch_draw=missing_draw)
+    common = "--min-profit 0 --max-rows 1"
+
+    draw_status = run_main(dependencies, f"check-system --draw 4900 {common}".split())
+    draw_output = capsys.readouterr()
+    period_status = run_main(
+        dependencies,
+        f"check-system --start-draw 4900 --end-draw 4900 {common}".split(),
+    )
+    period_output = capsys.readouterr()
+
+    draw_lines = draw_output.out.splitlines()
+    period_lines = period_output.out.splitlines()
+    hit_lines = [
+        " ".join(line.split())
+        for line in period_lines
+        if line.strip().startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
+    ]
+    assert (
+        draw_status,
+        period_status,
+        draw_output.err,
+        period_output.err,
+        draw_lines[1:] == period_lines[1:],
+        "Systems: 0 / 1 Draws" in period_output.out,
+        "Skipped Draws: 1 (not found: 1)" in period_output.out,
+        hit_lines,
+    ) == (
+        0,
+        0,
+        "",
+        "",
+        True,
+        True,
+        True,
+        [
+            "10 - - -",
+            "11 - - -",
+            "12 - - -",
+            "13 - - -",
+            "10–12 - - -",
+            "10–13 - - -",
+        ],
+    )
 
 
 def test_period_result_request_failure_is_fatal_even_for_invalid_json(capsys):
