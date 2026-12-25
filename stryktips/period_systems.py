@@ -83,7 +83,7 @@ class _Sample:
     ranges: dict[int, _Tier] = field(default_factory=lambda: {12: _Tier(), 13: _Tier()})
     rows: int = 0
 
-    def add(  # noqa: PLR0913, PLR0915
+    def add(  # noqa: PLR0913
         self,
         report: SettledSystem,
         prizes: PrizeComparison,
