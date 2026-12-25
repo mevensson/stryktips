@@ -72,6 +72,29 @@ class _FinancialSample:
         ), historical
 
 
+@dataclass(frozen=True)
+class CorrectRowObservation:
+    profit: Fraction
+    qualifies: bool
+
+
+@dataclass
+class _CorrectRowSample:
+    count: int = 0
+    qualifying: int = 0
+    total: Fraction = Fraction(0)
+    minimum: Fraction | None = None
+    maximum: Fraction | None = None
+
+    def add(self, observation: CorrectRowObservation) -> None:
+        profit = observation.profit
+        self.count += 1
+        self.qualifying += int(observation.qualifies)
+        self.total += profit
+        self.minimum = profit if self.minimum is None else min(self.minimum, profit)
+        self.maximum = profit if self.maximum is None else max(self.maximum, profit)
+
+
 @dataclass
 class _Tier:
     rows_expected: float = 0.0
@@ -139,7 +162,7 @@ class PeriodSystems:
         self.sample = _Sample()
         self.skipped: list[str] = []
         self.reasons: Counter[str] = Counter()
-        self.correct_rows: list[CorrectRowObservation] = []
+        self.correct_rows = _CorrectRowSample()
 
     def skip(self, reason: str, detail: str = "") -> None:
         self.reasons[reason] += 1
@@ -161,7 +184,7 @@ class PeriodSystems:
             self.skip(reason)
             return
         if observation is not None:
-            self.correct_rows.append(observation)
+            self.correct_rows.add(observation)
         if not forecast.system.rows:
             self.skip("no qualifying Rows")
             return
@@ -198,27 +221,21 @@ class PeriodSystems:
         )
 
     def _format_correct_rows(self) -> list[str]:
-        profits = [observation.profit for observation in self.correct_rows]
-        if profits:
+        sample = self.correct_rows
+        if sample.count:
+            assert sample.minimum is not None and sample.maximum is not None  # noqa: S101  # pragma: no branch
             values = (
-                f"{min(profits):.2f}",
-                f"{sum(profits, Fraction(0)) / len(profits):.2f}",
-                f"{max(profits):.2f}",
+                f"{sample.minimum:.2f}",
+                f"{sample.total / sample.count:.2f}",
+                f"{sample.maximum:.2f}",
             )
         else:
             values = ("-", "-", "-")
-        qualifying = sum(observation.qualifies for observation in self.correct_rows)
         return [
             "Correct Row Expected Profit from 10–12 (kr): "
             f"min {values[0]}; mean {values[1]}; max {values[2]}",
-            f"Correct Rows qualifying: {qualifying} / {len(profits)}",
+            f"Correct Rows qualifying: {sample.qualifying} / {sample.count}",
         ]
-
-
-@dataclass(frozen=True)
-class CorrectRowObservation:
-    profit: Fraction
-    qualifies: bool
 
 
 def replay_draw(
