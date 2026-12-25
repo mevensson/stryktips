@@ -97,6 +97,7 @@ class SystemForecast:
     tier_forecasts: tuple[TierForecast, ...]
     payout_probability: Fraction
     exact: ExactForecast
+    range_probabilities: tuple[Fraction, Fraction] = (Fraction(0), Fraction(0))
 
 
 @dataclass(frozen=True)
@@ -167,6 +168,10 @@ def forecast_system(
             )
         ),
         ExactForecast(tuple(int(i) for i in rows), pricing.forecasts, draw.sales),
+        (
+            weights.mass(np.flatnonzero(np.logical_or.reduce(covered[1:]))),
+            weights.mass(np.flatnonzero(np.logical_or.reduce(covered))),
+        ),
     )
 
 

@@ -31,10 +31,8 @@ from stryktips.dependencies import (
 from stryktips.display import format_header, format_matches
 from stryktips.models import DatepickerEntry, Draw
 from stryktips.months import MAX_SCAN_MONTHS
-from stryktips.period_prizes import aggregate_period_prizes
 from stryktips.period_systems import PeriodSystems
-from stryktips.prize_comparison import compare_prizes
-from stryktips.prize_display import format_period_comparison, format_prize_comparison
+from stryktips.prize_comparison import InvalidResult, compare_prizes
 from stryktips.report import format_aggregate_report
 from stryktips.resolution import (
     DrawByDate,
@@ -45,7 +43,6 @@ from stryktips.resolution import (
     resolve_end,
 )
 from stryktips.resolver import DrawNotFound
-from stryktips.selection_format import format_system_forecast
 from stryktips.selection_settings import (
     DEFAULT_MAX_ROWS,
     DEFAULT_MIN_ROW_DIFFERENCE,
@@ -53,8 +50,6 @@ from stryktips.selection_settings import (
     validate_min_row_difference,
     validate_minimum,
 )
-from stryktips.system_report import build_system_report, classify_forecast
-from stryktips.system_selection import forecast_system
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
@@ -439,31 +434,63 @@ def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> in
     return 0
 
 
-def _compare_period_systems(
+def _compare_period_systems(  # noqa: PLR0915
     args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
 ) -> None:
     missing: set[int] = set()
-    draws = _prepare_report(
-        _required_selector(args.start_draw, args.start_date, args.start_week),
-        _selector(args.end_draw, args.end_date, args.end_week),
-        _track_missing_draws(dependencies, missing),
-        output,
-        reuse_resolution_months=True,
+    resolution_dependencies = _cache_months(dependencies)
+    start_selector = _required_selector(
+        args.start_draw, args.start_date, args.start_week
     )
+    end_selector = _selector(args.end_draw, args.end_date, args.end_week)
+    start = resolve_draw(start_selector, resolution_dependencies)
+    end = resolve_end(end_selector, resolution_dependencies)
+    if start > end and end_selector is not None:
+        raise ValueError(
+            f"--start bound resolved to draw {start}, which must not be"
+            f" greater than --end bound (draw {end})"
+        )
+    draws = []
+    if start <= end:
+        output.phase("Period collection")
+        draws = collect_period(
+            start, end, _track_missing_draws(dependencies, missing), output.counts
+        )
     systems = PeriodSystems(
         args.min_profit,
         args.max_rows,
         len(draws) + len(missing),
         args.min_row_difference,
     )
-    period = aggregate_period_prizes(
-        _count_system_draws(draws, output),
-        dependencies.fetch_draw_result,
-        on_comparison=systems.add,
+    for draw in _count_system_draws(draws, output):
+        _add_system(draw, systems, dependencies)
+    output.report(
+        systems.format(
+            tuple(f"Draw {n}: not found" for n in sorted(missing)),
+            f"Period {start}–{end}",
+        )
     )
-    output.report(format_period_comparison(period))
-    omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
-    output.report(systems.format(omissions))
+
+
+def _add_system(draw: Draw, systems: PeriodSystems, dependencies: Dependencies) -> None:  # noqa: PLR0915
+    try:
+        result = dependencies.fetch_draw_result(draw.draw_number)
+    except RequestException:
+        raise
+    except ValueError as error:
+        text = str(error)
+        prefix = f"Draw {draw.draw_number}"
+        systems.skip(
+            "result unavailable",
+            text if text.startswith(prefix) else f"{prefix}: {text}",
+        )
+        return
+    try:
+        comparison = compare_prizes(draw, result)
+    except InvalidResult as error:
+        systems.skip(error.reason, str(error))
+        return
+    systems.add(draw, comparison)
 
 
 def _count_system_draws(draws: list[Draw], output: CliOutput) -> Iterator[Draw]:
@@ -507,19 +534,10 @@ def _compare_draw_prizes(
         _required_selector(args.draw, args.date, args.week), dependencies
     )
     draw = dependencies.fetch_draw(number)
-    comparison = compare_prizes(draw, dependencies.fetch_draw_result(number))
-    output.report(format_prize_comparison(comparison))
-    output.phase("System calculations")
-    forecast = classify_forecast(
-        forecast_system(draw, args.min_profit, args.max_rows, args.min_row_difference)
-    )
-    if forecast == "no qualifying Rows":
-        output.report("System skipped: no qualifying Rows")
-        return
-    report = (
-        None if forecast == "unavailable" else build_system_report(forecast, comparison)
-    )
-    output.report(format_system_forecast(report))
+    systems = PeriodSystems(args.min_profit, args.max_rows, 1, args.min_row_difference)
+    for item in _count_system_draws([draw], output):
+        _add_system(item, systems, dependencies)
+    output.report(systems.format((), f"Draw {number}"))
 
 
 def _run_report(

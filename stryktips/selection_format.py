@@ -4,81 +4,12 @@ from decimal import Decimal
 from fractions import Fraction
 
 from stryktips.system_financials import FinancialFigures
-from stryktips.system_report import SystemReport, TierReport
-
-
-def format_system_forecast(report: SystemReport | None) -> str:
-    if report is None:
-        return "System unavailable: missing usable Odds or sales."
-    return "\n".join(
-        (
-            "System",
-            f"System Payout Probability: {report.payout_probability:.2%}",
-            _format_report(report),
-        )
-    )
-
-
-def _format_report(report: SystemReport) -> str:
-    headers = (
-        "",
-        "Hit probability",
-        "Expected Rows",
-        "Actual Rows",
-        "Expected gross",
-        "Actual gross",
-    )
-    rows = [_tier_row(tier) for tier in report.tiers]
-    widths = [max(len(value) for value in column) for column in zip(headers, *rows)]
-    lines = [_format_row(headers, widths), *(_format_row(row, widths) for row in rows)]
-    paid = report.settlement.paid
-    lines.append(f"Any payment: {'N/A' if paid is None else 'yes' if paid else 'no'}")
-    financials = report.financials
-    lines.extend(
-        [
-            format_financials(
-                "Forecast 10–13", financials.forecast_10_13, financials.cost
-            ),
-            format_financials(
-                "Forecast 10–12", financials.forecast_10_12, financials.cost
-            ),
-            format_financials(
-                "Historical 10–13", financials.historical_10_13, financials.cost
-            ),
-            format_financials(
-                "Historical 10–12", financials.historical_10_12, financials.cost
-            ),
-            "Historical prizes assume unchanged payouts; "
-            "an additional winner could change the split.",
-        ]
-    )
-    return "\n".join(f"  {line}" for line in lines)
-
-
-def _tier_row(tier: TierReport) -> tuple[str, ...]:
-    forecast = tier.forecast
-    return (
-        f"{forecast.correct} correct",
-        f"{forecast.hit_probability:.6%}",
-        f"{forecast.expected_rows:.6f}",
-        str(len(tier.picks)),
-        _money(forecast.gross),
-        _money(tier.gross),
-    )
-
-
-def _format_row(row: tuple[str, ...], widths: list[int]) -> str:
-    return " ".join(
-        [row[0].ljust(widths[0])]
-        + [value.rjust(width) for value, width in zip(row[1:], widths[1:])]
-    )
 
 
 def format_financials(label: str, figures: FinancialFigures, cost: Decimal) -> str:
-    rate = "N/A" if figures.return_on_cost is None else f"{figures.return_on_cost:.2%}"
     return (
-        f"{label}: gross {_money(figures.gross)}, cost {_money(cost)}, "
-        f"net {_money(figures.net)}, return {rate}"
+        f"{label}: gross {_money(figures.gross)}, cost {cost:.0f} kr, "
+        f"net {_money(figures.net)}"
     )
 
 

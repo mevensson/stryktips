@@ -19,6 +19,14 @@ _MATCH_COUNT = 13
 _PERCENT = 100
 
 
+class InvalidResult(ValueError):
+    """A Draw cannot be replayed against its result."""
+
+    def __init__(self, message: str, reason: str = "invalid result") -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class TierComparison:
     correct: int
@@ -62,7 +70,7 @@ def _tier_comparisons(
 
 def _eligible_matches(draw: Draw, result: DrawResult) -> list[Match]:
     if len(draw.matches) != _MATCH_COUNT:
-        raise ValueError(
+        raise InvalidResult(
             f"Draw {draw.draw_number} requires {_MATCH_COUNT} Matches; "
             f"found {len(draw.matches)}"
         )
@@ -70,13 +78,13 @@ def _eligible_matches(draw: Draw, result: DrawResult) -> list[Match]:
     seen: set[int] = set()
     for match in matches:
         if match.event_number in seen:
-            raise ValueError(
+            raise InvalidResult(
                 f"Draw {draw.draw_number} has duplicate Match {match.event_number}"
             )
         seen.add(match.event_number)
     for match in matches:
         if match.event_number in result.lottery_event_numbers:
-            raise ValueError(
+            raise InvalidResult(
                 f"Draw {draw.draw_number} Match {match.event_number} "
                 "was decided by lottery"
             )
@@ -87,15 +95,17 @@ def _realized_share(draw_number: int, match: Match) -> tuple[MatchOutcome, Fract
     location = f"Draw {draw_number} Match {match.event_number}"
     outcome = match_outcome(match.home_score, match.away_score)
     if outcome is None:
-        raise ValueError(f"{location} is unplayed")
+        raise InvalidResult(f"{location} is unplayed", "unplayed Match")
     if match.svenska_folket is None:
-        raise ValueError(f"{location} is missing public shares")
+        raise InvalidResult(
+            f"{location} is missing public shares", "missing public shares"
+        )
     shares = match.svenska_folket
     if any(
         not value.is_finite() or not 0 <= value <= _PERCENT
         for value in (shares.one, shares.x, shares.two)
     ):
-        raise ValueError(f"{location} has invalid public percentages")
+        raise InvalidResult(f"{location} has invalid public percentages")
     share = {
         MatchOutcome.HOME: shares.one,
         MatchOutcome.DRAW: shares.x,

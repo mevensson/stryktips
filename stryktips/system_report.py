@@ -2,11 +2,9 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
-from fractions import Fraction
 from typing import Literal
 
 from stryktips.prize_comparison import PrizeComparison
-from stryktips.system_financials import FinancialSummary, summarize_financials
 from stryktips.system_replay import SystemSettlement, replay_system
 from stryktips.system_selection import SystemForecast, TierForecast
 
@@ -24,12 +22,6 @@ class SettledSystem:
     settlement: SystemSettlement
 
 
-@dataclass(frozen=True)
-class SystemReport(SettledSystem):
-    financials: FinancialSummary
-    payout_probability: Fraction
-
-
 def classify_forecast(
     forecast: SystemForecast | None,
 ) -> SystemForecast | Literal["unavailable", "no qualifying Rows"]:
@@ -39,19 +31,6 @@ def classify_forecast(
     if not forecast.system.rows:
         return "no qualifying Rows"
     return forecast
-
-
-def build_system_report(
-    forecast: SystemForecast, comparison: PrizeComparison
-) -> SystemReport:
-    """Replay selected Rows and combine their forecasts and financial summaries."""
-    settled = settle_system(forecast, comparison)
-    return SystemReport(
-        settled.tiers,
-        settled.settlement,
-        summarize_financials(forecast, settled.settlement),
-        forecast.payout_probability,
-    )
 
 
 def settle_system(
