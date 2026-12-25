@@ -27,7 +27,7 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):  # noqa: PL
             make_match(
                 event_number=i,
                 odds=(
-                    Odds(Decimal(5), Decimal("2.5"), Decimal("2.5"))
+                    Odds(Decimal(21), Decimal(8), Decimal(8))
                     if number == 4900
                     else Odds(Decimal(10), Decimal("1.25"), Decimal(10))
                 ),
@@ -64,7 +64,8 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):  # noqa: PL
     )
     captured = capsys.readouterr()
 
-    # 4900 selects XX and 22; 4901 selects X. Each other Match is certain.
+    # 4900 selects XX and 22 (.16/.42/.42 per uncertain Match);
+    # 4901 selects X (.1/.8/.1). Each other Match is certain.
     # In 4900, X2 and 2X each hit 12 twice but contribute once to its
     # 12-hit union. Both Rows actually hit 11, while 4901 hits 12.
     # All published prizes are zero, so none of these hits are payments.
@@ -81,10 +82,10 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):  # noqa: PL
         [
             header,
             "10 0.0% 0.0 0",
-            "11 18.0% 0.4 2",
-            "12 42.0% 1.2 1",
-            "13 56.0% 1.1 0",
-            "10–12 60.0% 1.6 3",
-            "10–13 100.0% 2.7 3",
+            "11 32.4% 0.7 2",
+            "12 41.1% 1.2 1",
+            "13 57.6% 1.2 0",
+            "10–12 60.0% 1.8 3",
+            "10–13 100.0% 3.0 3",
         ],
     )
