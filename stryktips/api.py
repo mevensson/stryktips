@@ -12,6 +12,7 @@ from stryktips.models import (
     Draw,
     DrawResult,
     Match,
+    MatchOutcome,
     Odds,
     PublishedPrize,
     SvenskaFolket,
@@ -23,6 +24,7 @@ _NOT_FOUND = 404
 _MIN_PARTICIPANTS = 2
 _API_DRAWS = "https://api.spela.svenskaspel.se/draw/1/stryktipset/draws"
 _API_DATEPICKER = "https://api.spela.svenskaspel.se/draw/1/results/datepicker"
+_MATCH_OUTCOMES = {outcome.value: outcome for outcome in MatchOutcome}
 
 
 class DrawNotFoundError(requests.RequestException):
@@ -50,6 +52,11 @@ def fetch_draw_result(draw_number: int) -> DrawResult:
     data = response.json().get("result")
     if data is None:
         raise ValueError(f"Result for Draw {draw_number} is unavailable")
+    lottery_picks = {
+        event["eventNumber"]: _MATCH_OUTCOMES.get(event.get("outcome"))
+        for event in data.get("events") or []
+        if event.get("cancelled")
+    }
     return DrawResult(
         prizes={
             13 - tier["winDiv"]: PublishedPrize(
@@ -58,11 +65,8 @@ def fetch_draw_result(draw_number: int) -> DrawResult:
             )
             for tier in data.get("distribution") or []
         },
-        lottery_event_numbers=frozenset(
-            event["eventNumber"]
-            for event in data.get("events") or []
-            if event.get("cancelled")
-        ),
+        lottery_event_numbers=frozenset(lottery_picks),
+        lottery_picks=lottery_picks,
     )
 
 
