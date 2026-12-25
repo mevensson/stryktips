@@ -4,6 +4,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from fractions import Fraction
 from io import StringIO
 from itertools import islice, product
 
@@ -11,6 +12,7 @@ import pytest
 
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, DrawResult, PublishedPrize
+from stryktips.system_report import settle_system
 from stryktips.system_selection import (
     ExactForecast,
     System,
@@ -129,27 +131,27 @@ def sole_winner_dependencies(monkeypatch, period_gross_dependencies):
     forecast = SystemForecast(
         System(rows, len(rows)),
         tuple(
-            TierForecast(tier, 0, 0, gross)
+            TierForecast(tier, 0.01, 0.01, gross)
             for tier, gross in zip(range(10, 14), (100, 200, 720, 280), strict=True)
         ),
         ExactForecast((), [], Decimal(20_000_000)),
+        (Fraction(3, 100), Fraction(4, 100)),
     )
 
-    class Pricing:
-        def exact_profit(self, row):
-            return None
+    def replay(draw, prizes, minimum, max_rows, min_row_difference):
+        assert min_row_difference == 1
+        return None, forecast, settle_system(forecast, prizes, draw.sales)
 
-        def forecast(self, minimum, max_rows, min_row_difference):
-            return forecast
-
-    monkeypatch.setattr("stryktips.period_systems.price_draw", lambda draw: Pricing())
+    monkeypatch.setattr("stryktips.period_systems.replay_draw", replay)
     return dependencies
 
 
 def test_zero_published_13_winners_are_estimated_in_financial_report(
     capsys, sole_winner_dependencies
 ):
-    args = "check-system --draw 4900 --min-profit 0 --max-rows 870"
+    args = (
+        "check-system --draw 4900 --min-profit 0 --max-rows 870 --min-row-difference 1"
+    )
 
     exit_code = run_main(sole_winner_dependencies, args.split())
     captured = capsys.readouterr()
@@ -175,22 +177,7 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
         "Estimated sole-winner prizes: 1" in lines,
         [table[tier][-4:] for tier in ("13", "10–12", "10–13")],
         marked,
-        all(
-            word in note
-            for word in (
-                "draw",
-                "4900",
-                "zero",
-                "winners",
-                "20,000,000",
-                "65%",
-                "40%",
-                "5,200,000",
-                "jackpot",
-                "guarantee",
-                "redistribution",
-            )
-        ),
+        note,
     ) == (
         0,
         "",
@@ -202,8 +189,29 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
             ["1300", "5200544*", "+430", "+5199674*"],
         ],
         [("13", 5), ("10–13", 5), ("10–13", 7)],
-        True,
+        "* draw 4900: zero published 13-correct winners; sales 20,000,000 kr × "
+        "65% × 40% = 5,200,000 kr estimated sole-winner prize. "
+        "excludes jackpot, guarantee and redistribution.",
     )
+
+
+def test_real_selection_estimates_zero_winner_top_prize(capsys):
+    dependencies = replace(
+        symmetric_dependencies(),
+        fetch_draw_result=lambda number: DrawResult(
+            {13: PublishedPrize(Decimal(0), 0)}
+        ),
+    )
+
+    exit_code = run_main(
+        dependencies, "check-system --draw 4900 --min-profit 2 --max-rows 1".split()
+    )
+    captured = capsys.readouterr()
+
+    top = next(
+        line.split() for line in captured.out.splitlines() if line.startswith("13 ")
+    )
+    assert (exit_code, captured.err, top[3], top[5]) == (0, "", "1", "260000000*")
 
 
 @pytest.mark.parametrize(

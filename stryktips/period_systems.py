@@ -333,7 +333,8 @@ def _estimate_note(draw_number: int, estimate: PrizeEstimate) -> str:
     return (
         f"* Draw {draw_number}: zero published 13-correct winners; "
         f"sales {estimate.sales:,.0f} kr × {PRIZE_FUND_SHARE:.0%} × "
-        f"{TIER_SHARES[13]:.0%} = {estimate.payout:,.0f} kr estimated sole-winner prize. "
+        f"{TIER_SHARES[13]:.0%} = {estimate.payout:,.0f} kr "
+        "estimated sole-winner prize. "
         "Excludes jackpot, guarantee and redistribution."
     )
 
