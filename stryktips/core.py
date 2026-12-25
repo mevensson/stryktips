@@ -443,19 +443,13 @@ def _compare_period_systems(  # noqa: PLR0915
         args.start_draw, args.start_date, args.start_week
     )
     end_selector = _selector(args.end_draw, args.end_date, args.end_week)
-    start = resolve_draw(start_selector, resolution_dependencies)
-    end = resolve_end(end_selector, resolution_dependencies)
-    if start > end and end_selector is not None:
-        raise ValueError(
-            f"--start bound resolved to draw {start}, which must not be"
-            f" greater than --end bound (draw {end})"
-        )
-    draws = []
-    if start <= end:
-        output.phase("Period collection")
-        draws = collect_period(
-            start, end, _track_missing_draws(dependencies, missing), output.counts
-        )
+    start, end, draws = _prepare_report(
+        start_selector,
+        end_selector,
+        resolution_dependencies,
+        _track_missing_draws(dependencies, missing),
+        output,
+    )
     systems = PeriodSystems(
         args.min_profit,
         args.max_rows,
@@ -547,7 +541,9 @@ def _run_report(
     dependencies: Dependencies,
     output: CliOutput,
 ) -> None:
-    draws = _prepare_report(start_selector, end_selector, dependencies, output)
+    _, _, draws = _prepare_report(
+        start_selector, end_selector, dependencies, dependencies, output
+    )
     output.phase("Prediction Quality")
     report = (
         format_aggregate_report(draws)
@@ -560,25 +556,23 @@ def _run_report(
 def _prepare_report(
     start_selector: DrawSelector,
     end_selector: DrawSelector | None,
-    dependencies: Dependencies,
+    resolution_dependencies: Dependencies,
+    collection_dependencies: Dependencies,
     output: CliOutput,
-    *,
-    reuse_resolution_months: bool = False,
-) -> list[Draw]:
-    resolution_dependencies = (
-        _cache_months(dependencies) if reuse_resolution_months else dependencies
-    )
+) -> tuple[int, int, list[Draw]]:
     start = resolve_draw(start_selector, resolution_dependencies)
     end = resolve_end(end_selector, resolution_dependencies)
     if start <= end:
         output.phase("Period collection")
-        return collect_period(start, end, dependencies, output.counts)
+        return start, end, collect_period(
+            start, end, collection_dependencies, output.counts
+        )
     if end_selector is not None:
         raise ValueError(
             f"--start bound resolved to draw {start}, which must not be"
             f" greater than --end bound (draw {end})"
         )
-    return []
+    return start, end, []
 
 
 def _cache_months(dependencies: Dependencies) -> Dependencies:
