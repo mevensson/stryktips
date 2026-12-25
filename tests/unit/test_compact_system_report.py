@@ -75,9 +75,7 @@ def _hit_report_draw(number: int, uncertain_matches: int, odds: Odds) -> Draw:
         make_match(
             event_number=i,
             odds=odds,
-            svenska_folket=SvenskaFolket(
-                Decimal("99.35"), Decimal("0.65"), Decimal(0)
-            ),
+            svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
         )
         if i <= uncertain_matches
         else make_match(

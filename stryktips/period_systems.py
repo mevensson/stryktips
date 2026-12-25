@@ -29,12 +29,10 @@ from stryktips.system_selection import (
 class _Event:
     probability: Fraction = Fraction(0)
     count: int = 0
-    observed: int = 0
 
-    def add(self, probability: float | Fraction, observed: bool) -> None:
+    def add(self, probability: float | Fraction) -> None:
         self.probability += Fraction(probability)
         self.count += 1
-        self.observed += observed
 
 
 @dataclass
@@ -105,7 +103,7 @@ class _Sample:
                 tier.forecast.expected_rows for tier in tiers
             )
             accumulator.rows_observed += sum(len(tier.picks) for tier in tiers)
-            accumulator.hit.add(probability, False)
+            accumulator.hit.add(probability)
         for upper, matched in self.matched.items():
             matched.add(
                 tuple(
@@ -121,7 +119,7 @@ class _Sample:
         accumulator = self.tiers[tier.forecast.correct]
         accumulator.rows_expected += tier.forecast.expected_rows
         accumulator.rows_observed += len(tier.picks)
-        accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
+        accumulator.hit.add(tier.forecast.hit_probability)
         accumulator.gross.add((tier,), exact, cost)
 
 
@@ -174,7 +172,7 @@ class PeriodSystems:
             forecast.range_probabilities,
         )
 
-    def format(self, whole_omissions: tuple[str, ...], heading: str = "") -> str:
+    def format(self, whole_omissions: tuple[str, ...], heading: str) -> str:
         reasons_count = self.reasons.copy()
         if whole_omissions:
             reasons_count["not found"] += len(whole_omissions)
@@ -187,23 +185,16 @@ class PeriodSystems:
         rows = self.sample.rows
         return "\n".join(
             [
-                *(
-                    [
-                        heading,
-                        f"Minimum profit: {self.minimum} kr",
-                        f"Minimum Row Difference: {self.min_row_difference}",
-                        f"Maximum Rows: {maximum}",
-                        f"Systems: {count} / {self.collected} Draws",
-                        f"Skipped Draws: {skipped}"
-                        + (f" ({reasons})" if reasons else ""),
-                        f"Selected Rows: {rows}; total stake: {rows} kr",
-                    ]
-                    if heading
-                    else []
-                ),
+                heading,
+                f"Minimum profit: {self.minimum} kr",
+                f"Minimum Row Difference: {self.min_row_difference}",
+                f"Maximum Rows: {maximum}",
+                f"Systems: {count} / {self.collected} Draws",
+                f"Skipped Draws: {skipped}" + (f" ({reasons})" if reasons else ""),
+                f"Selected Rows: {rows}; total stake: {rows} kr",
                 *self.skipped,
                 *whole_omissions,
-                _format_sample("System", self.sample, self.collected),
+                _format_sample(self.sample, self.collected),
             ]
         )
 
@@ -227,7 +218,7 @@ def replay_draw(
     return forecast, settle_system(forecast, prizes)
 
 
-def _format_sample(title: str, sample: _Sample, collected: int) -> str:
+def _format_sample(sample: _Sample, collected: int) -> str:
     lines = [
         "Correct Hit % Expected Rows Actual Rows",
         *(_format_hit(str(correct), tier) for correct, tier in sample.tiers.items()),
@@ -251,10 +242,7 @@ def _format_hit(label: str, tier: _Tier) -> str:
     if not tier.hit.count:
         return f"{label} - - -"
     probability = tier.hit.probability / tier.hit.count
-    return (
-        f"{label} {float(probability):.1%} "
-        f"{tier.rows_expected:.1f} {tier.rows_observed}"
-    )
+    return f"{label} {probability:.1%} {tier.rows_expected:.1f} {tier.rows_observed}"
 
 
 def _financial_omissions(tier: TierReport, prizes: PrizeComparison) -> list[str]:
