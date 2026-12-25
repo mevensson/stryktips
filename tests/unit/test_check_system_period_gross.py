@@ -95,9 +95,8 @@ def test_period_financial_omissions_identify_affected_systems_and_reasons(
     )
 
 
-def test_zero_published_13_winners_are_estimated_in_financial_report(  # noqa: PLR0915
-    capsys, monkeypatch, period_gross_dependencies
-):
+@pytest.fixture
+def sole_winner_dependencies(monkeypatch, period_gross_dependencies):
     base = period_gross_dependencies.fetch_draw(4900)
     draw = replace(base, sales=Decimal(20_000_000))
     result = DrawResult(
@@ -129,7 +128,10 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(  # noqa: P
     )
     forecast = SystemForecast(
         System(rows, len(rows)),
-        tuple(TierForecast(tier, 0, 0, tier * 10) for tier in range(10, 14)),
+        tuple(
+            TierForecast(tier, 0, 0, gross)
+            for tier, gross in zip(range(10, 14), (100, 200, 720, 280), strict=True)
+        ),
         ExactForecast((), [], Decimal(20_000_000)),
     )
 
@@ -141,9 +143,15 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(  # noqa: P
             return forecast
 
     monkeypatch.setattr("stryktips.period_systems.price_draw", lambda draw: Pricing())
+    return dependencies
+
+
+def test_zero_published_13_winners_are_estimated_in_financial_report(
+    capsys, sole_winner_dependencies
+):
     args = "check-system --draw 4900 --min-profit 0 --max-rows 870"
 
-    exit_code = run_main(dependencies, args.split())
+    exit_code = run_main(sole_winner_dependencies, args.split())
     captured = capsys.readouterr()
 
     lines = captured.out.splitlines()
@@ -175,7 +183,8 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(  # noqa: P
                 "zero",
                 "winners",
                 "20,000,000",
-                "26%",
+                "65%",
+                "40%",
                 "5,200,000",
                 "jackpot",
                 "guarantee",
@@ -188,9 +197,9 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(  # noqa: P
         True,
         True,
         [
-            ["130", "5200000*", "-", "-"],
-            ["330", "544", "-540", "-326"],
-            ["460", "5200544*", "-410", "+5199674*"],
+            ["280", "5200000*", "-", "-"],
+            ["1020", "544", "+150", "-326"],
+            ["1300", "5200544*", "+430", "+5199674*"],
         ],
         [("13", 5), ("10–13", 5), ("10–13", 7)],
         True,
