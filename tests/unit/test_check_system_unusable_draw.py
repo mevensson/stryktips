@@ -91,7 +91,7 @@ def test_check_system_explains_skip_for_unusable_draw(
 ):
     result = DrawResult(
         prizes={correct: PublishedPrize(Decimal(100), 1) for correct in range(10, 14)},
-        lottery_event_numbers=lottery_events,
+        lottery_picks=dict.fromkeys(lottery_events),
     )
     dependencies = replace(
         make_dependencies(draws={4900: draw}),

@@ -98,7 +98,7 @@ def _draw_payload(sales: dict[str, Any], shares: dict[str, Any]) -> dict[str, An
                     12: PublishedPrize(Decimal("0.00"), 0),
                     13: PublishedPrize(Decimal("1241.50"), None),
                 },
-                lottery_event_numbers=frozenset({4}),
+                lottery_picks={4: None},
             ),
             None,
         ),
@@ -158,7 +158,7 @@ def test_result_adapter_retains_published_lottery_picks(monkeypatch):
 
     result = dependencies.fetch_draw_result(4900)
 
-    assert (result.prizes, getattr(result, "lottery_picks", None)) == (
+    assert (result.prizes, result.lottery_picks) == (
         {13: PublishedPrize(Decimal("1241.50"), 3)},
         {
             1: MatchOutcome.HOME,
@@ -167,6 +167,13 @@ def test_result_adapter_retains_published_lottery_picks(monkeypatch):
             4: None,
         },
     )
+
+
+def test_draw_result_equality_includes_lottery_picks():
+    assert DrawResult(prizes={}, lottery_picks={1: None}) != DrawResult(
+        prizes={}, lottery_picks={1: MatchOutcome.HOME}
+    )
+    assert DrawResult(prizes={}) != DrawResult(prizes={}, lottery_picks={1: None})
 
 
 def _stub_http(

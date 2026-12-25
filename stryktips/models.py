@@ -80,10 +80,7 @@ class PublishedPrize:
 @dataclass(frozen=True)
 class DrawResult:
     prizes: dict[int, PublishedPrize]
-    lottery_event_numbers: frozenset[int] = frozenset()
-    lottery_picks: dict[int, "MatchOutcome | None"] = field(
-        default_factory=dict, compare=False
-    )
+    lottery_picks: dict[int, "MatchOutcome | None"] = field(default_factory=dict)
 
 
 @dataclass

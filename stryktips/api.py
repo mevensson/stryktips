@@ -65,7 +65,6 @@ def fetch_draw_result(draw_number: int) -> DrawResult:
             )
             for tier in data.get("distribution") or []
         },
-        lottery_event_numbers=frozenset(lottery_picks),
         lottery_picks=lottery_picks,
     )
 

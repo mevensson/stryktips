@@ -97,7 +97,7 @@ def _eligible_matches(draw: Draw, result: DrawResult) -> list[Match]:
             )
         seen.add(match.event_number)
     for match in matches:
-        if match.event_number in result.lottery_event_numbers:
+        if match.event_number in result.lottery_picks:
             raise InvalidResult(
                 f"Draw {draw.draw_number} Match {match.event_number} "
                 "was decided by lottery"
