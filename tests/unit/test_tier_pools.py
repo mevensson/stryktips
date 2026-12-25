@@ -8,8 +8,17 @@ import pytest
 
 from stryktips.models import Draw, DrawResult, Odds, SvenskaFolket
 from stryktips.prize_comparison import compare_prizes, resolved_prizes
+from stryktips.prize_model import apply_prize_floor, tier_pool
 from stryktips.system_selection import select_system
 from tests.builders import make_draw, make_match
+
+
+def test_exact_pool_at_prize_floor_is_payable():
+    pool = tier_pool(13, Fraction(750, 13))
+
+    payout = apply_prize_floor(pool)
+
+    assert payout == Fraction(15)
 
 
 def test_resolved_prizes_preserves_outcome_and_published_prizes_without_estimates():

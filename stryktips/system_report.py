@@ -2,11 +2,9 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
-from fractions import Fraction
 
 from stryktips.prize_comparison import PrizeComparison
-from stryktips.prize_constants import MINIMUM_PRIZE
-from stryktips.prize_model import tier_pool
+from stryktips.prize_model import apply_prize_floor, tier_pool
 from stryktips.system_replay import (
     SystemSettlement,
     TierSettlement,
@@ -20,7 +18,7 @@ _TOP_TIER = 13
 
 @dataclass(frozen=True)
 class PrizeEstimate:
-    sales: Decimal | Fraction
+    sales: Decimal
     pool: Decimal
     payout: Decimal
 
@@ -43,7 +41,7 @@ class SettledSystem:
 def settle_system(
     system_forecast: SystemForecast,
     comparison: PrizeComparison,
-    sales: Decimal | Fraction | None = None,
+    sales: Decimal | None = None,
 ) -> SettledSystem:
     """Combine tier forecasts and historical settlement without financial summaries."""
     settlement = replay_system(system_forecast.system.rows, comparison)
@@ -58,7 +56,7 @@ def settle_system(
 def _tier_report(
     forecast: TierForecast,
     settled: TierSettlement | None,
-    sales: Decimal | Fraction | None,
+    sales: Decimal | None,
 ) -> TierReport:
     if settled is None:
         return TierReport(forecast, (), Decimal(0))
@@ -69,7 +67,7 @@ def _tier_report(
     ):
         pool = tier_pool(_TOP_TIER, sales)
         amount = Decimal(pool.numerator) / Decimal(pool.denominator)
-        payout = amount if pool >= MINIMUM_PRIZE else Decimal(0)
+        payout = amount if apply_prize_floor(pool) else Decimal(0)
         estimate = PrizeEstimate(sales, amount, payout)
         return TierReport(forecast, settled.picks, estimate.payout, estimate=estimate)
     return TierReport(forecast, settled.picks, settled.gross, settled.unresolved_reason)

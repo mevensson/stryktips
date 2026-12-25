@@ -1,8 +1,6 @@
 """Historical settlement with estimated top-tier prizes."""
 
 from decimal import Decimal
-from fractions import Fraction
-from typing import cast
 
 import pytest
 
@@ -26,14 +24,6 @@ from stryktips.system_selection import (
             Decimal(0),
             None,
             PrizeEstimate(Decimal("57.69"), Decimal("14.9994"), Decimal(0)),
-            None,
-        ),
-        (
-            Fraction(750, 13),
-            PublishedPrize(Decimal(0), 0),
-            Decimal(15),
-            None,
-            PrizeEstimate(cast(Decimal, Fraction(750, 13)), Decimal(15), Decimal(15)),
             None,
         ),
         (
@@ -72,7 +62,6 @@ from stryktips.system_selection import (
     ],
     ids=[
         "below-floor",
-        "at-floor",
         "above-floor",
         "missing-sales",
         "missing-count",
