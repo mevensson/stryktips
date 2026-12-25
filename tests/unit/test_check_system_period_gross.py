@@ -5,11 +5,18 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from io import StringIO
+from itertools import islice, product
 
 import pytest
 
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, DrawResult, PublishedPrize
+from stryktips.system_selection import (
+    ExactForecast,
+    System,
+    SystemForecast,
+    TierForecast,
+)
 from tests.builders import make_dependencies
 from tests.cli_harness import run_main
 from tests.unit.test_check_system_selection import symmetric_dependencies
@@ -84,8 +91,109 @@ def test_period_financial_omissions_identify_affected_systems_and_reasons(
             "Draw 4902: 12 correct (missing published prize)",
             "Draw 4902: 13 correct (missing published prize)",
             "Draw 4903: 12 correct (no published winners)",
-            "Draw 4903: 13 correct (no published winners)",
         ],
+    )
+
+
+def test_zero_published_13_winners_are_estimated_in_financial_report(  # noqa: PLR0915
+    capsys, monkeypatch, period_gross_dependencies
+):
+    base = period_gross_dependencies.fetch_draw(4900)
+    draw = replace(base, sales=Decimal(20_000_000))
+    result = DrawResult(
+        {
+            10: PublishedPrize(Decimal(0), 1),
+            11: PublishedPrize(Decimal(0), 1),
+            12: PublishedPrize(Decimal(136), 1),
+            13: PublishedPrize(Decimal(0), 0),
+        }
+    )
+    dependencies = replace(
+        period_gross_dependencies,
+        fetch_draw=lambda number: draw,
+        fetch_draw_result=lambda number: result,
+    )
+    rows = (
+        ("1" * 13,)
+        + tuple("1" * i + "X" + "1" * (12 - i) for i in range(4))
+        + tuple(
+            islice(
+                (
+                    "".join(picks)
+                    for picks in product("1X", repeat=13)
+                    if picks.count("1") <= 9
+                ),
+                865,
+            )
+        )
+    )
+    forecast = SystemForecast(
+        System(rows, len(rows)),
+        tuple(TierForecast(tier, 0, 0, tier * 10) for tier in range(10, 14)),
+        ExactForecast((), [], Decimal(20_000_000)),
+    )
+
+    class Pricing:
+        def exact_profit(self, row):
+            return None
+
+        def forecast(self, minimum, max_rows, min_row_difference):
+            return forecast
+
+    monkeypatch.setattr("stryktips.period_systems.price_draw", lambda draw: Pricing())
+    args = "check-system --draw 4900 --min-profit 0 --max-rows 870"
+
+    exit_code = run_main(dependencies, args.split())
+    captured = capsys.readouterr()
+
+    lines = captured.out.splitlines()
+    table = {
+        parts[0]: parts
+        for line in lines
+        if (parts := line.split())
+        and parts[0] in {"10", "11", "12", "13", "10–12", "10–13"}
+    }
+    marked = [
+        (tier, index)
+        for tier, parts in table.items()
+        for index, value in enumerate(parts)
+        if "*" in value
+    ]
+    note = " ".join(line.lower() for line in lines if line.startswith("*"))
+    assert (
+        exit_code,
+        captured.err,
+        "Financial Systems: 1 / 1; matched stake: 870 kr" in lines,
+        "Estimated sole-winner prizes: 1" in lines,
+        [table[tier][-4:] for tier in ("13", "10–12", "10–13")],
+        marked,
+        all(
+            word in note
+            for word in (
+                "draw",
+                "4900",
+                "zero",
+                "winners",
+                "20,000,000",
+                "26%",
+                "5,200,000",
+                "jackpot",
+                "guarantee",
+                "redistribution",
+            )
+        ),
+    ) == (
+        0,
+        "",
+        True,
+        True,
+        [
+            ["130", "5200000*", "-", "-"],
+            ["330", "544", "-540", "-326"],
+            ["460", "5200544*", "-410", "+5199674*"],
+        ],
+        [("13", 5), ("10–13", 5), ("10–13", 7)],
+        True,
     )
 
 
