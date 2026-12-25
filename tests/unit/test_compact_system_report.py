@@ -50,16 +50,15 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):
     # Hit percentages average Draw-level unions, not individual Row chances;
     # 10–12 expected Rows are 1.6472 + .208 = 1.8552, displayed as 1.9;
     # rounding each System first would instead give 1.6 + .2 = 1.8.
-    lines = [" ".join(line.split()) for line in captured.out.splitlines()]
-    header = "Correct Hit % Expected Rows Actual Rows"
-    table = (
-        lines[lines.index(header) : lines.index(header) + 7] if header in lines else []
-    )
+    table = [
+        " ".join(line.split()[:4])
+        for line in captured.out.splitlines()
+        if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
+    ]
     assert (exit_code, captured.err, table) == (
         0,
         "",
         [
-            header,
             "10 0.0% 0.0 0",
             "11 32.4% 0.7 2",
             "12 41.5% 1.2 1",

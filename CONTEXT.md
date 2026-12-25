@@ -22,11 +22,10 @@ and sums expected and actual hitting Rows for each exact PrizeTier and for
 10–12 and 10–13. Each System has equal weight in the probability average.
 Rows count as hits even without a payment.
 
-The report matches forecast and historical
-gross winnings separately for each exact PrizeTier and for 10–13 and
-10–12. Each comparison includes only Draws with both amounts known for
-every included PrizeTier. A tier with no hits has zero historical winnings.
-Each range charges the full System cost for its matched Draws.
+The report uses one **Financial Sample** for forecast and historical gross
+winnings across every exact PrizeTier and both total lines, 10–12 and 10–13.
+Forecast profit and actual profit each deduct the full matched stake from
+their respective gross winnings on each total line.
 
 Selection scans **Qualifying Rows** by descending **Expected Profit from 10–12** computed
 in floating point. Only equal computed profits use Match order (`1`, `X`, `2`)
@@ -117,8 +116,19 @@ or range even if several Rows hit. A hit can pay nothing.
 **Historical gross winnings**:
 The sum of published per-Row amounts for every matching Row in the included
 PrizeTiers. The replay assumes unchanged prizes even though an additional
-winner could change the split. A hit with no published winners or a missing
-amount has unknown winnings. A confirmed zero is a known outcome.
+winner could change the split. A tier with no hits or a confirmed zero
+payment contributes zero. A known prize is usable when the winner count is
+absent. An explicit zero winner count or a missing prize leaves a hit's
+winnings unresolved.
+
+**Forecast gross winnings**:
+The sum of estimated payments for a System's hitting Rows, weighted by the
+probability of each possible result.
+
+**Financial Sample**:
+The replayed Systems whose forecast and historical gross winnings are known
+for all four PrizeTiers. The matched stake is the total cost of these Systems.
+Replayed Systems outside this sample still contribute to the hit statistics.
 
 **svenskaFolket**:
 The public betting distribution for a Match, expressed as percentages for 1, X, and 2.

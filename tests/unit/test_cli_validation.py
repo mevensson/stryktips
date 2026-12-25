@@ -57,9 +57,9 @@ def test_check_system_help_explains_finance_matching(capsys):
     assert all(
         phrase in text
         for phrase in (
-            "forecast and historical winnings",
-            "known for every included tier",
-            "full matched system cost",
+            "one sample",
+            "known forecast and historical winnings for all four tiers",
+            "deduct the full matched stake on both total lines",
             "published prizes unchanged",
         )
     )

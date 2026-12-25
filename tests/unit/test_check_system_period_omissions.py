@@ -41,7 +41,7 @@ def test_missing_resolved_draw_has_same_compact_report_for_draw_and_period(capsy
     draw_lines = draw_output.out.splitlines()
     period_lines = period_output.out.splitlines()
     hit_lines = [
-        " ".join(line.split())
+        " ".join(line.split()[:4])
         for line in period_lines
         if line.strip().startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
     ]
@@ -112,7 +112,8 @@ def test_period_start_after_latest_draw_has_no_systems(capsys):
     assert "Systems: 0 / 0 Draws" in captured.out
     assert "Skipped Draws: 0" in captured.out
     assert any(
-        line.split() == ["10–13", "-", "-", "-"] for line in captured.out.splitlines()
+        line.split() == ["10–13", "-", "-", "-", "-", "-", "-", "-"]
+        for line in captured.out.splitlines()
     )
 
 

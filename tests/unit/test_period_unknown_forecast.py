@@ -9,7 +9,7 @@ from stryktips.prize_comparison import PrizeComparison, TierComparison
 from tests.builders import make_draw, make_match
 
 
-def test_unknown_forecast_leaves_only_the_lower_range_measurable():
+def test_unknown_top_tier_forecast_excludes_the_system_from_all_financial_columns():
     match = make_match(
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
         svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal(".65"), Decimal(0)),
@@ -23,19 +23,24 @@ def test_unknown_forecast_leaves_only_the_lower_range_measurable():
     systems.add(draw, PrizeComparison(4900, "1", tiers))
     lines = systems.format("Period 4900–4901").splitlines()
 
-    assert [
-        line
-        for line in lines
-        if line.startswith(("Matched ", "Historical 10–13:", "Draw 4900:"))
-    ] == [
-        "Matched 10–13: 0 included, 1 omitted",
-        "Historical 10–13: gross -, cost -, net -",
-        "Matched 10–12: 1 included, 0 omitted",
-        "Draw 4900: 13 correct omitted from gross and 10–13 (unknown forecast)",
+    financial_details = [
+        line for line in lines if line.startswith(("Financial Systems: ", "Draw 4900:"))
     ]
+    financial_columns = [
+        line.split()[-4:]
+        for line in lines
+        if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
+    ]
+    assert (financial_details, financial_columns) == (
+        [
+            "Financial Systems: 0 / 1; matched stake: 0 kr",
+            "Draw 4900: 13 correct (unknown forecast)",
+        ],
+        [["-", "-", "-", "-"]] * 6,
+    )
 
 
-def test_matched_ranges_charge_only_the_actual_sizes_of_included_systems():
+def test_matched_stake_charges_only_the_actual_sizes_of_included_systems():
     unknown = replace(
         make_draw(
             draw_number=4900,
@@ -76,15 +81,13 @@ def test_matched_ranges_charge_only_the_actual_sizes_of_included_systems():
     systems.add(known, PrizeComparison(4901, "11", tiers))
     lines = systems.format("Period 4900–4901").splitlines()
 
-    assert [
-        line
-        for line in lines
-        if line.startswith(("Matched ", "Forecast 10–", "Historical 10–"))
-    ] == [
-        "Matched 10–13: 1 included, 1 omitted",
-        "Forecast 10–13: gross 8.75 kr, cost 1 kr, net 7.75 kr",
-        "Historical 10–13: gross 0.00 kr, cost 1 kr, net -1.00 kr",
-        "Matched 10–12: 2 included, 0 omitted",
-        "Forecast 10–12: gross 9.75 kr, cost 3 kr, net 6.75 kr",
-        "Historical 10–12: gross 0.00 kr, cost 3 kr, net -3.00 kr",
+    actual_profits = [
+        line.split()[-1] for line in lines if line.startswith(("10–12 ", "10–13 "))
     ]
+    assert (
+        "Financial Systems: 1 / 2; matched stake: 1 kr" in lines,
+        actual_profits,
+    ) == (
+        True,
+        ["-1", "-1"],
+    )

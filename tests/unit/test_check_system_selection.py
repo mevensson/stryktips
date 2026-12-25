@@ -49,13 +49,18 @@ def test_replay_without_qualifying_rows_keeps_the_hit_table(
     assert "Systems: 0 / 1 Draws" in captured.out
     assert "Skipped Draws: 1 (no qualifying Rows: 1)" in captured.out
     assert "Selected Rows: 0; total stake: 0 kr" in captured.out
+    assert "Financial Systems: 0 / 0; matched stake: 0 kr" in captured.out
     assert [
         " ".join(line.split())
         for line in captured.out.splitlines()
         if line.startswith(("Correct", "10 ", "11 ", "12 ", "13 ", "10–"))
     ] == [
-        "Correct Hit % Expected Rows Actual Rows",
-        *(f"{correct} - - -" for correct in ("10", "11", "12", "13", "10–12", "10–13")),
+        "Correct Hit % Expected Rows Actual Rows Forecast Historical "
+        "Forecast profit Actual profit",
+        *(
+            f"{correct} - - - - - - -"
+            for correct in ("10", "11", "12", "13", "10–12", "10–13")
+        ),
     ]
 
 
