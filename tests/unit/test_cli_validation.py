@@ -58,9 +58,12 @@ def test_check_system_help_explains_finance_matching(capsys):
         phrase in text
         for phrase in (
             "one sample",
-            "known forecast and historical winnings for all four tiers",
+            "known forecast and replay winnings for all four tiers",
             "deduct the full matched stake on both total lines",
             "published prizes unchanged",
+            "reports zero winners for 13",
+            "paying zero below 15 kr",
+            "marks affected figures with an asterisk",
         )
     )
 
