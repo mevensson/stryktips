@@ -182,9 +182,9 @@ qualifies for this financial sample only when both forecast and historical
 winnings are known for all four tiers. The **Financial Systems** line shows
 the number in this sample out of all replayed systems and their matched stake.
 The **10–12** total leaves out the top prize; **10–13** includes it. Each
-profit deducts the full matched stake once. Amounts are aggregated before
-rounding to whole kr, so displayed tier amounts can add up to a different
-figure from a displayed total.
+signed profit deducts the full matched stake once. Amounts are aggregated
+before rounding to whole kr, so displayed tier amounts can add up to a
+different figure from a displayed total.
 
 The report lists unresolved amounts by draw, tier and reason. Each affected
 system and its stake are excluded from the entire financial sample, while

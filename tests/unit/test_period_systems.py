@@ -51,11 +51,13 @@ def test_period_forecast_rounds_to_whole_kr_after_aggregation(sales, tier_gross,
 
     for draw in draws:
         systems.add(draw, PrizeComparison(draw.draw_number, "1", tiers))
-    lines = [line.split() for line in systems.format("Period 1–2").splitlines()]
+    lines = systems.format("Period 1–2").splitlines()
 
     # Each Draw forecasts 0.1 × sales × .65 × .15 for 12 correct.
     # This gives an aggregate of 3.315 kr or exactly 19.5 kr before stake.
-    assert [line[-4:] for line in lines if line[0] in ("12", "10–12")] == [
+    assert [
+        line.split()[-4:] for line in lines if line.startswith(("12 ", "10–12 "))
+    ] == [
         [tier_gross, "0", "-", "-"],
         total,
     ]
