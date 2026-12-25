@@ -174,7 +174,7 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Report System hits and winnings for a Draw or Period",
+        help="Report Correct Row profit and System results for a Draw or Period",
         epilog=progress_help,
         allow_abbrev=False,
         description=(
@@ -187,6 +187,12 @@ def create_parser() -> argparse.ArgumentParser:
             "optional inclusive end (default: latest Draw on or before today). "
             "Both selectors report settings, skips, stake, Hit %, Expected Rows "
             "and Actual Rows for each exact tier and for 10–12 and 10–13. "
+            "The Correct Row report shows minimum, mean and maximum expected "
+            "profit from 10–12 and how many Correct Rows qualify. It uses "
+            "one estimate per settled Draw when available, even without a "
+            "System or published winners. A Correct Row qualifies when its "
+            "unrounded profit is positive and at least --min-profit, "
+            "independently of the maximum Rows and Row Difference. "
             "Hit % averages the chance of at least one hitting Row per System "
             "and includes unpaid hits. "
             "Forecasts use currentNetSale to cap prizes at the available tier pool. "
