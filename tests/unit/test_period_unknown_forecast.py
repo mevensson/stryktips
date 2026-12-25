@@ -21,7 +21,7 @@ def test_unknown_forecast_leaves_only_the_lower_range_measurable():
     systems = PeriodSystems(Decimal(0), 2, 1, min_row_difference=1)
 
     systems.add(draw, PrizeComparison(4900, "1", tiers))
-    lines = systems.format((), "Period 4900–4901").splitlines()
+    lines = systems.format("Period 4900–4901").splitlines()
 
     assert [
         line
@@ -74,7 +74,7 @@ def test_matched_ranges_charge_only_the_actual_sizes_of_included_systems():
 
     systems.add(unknown, PrizeComparison(4900, "1", tiers))
     systems.add(known, PrizeComparison(4901, "11", tiers))
-    lines = systems.format((), "Period 4900–4901").splitlines()
+    lines = systems.format("Period 4900–4901").splitlines()
 
     assert [
         line

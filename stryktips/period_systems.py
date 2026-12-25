@@ -172,15 +172,12 @@ class PeriodSystems:
             forecast.range_probabilities,
         )
 
-    def format(self, whole_omissions: tuple[str, ...], heading: str) -> str:
-        reasons_count = self.reasons.copy()
-        if whole_omissions:
-            reasons_count["not found"] += len(whole_omissions)
-        count = self.collected - sum(reasons_count.values())
+    def format(self, heading: str) -> str:
+        count = self.collected - sum(self.reasons.values())
         reasons = "; ".join(
-            f"{reason}: {number}" for reason, number in sorted(reasons_count.items())
+            f"{reason}: {number}" for reason, number in sorted(self.reasons.items())
         )
-        skipped = sum(reasons_count.values())
+        skipped = sum(self.reasons.values())
         maximum = self.max_rows if self.max_rows is not None else "unlimited"
         rows = self.sample.rows
         return "\n".join(
@@ -193,7 +190,6 @@ class PeriodSystems:
                 f"Skipped Draws: {skipped}" + (f" ({reasons})" if reasons else ""),
                 f"Selected Rows: {rows}; total stake: {rows} kr",
                 *self.skipped,
-                *whole_omissions,
                 _format_sample(self.sample, self.collected),
             ]
         )

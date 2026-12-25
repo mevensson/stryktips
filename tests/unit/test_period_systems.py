@@ -12,7 +12,7 @@ from tests.builders import make_draw, make_match
 def test_report_includes_required_heading_and_system_summary():
     systems = PeriodSystems(Decimal(0), 1, 0)
 
-    report = systems.format((), "Period 1–2")
+    report = systems.format("Period 1–2")
 
     assert report.splitlines()[:7] == [
         "Period 1–2",
@@ -42,7 +42,7 @@ def test_period_forecast_rounds_exact_aggregate_half_cent():
 
     for draw in draws:
         systems.add(draw, PrizeComparison(draw.draw_number, "1", tiers))
-    lines = systems.format((), "Period 4900–4901").splitlines()
+    lines = systems.format("Period 4900–4901").splitlines()
 
     # Each Draw forecasts 1.6575 kr for 12 correct; their sum is exactly 3.315.
     assert [

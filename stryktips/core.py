@@ -471,12 +471,9 @@ def _run_system_report(  # noqa: PLR0913
     )
     for draw in _count_system_draws(draws, output):
         _add_system(draw, systems, dependencies)
-    output.report(
-        systems.format(
-            tuple(f"Draw {n}: not found" for n in sorted(missing)),
-            heading,
-        )
-    )
+    for number in sorted(missing):
+        systems.skip("not found", f"Draw {number}: not found")
+    output.report(systems.format(heading))
 
 
 def _add_system(draw: Draw, systems: PeriodSystems, dependencies: Dependencies) -> None:  # noqa: PLR0915
