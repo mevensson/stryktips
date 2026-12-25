@@ -280,10 +280,12 @@ def test_period_gross_with_empty_sample(capsys, period_gross_dependencies):
         exit_code,
         captured.err,
         "Financial Systems: 0 / 1; matched stake: 0 kr" in lines,
+        "Estimated sole-winner prizes: 0" in lines,
         amounts,
     ) == (
         0,
         "",
+        True,
         True,
         [["-", "-", "-", "-"]] * 6,
     )
