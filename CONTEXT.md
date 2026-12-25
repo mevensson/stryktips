@@ -41,8 +41,9 @@ With no Qualifying Rows the System abstains: the Draw contributes no
 hits, misses, stake or loss.
 Forecasts use archived `startOdds`,
 `svenskaFolket` and `currentNetSale`. Final sales can introduce hindsight
-bias because sales accumulate until close. Scores and published prizes
-are used only for the historical comparison on eligible Draws.
+bias because sales accumulate until close. Settled results identify the
+Correct Row and determine historical hits. Published prizes determine
+historical winnings. Neither affects selection or System forecasts.
 There is no compatibility period: `--draw 4900` becomes `fetch --draw 4900`,
 and `--start-draw 4900` becomes `check-odds --start-draw 4900`.
 When only the command is missing, the CLI suggests which command to insert
