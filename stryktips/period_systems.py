@@ -9,6 +9,7 @@ from typing import Literal
 from stryktips.models import Draw
 from stryktips.prize_comparison import PrizeComparison
 from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
+from stryktips.report_ranges import REPORT_RANGES
 from stryktips.selection_settings import (
     DEFAULT_MIN_ROW_DIFFERENCE,
     validate_max_rows,
@@ -117,7 +118,7 @@ class _Sample:
     omissions: list[str] = field(default_factory=list)
     estimates: list[str] = field(default_factory=list)
     ranges: dict[int, _Tier] = field(
-        default_factory=lambda: {11: _Tier(), 12: _Tier(), 13: _Tier()}
+        default_factory=lambda: {upper: _Tier() for upper in REPORT_RANGES}
     )
     rows: int = 0
 
@@ -139,12 +140,9 @@ class _Sample:
             self.financial.add(report.tiers, forecast.exact, cost)
 
     def _add_ranges(self, report: SettledSystem, forecast: SystemForecast) -> None:
-        probabilities = (
-            forecast.range_10_11_probability,
-            *forecast.range_probabilities,
-        )
-        for upper, probability in zip((11, 12, 13), probabilities, strict=True):
-            tiers = [tier for tier in report.tiers if tier.forecast.correct <= upper]
+        for upper, included in REPORT_RANGES.items():
+            probability = forecast.range_probabilities[upper]
+            tiers = [tier for tier in report.tiers if tier.forecast.correct in included]
             accumulator = self.ranges[upper]
             accumulator.rows_expected += sum(
                 tier.forecast.expected_rows for tier in tiers
@@ -292,7 +290,7 @@ def _format_sample(sample: _Sample, replayed: int) -> str:
                 f"10–{upper}",
                 tier,
                 sample.financial,
-                tuple(range(10, upper + 1)),
+                tuple(REPORT_RANGES[upper]),
                 total=True,
             )
             for upper, tier in sample.ranges.items()

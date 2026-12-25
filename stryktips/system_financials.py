@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 
+from stryktips.report_ranges import REPORT_RANGES
 from stryktips.system_replay import SystemSettlement
 from stryktips.system_selection import SystemForecast
 
@@ -33,10 +34,10 @@ def summarize_financials(
     historical = {tier.correct: tier.gross for tier in settlement.tiers}
     return FinancialSummary(
         cost,
-        _forecast_figures(forecasts, cost, range(10, 14)),
-        _forecast_figures(forecasts, cost, range(10, 13)),
-        _historical_figures(historical, cost, range(10, 14)),
-        _historical_figures(historical, cost, range(10, 13)),
+        _forecast_figures(forecasts, cost, REPORT_RANGES[13]),
+        _forecast_figures(forecasts, cost, REPORT_RANGES[12]),
+        _historical_figures(historical, cost, REPORT_RANGES[13]),
+        _historical_figures(historical, cost, REPORT_RANGES[12]),
     )
 
 

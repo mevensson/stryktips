@@ -135,7 +135,7 @@ def sole_winner_dependencies(monkeypatch, period_gross_dependencies, request):
             for tier, gross in zip(range(10, 14), (100, 200, 720, 280), strict=True)
         ),
         ExactForecast((), [], Decimal(20_000_000)),
-        (Fraction(3, 100), Fraction(4, 100)),
+        {11: Fraction(0), 12: Fraction(3, 100), 13: Fraction(4, 100)},
     )
 
     def replay(draw, prizes, minimum, max_rows, min_row_difference):

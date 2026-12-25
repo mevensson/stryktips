@@ -15,6 +15,7 @@ from stryktips.models import Draw, Match
 from stryktips.neighborhood import neighborhood_offsets, neighborhood_results
 from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
 from stryktips.prize_model import tier_pool, tier_prize, uncapped_tier_prize
+from stryktips.report_ranges import REPORT_RANGES
 from stryktips.row_difference import ranked_system_rows
 from stryktips.selection_settings import (
     DEFAULT_MAX_ROWS,
@@ -93,8 +94,9 @@ class SystemForecast:
     system: System[str]
     tier_forecasts: tuple[TierForecast, ...]
     exact: ExactForecast
-    range_probabilities: tuple[Fraction, Fraction] = (Fraction(0), Fraction(0))
-    range_10_11_probability: Fraction = Fraction(0)
+    range_probabilities: dict[int, Fraction] = field(
+        default_factory=lambda: dict.fromkeys(REPORT_RANGES, Fraction(0))
+    )
 
 
 @dataclass(frozen=True)
@@ -179,11 +181,21 @@ def _forecast_priced(
         System(_row_picks(rows, len(pricing.forecasts)), len(candidates.ordered)),
         _system_tier_forecasts(rows, pricing, (covered, counts), sales, weights),
         ExactForecast(tuple(int(i) for i in rows), pricing.forecasts, sales),
-        (
-            weights.mass(np.flatnonzero(np.logical_or.reduce(covered[1:]))),
-            weights.mass(np.flatnonzero(np.logical_or.reduce(covered))),
-        ),
-        weights.mass(np.flatnonzero(np.logical_or.reduce(covered[2:], initial=False))),
+        {
+            upper: weights.mass(
+                np.flatnonzero(
+                    np.logical_or.reduce(
+                        [
+                            covered[13 - tier]
+                            for tier in tiers
+                            if 13 - tier < len(covered)
+                        ],
+                        initial=False,
+                    )
+                )
+            )
+            for upper, tiers in REPORT_RANGES.items()
+        },
     )
 
 
@@ -318,8 +330,8 @@ def _exact_forecasts_near_half_cent(
         for forecast in forecasts
         if forecast.gross is not None and _near_half_cent(float(forecast.gross))
     }
-    for lower, upper in ((10, 13), (10, 12)):
-        included = [f for f in forecasts if lower <= f.correct <= upper]
+    for upper in (13, 12):
+        included = [f for f in forecasts if f.correct in REPORT_RANGES[upper]]
         if not all(f.gross is not None for f in included):
             continue
         gross = sum(float(f.gross) for f in included if f.gross is not None)
