@@ -434,7 +434,7 @@ def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> in
     return 0
 
 
-def _report_period_systems(  # noqa: PLR0915
+def _report_period_systems(
     args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
 ) -> None:
     missing: set[int] = set()
@@ -450,6 +450,19 @@ def _report_period_systems(  # noqa: PLR0915
         _track_missing_draws(dependencies, missing),
         output,
     )
+    _run_system_report(
+        args, draws, missing, f"Period {start}–{end}", dependencies, output
+    )
+
+
+def _run_system_report(  # noqa: PLR0913
+    args: _ParsedArgs,
+    draws: list[Draw],
+    missing: set[int],
+    heading: str,
+    dependencies: Dependencies,
+    output: CliOutput,
+) -> None:
     systems = PeriodSystems(
         args.min_profit,
         args.max_rows,
@@ -461,7 +474,7 @@ def _report_period_systems(  # noqa: PLR0915
     output.report(
         systems.format(
             tuple(f"Draw {n}: not found" for n in sorted(missing)),
-            f"Period {start}–{end}",
+            heading,
         )
     )
 
@@ -527,11 +540,9 @@ def _report_draw_system(
     number = resolve_draw(
         _required_selector(args.draw, args.date, args.week), dependencies
     )
-    draw = dependencies.fetch_draw(number)
-    systems = PeriodSystems(args.min_profit, args.max_rows, 1, args.min_row_difference)
-    for item in _count_system_draws([draw], output):
-        _add_system(item, systems, dependencies)
-    output.report(systems.format((), f"Draw {number}"))
+    missing: set[int] = set()
+    draws = collect_period(number, number, _track_missing_draws(dependencies, missing))
+    _run_system_report(args, draws, missing, f"Draw {number}", dependencies, output)
 
 
 def _run_report(
