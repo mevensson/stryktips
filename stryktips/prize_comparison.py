@@ -43,8 +43,8 @@ class PrizeComparison:
 
 def compare_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
     """Calculate exact per-Row estimates from the realized public shares."""
-    matches = _eligible_matches(draw, result)
-    outcomes = [_realized_share(draw.draw_number, match) for match in matches]
+    matches = _eligible_matches(draw)
+    outcomes = [_realized_share(draw.draw_number, match, result) for match in matches]
     weights, offset = hit_weights([share for _, share in outcomes])
     return PrizeComparison(
         draw_number=draw.draw_number,
@@ -55,8 +55,10 @@ def compare_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
 
 def resolved_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
     """Validate a historical result without estimating realized Row prizes."""
-    matches = _eligible_matches(draw, result)
-    outcomes = [_realized_share(draw.draw_number, match)[0] for match in matches]
+    matches = _eligible_matches(draw)
+    outcomes = [
+        _realized_share(draw.draw_number, match, result)[0] for match in matches
+    ]
     return PrizeComparison(
         draw.draw_number,
         "".join(outcome.value for outcome in outcomes),
@@ -82,7 +84,7 @@ def _tier_comparisons(
     return tuple(rows)
 
 
-def _eligible_matches(draw: Draw, result: DrawResult) -> list[Match]:
+def _eligible_matches(draw: Draw) -> list[Match]:
     if len(draw.matches) != _MATCH_COUNT:
         raise InvalidResult(
             f"Draw {draw.draw_number} requires {_MATCH_COUNT} Matches; "
@@ -96,20 +98,14 @@ def _eligible_matches(draw: Draw, result: DrawResult) -> list[Match]:
                 f"Draw {draw.draw_number} has duplicate Match {match.event_number}"
             )
         seen.add(match.event_number)
-    for match in matches:
-        if match.event_number in result.lottery_picks:
-            raise InvalidResult(
-                f"Draw {draw.draw_number} Match {match.event_number} "
-                "was decided by lottery"
-            )
     return matches
 
 
-def _realized_share(draw_number: int, match: Match) -> tuple[MatchOutcome, Fraction]:
+def _realized_share(
+    draw_number: int, match: Match, result: DrawResult
+) -> tuple[MatchOutcome, Fraction]:
     location = f"Draw {draw_number} Match {match.event_number}"
-    outcome = match_outcome(match.home_score, match.away_score)
-    if outcome is None:
-        raise InvalidResult(f"{location} is unplayed", "unplayed Match")
+    outcome = _settled_pick(location, match, result)
     if match.svenska_folket is None:
         raise InvalidResult(
             f"{location} is missing public shares", "missing public shares"
@@ -126,3 +122,17 @@ def _realized_share(draw_number: int, match: Match) -> tuple[MatchOutcome, Fract
         MatchOutcome.AWAY: shares.two,
     }[outcome]
     return outcome, Fraction(share) / _PERCENT
+
+
+def _settled_pick(location: str, match: Match, result: DrawResult) -> MatchOutcome:
+    if match.event_number in result.lottery_picks:
+        outcome = result.lottery_picks[match.event_number]
+        if outcome is None:
+            raise InvalidResult(
+                f"{location} is missing lottery pick", "missing lottery pick"
+            )
+        return outcome
+    outcome = match_outcome(match.home_score, match.away_score)
+    if outcome is None:
+        raise InvalidResult(f"{location} is unplayed", "unplayed Match")
+    return outcome
