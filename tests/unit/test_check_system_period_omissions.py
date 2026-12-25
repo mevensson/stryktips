@@ -45,12 +45,14 @@ def test_missing_resolved_draw_has_same_compact_report_for_draw_and_period(capsy
         for line in period_lines
         if line.strip().startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
     ]
+    assert draw_lines[0] == "Draw 4900"
+    assert period_lines[0] == "Period 4900–4900"
+    assert draw_lines[1:] == period_lines[1:]
     assert (
         draw_status,
         period_status,
         draw_output.err,
         period_output.err,
-        draw_lines[1:] == period_lines[1:],
         "Systems: 0 / 1 Draws" in period_output.out,
         "Skipped Draws: 1 (not found: 1)" in period_output.out,
         hit_lines,
@@ -59,7 +61,6 @@ def test_missing_resolved_draw_has_same_compact_report_for_draw_and_period(capsy
         0,
         "",
         "",
-        True,
         True,
         True,
         [
