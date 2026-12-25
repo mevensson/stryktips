@@ -446,14 +446,7 @@ def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> in
     ):
         _compare_period_systems(args, dependencies, output)
     else:
-        _compare_draw_prizes(
-            _required_selector(args.draw, args.date, args.week),
-            dependencies,
-            args.min_profit,
-            args.max_rows,
-            args.min_row_difference,
-            output,
-        )
+        _compare_draw_prizes(args, dependencies, output)
     return 0
 
 
@@ -518,26 +511,23 @@ def _display_draw(
     output.report(joined)
 
 
-def _compare_draw_prizes(  # noqa: PLR0913
-    selector: DrawSelector,
-    dependencies: Dependencies,
-    minimum: Decimal,
-    count: int | None,
-    min_row_difference: int,
-    output: CliOutput,
+def _compare_draw_prizes(
+    args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
 ) -> None:
-    number = resolve_draw(selector, dependencies)
+    number = resolve_draw(
+        _required_selector(args.draw, args.date, args.week), dependencies
+    )
     draw = dependencies.fetch_draw(number)
-    result = dependencies.fetch_draw_result(number)
-    comparison = compare_prizes(draw, result)
+    comparison = compare_prizes(draw, dependencies.fetch_draw_result(number))
     output.report(format_prize_comparison(comparison))
     output.phase("System calculations")
-    forecast = forecast_system(draw, minimum, count, min_row_difference)
-    report = (
-        build_system_report(forecast, comparison)
-        if forecast and forecast.system.rows
-        else None
+    forecast = forecast_system(
+        draw, args.min_profit, args.max_rows, args.min_row_difference
     )
+    if forecast is not None and not forecast.system.rows:
+        output.report("System skipped: no qualifying Rows")
+        return
+    report = build_system_report(forecast, comparison) if forecast is not None else None
     output.report(format_system_forecast(report))
 
 
