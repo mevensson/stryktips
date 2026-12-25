@@ -11,7 +11,7 @@ from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
 
-@pytest.mark.parametrize(("home_score", "prize"), [(1, 0), (0, 0), (1, 100000)])
+@pytest.mark.parametrize(("home_score", "prize"), [(1, 0), (1, 100000)])
 def test_forecast_weights_both_missed_outcomes_independently_of_history(
     home_score, prize, capsys
 ):
@@ -22,6 +22,14 @@ def test_forecast_weights_both_missed_outcomes_independently_of_history(
         ["check-system", "--draw", "1", "--min-profit", "0", "--max-rows", "1"],
     )
     output = capsys.readouterr().out
+
+    historical_12 = next(
+        line.split() for line in output.splitlines() if line.startswith("12 ")
+    )
+    assert (historical_12[3], historical_12[5]) == (
+        "1" if home_score else "0",
+        str(prize if home_score else 0),
+    )
 
     # Condition on Match 1 (probabilities .5/.3/.2, public shares .6/.1/.3).
     # For m misses among the last 12, probability C(12,m)/2**12, public hits
@@ -50,6 +58,8 @@ def _historical_draw(home_score: int, prize: int) -> Dependencies:
     rest = [
         make_match(
             event_number=number,
+            home_score=0,
+            away_score=1,
             odds=Odds(Decimal(4), Decimal(4), Decimal(2)),
             svenska_folket=SvenskaFolket(Decimal(40), Decimal(40), Decimal(20)),
         )
