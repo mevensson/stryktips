@@ -37,7 +37,7 @@ def test_period_report_groups_expected_and_actual_row_counts():
         "1" * 13,
         (TierComparison(10, None, PublishedPrize(Decimal(10_000), 1)),),
     )
-    systems = PeriodSystems(Decimal(0), None, 1)
+    systems = PeriodSystems(Decimal(0), None, 1, min_row_difference=1)
     with patch(
         "stryktips.period_systems.replay_draw",
         return_value=(None, forecast, settle_system(forecast, prizes)),

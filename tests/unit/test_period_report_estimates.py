@@ -37,7 +37,7 @@ def test_excluded_estimate_is_explained_without_marking_financial_cells():
         "1" * 13,
         (TierComparison(13, None, PublishedPrize(Decimal(10), 1)),),
     )
-    systems = PeriodSystems(Decimal(0), None, 2)
+    systems = PeriodSystems(Decimal(0), None, 2, min_row_difference=1)
 
     with patch("stryktips.period_systems.replay_draw", side_effect=replay):
         systems.add(excluded, excluded_prizes)
