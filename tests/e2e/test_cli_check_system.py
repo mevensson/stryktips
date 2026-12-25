@@ -12,8 +12,11 @@ def test_draw_4883_replays_official_lottery_picks(svenska_spel, capsys):
 
     assert status == 0
     assert svenska_spel == [draw_url, f"{draw_url}/result"]
-    assert "Systems: 1 / 1 Draws" in output
-    assert "Selected Rows: 10; total stake: 10 kr" in output
+    assert "Skipped Draws: 1 (no qualifying Rows: 1)" in output
+    assert (
+        "Correct Row Expected Profit from 10–12 (kr): min -0.73; mean -0.73; max -0.73"
+        in output
+    )
     assert "Correct Rows qualifying: 0 / 1" in output
 
 
