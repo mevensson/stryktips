@@ -111,10 +111,8 @@ class PricedDraw:
     forecasts: list[MatchForecast]
     sales: Decimal
 
-    def exact_profit(self, row: str | None) -> Fraction | None:
-        """Return exact profit for a priceable Row, if present."""
-        if row is None:
-            return None
+    def exact_profit(self, row: str) -> Fraction | None:
+        """Return exact profit for a priceable Row."""
         index = 0
         for pick in row:
             index = index * 3 + "1X2".index(pick)

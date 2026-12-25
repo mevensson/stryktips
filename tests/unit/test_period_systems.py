@@ -2,13 +2,34 @@
 
 from dataclasses import replace
 from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 
 from stryktips.models import Odds, PublishedPrize, SvenskaFolket
-from stryktips.period_systems import PeriodSystems
+from stryktips.period_systems import CorrectRowObservation, PeriodSystems, replay_draw
 from stryktips.prize_comparison import PrizeComparison, TierComparison
 from tests.builders import make_draw, make_match
+
+
+def test_replay_observes_nonqualifying_correct_row_when_system_abstains():
+    match = make_match(
+        svenska_folket=SvenskaFolket(Decimal(34), Decimal(33), Decimal(33))
+    )
+    draw = replace(make_draw(matches=[match]), sales=Decimal(0))
+    prizes = PrizeComparison(draw.draw_number, "1", ())
+
+    observation, forecast, report = replay_draw(draw, prizes, Decimal(0), 1, 1)
+
+    assert (
+        observation,
+        forecast != "unavailable" and forecast.system.rows,
+        report,
+    ) == (
+        CorrectRowObservation(Fraction(-1), False),
+        (),
+        None,
+    )
 
 
 def test_report_includes_required_heading_and_system_summary():
