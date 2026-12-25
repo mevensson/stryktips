@@ -10,6 +10,7 @@ from stryktips.models import (
     Match,
     MatchOutcome,
     PublishedPrize,
+    SvenskaFolket,
     match_outcome,
 )
 from stryktips.prize_constants import TIER_SHARES
@@ -44,7 +45,12 @@ class PrizeComparison:
 def compare_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
     """Calculate exact per-Row estimates from the realized public shares."""
     matches = _eligible_matches(draw)
-    outcomes = [_realized_share(draw.draw_number, match, result) for match in matches]
+    settled = [
+        _validated_settlement(draw.draw_number, match, result) for match in matches
+    ]
+    outcomes = [
+        (outcome, _realized_share(outcome, shares)) for outcome, shares in settled
+    ]
     weights, offset = hit_weights([share for _, share in outcomes])
     return PrizeComparison(
         draw_number=draw.draw_number,
@@ -57,7 +63,7 @@ def resolved_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
     """Validate a historical result without estimating realized Row prizes."""
     matches = _eligible_matches(draw)
     outcomes = [
-        _realized_share(draw.draw_number, match, result)[0] for match in matches
+        _validated_settlement(draw.draw_number, match, result)[0] for match in matches
     ]
     return PrizeComparison(
         draw.draw_number,
@@ -101,9 +107,9 @@ def _eligible_matches(draw: Draw) -> list[Match]:
     return matches
 
 
-def _realized_share(
+def _validated_settlement(
     draw_number: int, match: Match, result: DrawResult
-) -> tuple[MatchOutcome, Fraction]:
+) -> tuple[MatchOutcome, SvenskaFolket]:
     location = f"Draw {draw_number} Match {match.event_number}"
     outcome = _settled_pick(location, match, result)
     if match.svenska_folket is None:
@@ -116,12 +122,16 @@ def _realized_share(
         for value in (shares.one, shares.x, shares.two)
     ):
         raise InvalidResult(f"{location} has invalid public percentages")
+    return outcome, shares
+
+
+def _realized_share(outcome: MatchOutcome, shares: SvenskaFolket) -> Fraction:
     share = {
         MatchOutcome.HOME: shares.one,
         MatchOutcome.DRAW: shares.x,
         MatchOutcome.AWAY: shares.two,
     }[outcome]
-    return outcome, Fraction(share) / _PERCENT
+    return Fraction(share) / _PERCENT
 
 
 def _settled_pick(location: str, match: Match, result: DrawResult) -> MatchOutcome:
