@@ -43,12 +43,14 @@ def test_unknown_top_tier_forecast_excludes_the_system_from_all_financial_column
     systems = PeriodSystems(Decimal(0), 2, 1, min_row_difference=1)
 
     systems.add(draw, PrizeComparison(4900, "1", tiers))
-    lines = systems.format("Period 4900–4901").splitlines()
+    report = systems.format("Period 4900–4901")
 
     financial_details = [
-        line for line in lines if line.startswith(("Finances", "Draw 4900:"))
+        line
+        for line in report.splitlines()
+        if line.startswith(("Finances", "Draw 4900:"))
     ]
-    financial_columns = [row[-4:] for row in report_table("\n".join(lines)).values()]
+    financial_columns = [row[-4:] for row in report_table(report).values()]
     assert (financial_details, financial_columns) == (
         [
             "Finances   0 of 1 Systems  |  Stake 0 kr  |  0 estimated prizes",
@@ -97,14 +99,13 @@ def test_matched_stake_charges_only_the_actual_sizes_of_included_systems():
 
     systems.add(unknown, PrizeComparison(4900, "1", tiers))
     systems.add(known, PrizeComparison(4901, "11", tiers))
-    lines = systems.format("Period 4900–4901").splitlines()
+    report = systems.format("Period 4900–4901")
 
-    actual_profits = [
-        report_table("\n".join(lines))[label][-1] for label in ("10–12", "10–13")
-    ]
+    table = report_table(report)
     assert (
-        "Finances   1 of 2 Systems  |  Stake 1 kr  |  0 estimated prizes" in lines,
-        actual_profits,
+        "Finances   1 of 2 Systems  |  Stake 1 kr  |  0 estimated prizes"
+        in report.splitlines(),
+        [table[label][-1] for label in ("10–12", "10–13")],
     ) == (
         True,
         ["-1 kr", "-1 kr"],
