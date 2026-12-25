@@ -5,7 +5,11 @@ from decimal import Decimal
 from typing import Literal
 
 from stryktips.prize_comparison import PrizeComparison
-from stryktips.system_replay import SystemSettlement, replay_system
+from stryktips.system_replay import (
+    SystemSettlement,
+    UnresolvedPrizeReason,
+    replay_system,
+)
 from stryktips.system_selection import SystemForecast, TierForecast
 
 
@@ -14,9 +18,7 @@ class TierReport:
     forecast: TierForecast
     picks: tuple[str, ...]
     gross: Decimal | None
-    unresolved_reason: (
-        Literal["no published winners", "missing published prize"] | None
-    ) = None
+    unresolved_reason: UnresolvedPrizeReason | None = None
 
 
 @dataclass(frozen=True)

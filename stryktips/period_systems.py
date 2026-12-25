@@ -49,6 +49,7 @@ class _FinancialSample:
         self.inputs.append(exact)
         for tier in tiers:
             gross = tier.forecast.gross
+            # Only Systems with complete financial data are added.
             assert gross is not None and tier.gross is not None  # noqa: S101  # pragma: no branch
             correct = tier.forecast.correct
             self.forecasts[correct] = self.forecasts.get(

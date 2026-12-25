@@ -6,15 +6,15 @@ from typing import Literal
 
 from stryktips.prize_comparison import PrizeComparison, TierComparison
 
+type UnresolvedPrizeReason = Literal["no published winners", "missing published prize"]
+
 
 @dataclass(frozen=True)
 class TierSettlement:
     correct: int
     picks: tuple[str, ...]
     gross: Decimal | None
-    unresolved_reason: (
-        Literal["no published winners", "missing published prize"] | None
-    ) = field(default=None, compare=False)
+    unresolved_reason: UnresolvedPrizeReason | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -52,9 +52,7 @@ def _settle_tier(tier: TierComparison, matching: tuple[str, ...]) -> TierSettlem
 
 def _gross(
     tier: TierComparison, matching: tuple[str, ...]
-) -> tuple[
-    Decimal | None, Literal["no published winners", "missing published prize"] | None
-]:
+) -> tuple[Decimal | None, UnresolvedPrizeReason | None]:
     prize = tier.published
     if prize is not None and prize.winners == 0:
         return None, "no published winners"
