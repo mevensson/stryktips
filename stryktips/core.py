@@ -528,9 +528,7 @@ def _compare_draw_prizes(
         output.report("System skipped: no qualifying Rows")
         return
     report = (
-        None
-        if forecast == "unavailable"
-        else build_system_report(forecast, comparison)
+        None if forecast == "unavailable" else build_system_report(forecast, comparison)
     )
     output.report(format_system_forecast(report))
 
