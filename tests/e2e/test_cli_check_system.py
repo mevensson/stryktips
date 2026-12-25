@@ -56,6 +56,11 @@ def test_draw_and_one_draw_period_share_the_capped_replay(svenska_spel, capsys):
         for line in draw_report.splitlines()
         if line.startswith(("10–12 ", "10–13 "))
     ] == [["244", "0", "+144", "-100"], ["276", "0", "+176", "-100"]]
+    assert [
+        line.split()[-1]
+        for line in draw_report.splitlines()
+        if line.startswith("10–11 ")
+    ] == ["-100"]
 
 
 def test_draw_4900_replays_every_row_admitted_at_default_difference(
