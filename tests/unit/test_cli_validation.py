@@ -35,18 +35,19 @@ def test_check_system_help_explains_replay_results(capsys):
     assert all(
         phrase in text
         for phrase in (
-            "exact-tier hits",
-            "forecast",
-            "historical winnings",
+            "both selectors",
+            "hit %",
+            "expected rows",
+            "actual rows",
+            "each exact tier",
             "10–13",
             "10–12",
-            "full cost",
-            "return on cost",
+            "includes unpaid hits",
         )
     )
 
 
-def test_check_system_help_explains_period_finance_matching(capsys):
+def test_check_system_help_explains_finance_matching(capsys):
     dependencies = make_dependencies()
 
     with pytest.raises(SystemExit):
@@ -57,15 +58,9 @@ def test_check_system_help_explains_period_finance_matching(capsys):
         phrase in text
         for phrase in (
             "forecast and historical winnings",
-            "draws with both amounts known",
-            "every included tier",
-            "unknown winnings",
-            "no hits",
-            "zero historical winnings",
-            "10–13",
-            "10–12",
-            "full system cost",
-            "matched draws",
+            "known for every included tier",
+            "full matched system cost",
+            "published prizes unchanged",
         )
     )
 
