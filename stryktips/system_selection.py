@@ -495,7 +495,6 @@ def _qualify_rows(
     for index in np.flatnonzero(close):
         exact = _exact_profit(int(index), forecasts, sales)
         eligible[index] = exact > 0 and exact >= minimum
-        profit[index] = float(exact)
         if eligible[index]:
             exact_profits[int(index)] = exact
     return eligible, exact_profits
