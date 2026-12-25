@@ -564,8 +564,10 @@ def _prepare_report(
     end = resolve_end(end_selector, resolution_dependencies)
     if start <= end:
         output.phase("Period collection")
-        return start, end, collect_period(
-            start, end, collection_dependencies, output.counts
+        return (
+            start,
+            end,
+            collect_period(start, end, collection_dependencies, output.counts),
         )
     if end_selector is not None:
         raise ValueError(
