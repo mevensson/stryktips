@@ -9,7 +9,7 @@ import requests
 
 from stryktips.core import create_dependencies
 from stryktips.dependencies import Dependencies
-from stryktips.models import DrawResult, PublishedPrize, SvenskaFolket
+from stryktips.models import DrawResult, MatchOutcome, PublishedPrize, SvenskaFolket
 
 _DRAW_URL = "https://api.spela.svenskaspel.se/draw/1/stryktipset/draws/4900"
 
@@ -137,6 +137,35 @@ def test_comparison_adapter_preserves_prize_data_and_unavailability(  # noqa: PL
     assert (actual, calls) == (
         expected,
         [(f"{_DRAW_URL}{'/result' if endpoint == 'result' else ''}", 30)],
+    )
+
+
+def test_result_adapter_retains_published_lottery_picks(monkeypatch):
+    payload = {
+        "result": {
+            "distribution": [{"winDiv": 0, "amount": "1241,50", "winners": 3}],
+            "events": [
+                {"eventNumber": 1, "cancelled": True, "outcome": "1"},
+                {"eventNumber": 2, "cancelled": True, "outcome": "X"},
+                {"eventNumber": 3, "cancelled": True, "outcome": "2"},
+                {"eventNumber": 4, "cancelled": True},
+                {"eventNumber": 5, "cancelled": False, "outcome": "1"},
+            ],
+        }
+    }
+    _stub_http(monkeypatch, payload, 200)
+    dependencies = create_dependencies()
+
+    result = dependencies.fetch_draw_result(4900)
+
+    assert (result.prizes, getattr(result, "lottery_picks", None)) == (
+        {13: PublishedPrize(Decimal("1241.50"), 3)},
+        {
+            1: MatchOutcome.HOME,
+            2: MatchOutcome.DRAW,
+            3: MatchOutcome.AWAY,
+            4: None,
+        },
     )
 
 
