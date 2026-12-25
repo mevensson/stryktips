@@ -409,8 +409,8 @@ def _format_tier(
 
 
 def _estimate_note(draw_number: int, estimate: PrizeEstimate) -> str:
-    sales = f"{estimate.sales:,f}".replace(",", " ")
-    pool = f"{estimate.pool:,f}".replace(",", " ")
+    sales = _group(estimate.sales, ",f")
+    pool = _group(estimate.pool, ",f")
     if estimate.payout == 0:
         result = f"{pool} kr modeled pool, below the {MINIMUM_PRIZE} kr floor; 0 kr"
     else:
