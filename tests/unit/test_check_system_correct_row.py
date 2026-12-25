@@ -8,6 +8,7 @@ import pytest
 
 from stryktips.models import (
     DatepickerEntry,
+    Draw,
     DrawResult,
     Odds,
     PublishedPrize,
@@ -50,56 +51,23 @@ from tests.cli_harness import run_main
             "--min-profit 0.05 --max-rows 1",
             ("-", "-", "-", "0 / 0"),
         ),
+        (
+            "--draw 4905",
+            "--min-profit 0 --max-rows 1",
+            ("0.00", "0.00", "0.00", "0 / 1"),
+        ),
     ],
 )
-def test_correct_row_statistics_use_all_computable_settled_draws(  # noqa: PLR0915 - construct the mixed Draw sample
+def test_correct_row_statistics_use_all_computable_settled_draws(
     selector, settings, expected, capsys
 ):
     entries = [
         DatepickerEntry(
             date=date(2025, 5, 10) + timedelta(days=i), draw_number=4900 + i
         )
-        for i in range(5)
+        for i in range(6)
     ]
-    shares = SvenskaFolket(Decimal(34), Decimal(33), Decimal(33))
-    draws = {}
-    for i, entry in enumerate(entries):
-        matches = [
-            make_match(
-                event_number=number,
-                svenska_folket=shares,
-                odds=Odds(Decimal(2), Decimal(4), Decimal(4)),
-            )
-            for number in range(1, 14)
-        ]
-        if i == 1:
-            matches[-1] = make_match(
-                event_number=13,
-                svenska_folket=shares,
-                odds=Odds(Decimal(4), Decimal(2), Decimal(2)),
-            )
-        if i == 2:
-            matches[-1] = replace(matches[-1], outcome_probability=None)
-        if i == 3:
-            matches[-1] = replace(matches[-1], home_score=None, away_score=None)
-        if i == 4:
-            matches = [
-                replace(
-                    match,
-                    svenska_folket=SvenskaFolket(Decimal(100), Decimal(0), Decimal(0)),
-                    home_score=0 if number <= 3 else 1,
-                    away_score=1 if number <= 3 else 0,
-                )
-                for number, match in enumerate(matches, start=1)
-            ]
-        draws[entry.draw_number] = replace(
-            make_draw(
-                draw_number=entry.draw_number,
-                matches=matches,
-                reg_close_time=datetime.combine(entry.date, datetime.min.time()),
-            ),
-            sales=Decimal(180),
-        )
+    draws = {entry.draw_number: _draw_for(entry) for entry in entries}
     dependencies = replace(
         make_dependencies({(2025, 5): entries}, draws=draws, today=entries[-1].date),
         fetch_draw_result=lambda number: DrawResult(
@@ -116,9 +84,10 @@ def test_correct_row_statistics_use_all_computable_settled_draws(  # noqa: PLR09
         for line in captured.out.splitlines()
         if line.startswith(("Correct Row Expected Profit", "Correct Rows qualifying:"))
     ]
-    # Capped 10/11/12 prizes are 29.25/0/17.55. For q=1/2 and 1/4,
-    # P(10)=(66+154q)/4096 and P(12)=(1+11q)/4096. The profits are
-    # 0.049029541015625 and -0.2376861572265625, before aggregation.
+    # Capped 10/11/12 prizes are 29.25/0/17.55. For last home probability q,
+    # P(10)=(66+154q)/4096 and P(12)=(1+11q)/4096. The profits for q=1/2
+    # and 1/4 are 0.049029541015625 and -0.2376861572265625.
+    # Solving for zero profit gives q=42959/93951.
     assert (status, captured.err, lines) == (
         0,
         "",
@@ -127,4 +96,45 @@ def test_correct_row_statistics_use_all_computable_settled_draws(  # noqa: PLR09
             f"mean {mean}; max {maximum}",
             f"Correct Rows qualifying: {qualifying}",
         ],
+    )
+
+
+def _draw_for(entry: DatepickerEntry) -> Draw:
+    shares = SvenskaFolket(Decimal(34), Decimal(33), Decimal(33))
+    number = entry.draw_number
+    last_odds = {
+        4901: Odds(Decimal(3), Decimal(2), Decimal(2)),
+        4905: Odds(Decimal(50992), Decimal(85918), Decimal(85918)),
+    }
+    matches = [
+        make_match(
+            event_number=event,
+            svenska_folket=shares,
+            odds=last_odds.get(number, Odds(Decimal(2), Decimal(4), Decimal(4)))
+            if event == 13
+            else Odds(Decimal(2), Decimal(4), Decimal(4)),
+        )
+        for event in range(1, 14)
+    ]
+    if number == 4902:
+        matches[-1] = replace(matches[-1], outcome_probability=None)
+    if number == 4903:
+        matches[-1] = replace(matches[-1], home_score=None, away_score=None)
+    if number == 4904:
+        matches = [
+            replace(
+                match,
+                svenska_folket=SvenskaFolket(Decimal(100), Decimal(0), Decimal(0)),
+                home_score=0 if match.event_number <= 3 else 1,
+                away_score=1 if match.event_number <= 3 else 0,
+            )
+            for match in matches
+        ]
+    return replace(
+        make_draw(
+            draw_number=number,
+            matches=matches,
+            reg_close_time=datetime.combine(entry.date, datetime.min.time()),
+        ),
+        sales=Decimal(180),
     )

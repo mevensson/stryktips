@@ -47,6 +47,11 @@ def test_check_system_help_explains_draw_replay():
     assert all(
         term in text for term in ("hit %", "expected rows", "actual rows", "10–13")
     )
+
+
+def test_check_system_help_explains_correct_row_qualification():
+    text = " ".join(_help("check-system").split()).lower()
+
     assert "how many correct rows qualify" in text
     assert "unrounded profit is positive and at least --min-profit" in text
 
