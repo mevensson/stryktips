@@ -137,6 +137,19 @@ rounded to one decimal after aggregation. On Draw 4900 the first example
 selects 100 rows and the unlimited replay selects 325. Neither system
 hits a prize tier, so each loses its full stake.
 
+For example, the report starts with these settings and totals for the
+100-row replay:
+
+```text
+Draw 4900
+Minimum profit: 0.50 kr
+Minimum Row Difference: 3
+Maximum Rows: 100
+Systems: 1 / 1 Draws
+Skipped Draws: 0
+Selected Rows: 100; total stake: 100 kr
+```
+
 #### Comparing systems across a period
 
 ```bash
