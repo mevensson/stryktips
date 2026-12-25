@@ -10,7 +10,12 @@ from stryktips.prize_comparison import PrizeComparison
 from stryktips.selection_format import format_financials
 from stryktips.selection_settings import DEFAULT_MIN_ROW_DIFFERENCE
 from stryktips.system_financials import forecast_total, historical_total
-from stryktips.system_report import SettledSystem, TierReport, settle_system
+from stryktips.system_report import (
+    SettledSystem,
+    TierReport,
+    classify_forecast,
+    settle_system,
+)
 from stryktips.system_selection import (
     ExactForecast,
     display_forecast,
@@ -126,14 +131,14 @@ class PeriodSystems:
         self.skipped: list[str] = []
 
     def add(self, draw: Draw, prizes: PrizeComparison) -> None:
-        forecast = forecast_system(
-            draw, self.minimum, self.max_rows, self.min_row_difference
+        forecast = classify_forecast(
+            forecast_system(draw, self.minimum, self.max_rows, self.min_row_difference)
         )
-        if forecast is None:
+        if forecast == "unavailable":
             reason = "missing sales" if draw.sales is None else "missing Odds"
             self.skipped.append(f"Draw {draw.draw_number}: {reason}")
             return
-        if not forecast.system.rows:
+        if forecast == "no qualifying Rows":
             self.skipped.append(f"Draw {draw.draw_number}: no qualifying Rows")
             return
         self.sample.add(

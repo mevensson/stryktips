@@ -53,7 +53,7 @@ from stryktips.selection_settings import (
     validate_min_row_difference,
     validate_minimum,
 )
-from stryktips.system_report import build_system_report
+from stryktips.system_report import build_system_report, classify_forecast
 from stryktips.system_selection import forecast_system
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
@@ -521,13 +521,17 @@ def _compare_draw_prizes(
     comparison = compare_prizes(draw, dependencies.fetch_draw_result(number))
     output.report(format_prize_comparison(comparison))
     output.phase("System calculations")
-    forecast = forecast_system(
-        draw, args.min_profit, args.max_rows, args.min_row_difference
+    forecast = classify_forecast(
+        forecast_system(draw, args.min_profit, args.max_rows, args.min_row_difference)
     )
-    if forecast is not None and not forecast.system.rows:
+    if forecast == "no qualifying Rows":
         output.report("System skipped: no qualifying Rows")
         return
-    report = build_system_report(forecast, comparison) if forecast is not None else None
+    report = (
+        None
+        if forecast == "unavailable"
+        else build_system_report(forecast, comparison)
+    )
     output.report(format_system_forecast(report))
 
 
