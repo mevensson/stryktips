@@ -54,4 +54,5 @@ def test_draw_4900_replays_every_row_admitted_at_default_difference(
         total = next(
             line for line in output.splitlines() if line.startswith(f"{span} ")
         )
-        assert total.split()[-3::2] == ["0", "-325"]
+        _, historical, _, actual_profit = total.split()[-4:]
+        assert (historical, actual_profit) == ("0", "-325")
