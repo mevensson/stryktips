@@ -44,8 +44,9 @@ def test_check_system_help_explains_draw_replay():
     assert "row difference" in text
     assert "default: 3" in text
     assert "unlimited" in text
-    assert "system payout probability" in text
-    assert "return on cost" in text and "10–13" in text
+    assert all(
+        term in text for term in ("hit %", "expected rows", "actual rows", "10–13")
+    )
 
 
 def test_check_system_help_lists_period_bounds_and_default_end():
@@ -54,8 +55,6 @@ def test_check_system_help_lists_period_bounds_and_default_end():
     text = " ".join(help_text.split()).lower()
     assert "period" in text
     assert "on or before today" in text
-    assert "poisson-binomial" in text
-    assert "independent draws" in text
     assert _options(help_text) == [
         "--help",
         "--draw",

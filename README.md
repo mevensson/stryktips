@@ -76,8 +76,8 @@ python stryktips.py check-system --draw 4900 --min-profit 0.50 --max-rows 100
 python stryktips.py check-system --draw 4900 --min-profit 0.50
 ```
 
-Choose one `fetch` selector for a detailed replay or use the `check-odds`
-bounds for a [period replay](#comparing-systems-across-a-period).
+Choose one `fetch` selector or use the `check-odds` bounds for a
+[period replay](#comparing-systems-across-a-period). Both use the same report.
 Both forms require `--min-profit` (a finite, nonnegative decimal amount in
 kr per row). You cannot mix the two forms or use `--sigma`.
 
@@ -98,14 +98,8 @@ Each later row must differ from every selected row in at least
 
 Selection stops at `--max-rows` (a positive integer) or when candidates
 run out. A system with 37 rows under a limit of 100 costs 37 kr. With no
-qualifying rows the report explains the skip. That draw counts as neither
-a miss nor a loss and remains eligible for independent prize comparison.
-
-**System Payout Probability** counts each possible result once
-if at least one row pays, even if several rows pay or the payout falls short
-of the stake. Unpaid hits add nothing. For example, if two rows each pay
-on 4% of results by probability and overlap on 1%, the system pays with
-probability 7%.
+qualifying rows the report explains the skip. That draw contributes no hits,
+misses or stake.
 
 Prizes for 13 correct affect the full forecast but never qualification or ranking.
 
@@ -115,45 +109,54 @@ for the entire result, including matches the row misses. Sales (`currentNetSale`
 limit the prize for each tier. Historical sales are finalized; sales on an open
 draw are still accumulating. Using final sales can introduce hindsight bias,
 and we cannot verify when the archived odds and public shares were available.
-The actual scores and published prizes feed the separate historical comparison.
-
-The command explains why it cannot build a system if odds or public shares
-are missing or a match was unplayed or decided by lottery.
+The actual scores and published prizes are used to settle the replay.
 
 Capping payments for 10–12 correct can change rank or prevent qualification.
-A cap affecting only 13 correct can reduce expected gross winnings and,
-if it prevents payment, change System Payout Probability.
+A cap affecting only 13 correct can reduce expected gross winnings.
 Missing sales prevent selection and leave estimates unavailable; known zero
 sales mean empty pools. A zero public hit fraction makes that payment
 unknown. If it affects 10–12 correct, the row cannot qualify. If it affects
-only 13 correct, the row can qualify. When a selected
-row has an unpriceable prize, read System Payout Probability as a lower
-bound: the unknown prize might also pay.
+only 13 correct, the row can qualify and still contribute to the hit report.
 
 #### Reading the replay
 
-Compare the forecast with what happened at exactly 10,
-11, 12 and 13 correct. **Hit probability** counts a possible result once
-per tier if any row hits it, even when the prize is zero. **Expected Rows**
-counts every hit, weighted by the result's probability. Several rows can
-hit the same tier, and one result can produce hits in several tiers.
+The heading gives the draw number or resolved period bounds. The report
+shows the selection settings, replayed systems out of the draws considered,
+skips by reason, selected rows and total stake. An empty sample keeps the
+same table and uses `-` for unavailable measurements. A draw reported as
+not found counts once as skipped, even if it appeared in several monthly listings.
 
-**Any payment** means at least one row paid money. To see whether that
-covered the stake, check **net profit** (gross winnings minus cost).
-**Return on cost** is net profit divided by cost, expressed as a percentage.
-Both the forecast and historical summaries charge 1 kr per row. The 10–12
-summary excludes winnings for 13 correct and still charges the full cost.
+| Column | Meaning |
+| --- | --- |
+| Correct | Exactly 10, 11, 12 or 13 correct, or the inclusive ranges 10–12 and 10–13. |
+| Hit % | Average probability that a system hits the tier or range at least once. Each system has equal weight regardless of size. Within a tier or range, each possible result counts once even if several rows hit. |
+| Expected Rows | Sum of all hitting rows weighted by the probability of their results. |
+| Actual Rows | Number of hitting rows in the replay. Three hits in one draw count as three rows. |
 
-On Draw 4900 the first example selects 100 rows and the unlimited replay
-selects 325. Neither system hits a prize tier, so each loses its full stake.
+Unpaid hits count in all three hit columns. Hit % and Expected Rows are
+rounded to one decimal after aggregation. On Draw 4900 the first example
+selects 100 rows and the unlimited replay selects 325. Neither system
+hits a prize tier, so each loses its full stake.
 
-Historical winnings use the published amount per row unchanged. Adding a
-hypothetical winner could have changed the split. A hit with a missing
-amount or zero published winners makes its gross and dependent totals `N/A`.
-If only the winner count is missing, the published amount still applies.
-A confirmed zero pays zero, and a tier with no hits contributes zero even
-when the prize is unknown. A known positive payment establishes **yes**
-even if another hit has an unknown prize.
+For example, the 100-row replay shows these settings and hits before the
+winnings comparison:
+
+```text
+Draw 4900
+Minimum profit: 0.50 kr
+Minimum Row Difference: 3
+Maximum Rows: 100
+Systems: 1 / 1 Draws
+Skipped Draws: 0
+Selected Rows: 100; total stake: 100 kr
+Correct Hit % Expected Rows Actual Rows
+10 2.2% 0.0 0
+11 0.3% 0.0 0
+12 0.0% 0.0 0
+13 0.0% 0.0 0
+10–12 2.3% 0.0 0
+10–13 2.3% 0.0 0
+```
 
 #### Comparing systems across a period
 
@@ -165,30 +168,9 @@ Choose one start and optionally one end using the inclusive draw, date or
 indexed week bounds described under `check-odds`. Without an end, the period
 runs through the latest draw dated on or before today.
 
-The report lists skipped draws and explains why selection
-or replay failed. Read the expected and observed counts in two ways:
+A network failure other than a missing draw stops the report.
 
-- **Rows:** Count every row with exactly 10, 11, 12 or 13 correct, then
-  sum the four tiers. A hit counts even if it pays nothing.
-- **Draws:** Count each tier at most once per draw. Several tiers can hit
-  together. Count any payment once across all tiers.
-
-Each expected draw count sums the individual system probabilities for
-draws with a known outcome for that event. An unknown payment drops that
-draw from both sides of the payment comparison. A confirmed zero
-stays in the sample. The **Draws** column gives the sample size for
-each event. **Omitted** includes skipped draws and, for payment, draws
-with unknown payment status. A draw that remains unavailable after
-collection counts once as skipped, even if it appeared in several monthly
-listings. Dashes indicate an empty event sample.
-
-Each 95% Poisson-binomial prediction interval gives the 2.5th and 97.5th
-percentiles for one event count, assuming independent draws. The forecast
-accounts for overlapping rows within a system. Rare events can have an
-interval of 0–0 even when a hit is possible. A short run with no hits
-provides little evidence about the accuracy of such forecasts.
-
-#### Comparing winnings across a period
+#### Comparing winnings
 
 **Gross** compares expected and historical winnings in kr for each exact
 tier. Each winning row earns the published amount.
@@ -196,8 +178,8 @@ tier. Each winning row earns the published amount.
 **Matched 10–13** includes all prizes. **Matched 10–12** leaves out the
 top prize. Each comparison includes a draw only when both the forecast
 and historical winnings are known for every tier it covers. It charges
-the full stake for each included draw. Return on cost is total net profit
-divided by total cost.
+the full stake for each included draw. Net profit subtracts that stake
+from gross winnings.
 
 Check the included and omitted draw counts before comparing totals. Dashes
 mean no draws qualified for that comparison. The report lists the
@@ -205,29 +187,10 @@ affected draws, tiers and reasons. For example, if a row hits 13 correct
 but there are no published winners, the report omits that draw from the
 13-correct and 10–13 figures. Its stake and forecast can still contribute
 to 10–12. A confirmed zero or a tier with no hits contributes zero
-historical winnings. When samples differ, the displayed tier amounts
-may add up to a different figure from the matched total.
-
-#### Comparing prizes across a period
-
-For each exact tier, compare the mean estimated and published prizes in kr
-per row. Both means use the same draws: each actual result with two known
-amounts counts once, regardless of how many rows won. The report rounds
-the means to whole kronor after averaging. For example, the
-single draw above gives 110 kr estimated and 136 kr published for 10 correct.
-The comparison requires no odds or system wins. Changing any selection
-parameter leaves the sample unchanged.
-
-A confirmed zero counts in the mean. Missing amounts and prizes with no
-published winners are unknown. Missing sales or a zero public hit fraction
-leave the estimate unavailable. These exclusions apply separately to each
-tier. If only the winner count is missing, a known amount still counts.
-The prize comparison counts omissions among successfully collected draws.
-The System report also includes draws that could not be fetched. Each
-omitted draw counts once per tier: a skipped draw takes precedence, then
-an unavailable estimate, then an unknown published prize. The confirmed
-zero count covers published prizes in the paired sample. If no pairs
-remain, both means show `N/A`. A failed network request stops the report.
+historical winnings. If only the winner count is missing, a known amount
+still applies. When samples differ, the displayed tier amounts may add up
+to a different figure from the matched total. Historical winnings use
+published amounts unchanged; an additional winner could have changed the split.
 
 ### `check-odds`
 
@@ -416,34 +379,23 @@ The pipe-separated fields are:
 
 ### Prize sharing
 
-For Draw 4900, the actual result was `22X222X1X121X`. Read each line as
-the prize per row with **exactly** that many correct picks:
-
-| Correct | Estimated (kr) | Published (kr) | Winners |
-| ---: | ---: | ---: | ---: |
-| 10 | 110 | 136 | 25,703 |
-| 11 | 506 | 625 | 2,684 |
-| 12 | 10,935 | 12,876 | 163 |
-| 13 | 1,241,598 | 1,119,407 | 5 |
-
-For each match, `check-system` uses the public percentage that picked the
-actual outcome. Assuming independent picks across all 13 matches, it estimates
+For each possible result, `check-system` uses the public percentage that
+picked the corresponding outcome of each match. Assuming independent picks
+across all 13 matches, it estimates
 the fraction of public rows in each tier. For a 1 kr row, divide 65% of 1 kr
 times the tier share (25%, 12%, 15%, 40% respectively) by that fraction.
-The remaining 8% goes to the fund. This comparison can still run when
-missing odds prevent System selection.
+The remaining 8% goes to the fund.
 
-A zero fraction means the prize cannot be estimated. For both forecasts and
-the actual result, limit each estimate to `currentNetSale × 0.65 × tier share`
+A zero fraction means the prize cannot be estimated.
+Limit each estimate to `currentNetSale × 0.65 × tier share`
 before applying the minimum: below 15 kr pays zero; exactly 15 kr pays.
 The [model](docs/adr/0007-cap-prizes-at-tier-pools.md) omits
 carryovers, guarantees and redistribution. Published prizes reflect the actual
 winners; adding a hypothetical winner could have changed the split.
 
-The report distinguishes a published zero from an unavailable amount and
-from a tier with no published winners. A draw needs 13 played matches with
-public pick shares. An unplayed or lottery-decided match makes the comparison
-unusable, even if Svenska Spel published a winning pick for it.
+A replay needs 13 played matches with public pick shares. An unplayed or
+lottery-decided match makes the result unusable, even if Svenska Spel
+published a winning pick for it.
 
 ### Prediction-quality report
 

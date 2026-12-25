@@ -1,11 +1,12 @@
 """Summarize matched System forecasts and historical events over a Period."""
 
+from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
+from typing import Literal
 
 from stryktips.models import Draw
-from stryktips.prediction_interval import prediction_interval
 from stryktips.prize_comparison import PrizeComparison
 from stryktips.selection_format import format_financials
 from stryktips.selection_settings import DEFAULT_MIN_ROW_DIFFERENCE
@@ -18,6 +19,7 @@ from stryktips.system_report import (
 )
 from stryktips.system_selection import (
     ExactForecast,
+    SystemForecast,
     display_forecast,
     forecast_system,
 )
@@ -25,12 +27,12 @@ from stryktips.system_selection import (
 
 @dataclass
 class _Event:
-    probabilities: list[Fraction] = field(default_factory=list)
-    observed: int = 0
+    probability: Fraction = Fraction(0)
+    count: int = 0
 
-    def add(self, probability: float | Fraction, observed: bool) -> None:
-        self.probabilities.append(Fraction(probability))
-        self.observed += observed
+    def add(self, probability: float | Fraction) -> None:
+        self.probability += Fraction(probability)
+        self.count += 1
 
 
 @dataclass
@@ -75,25 +77,33 @@ class _Sample:
     tiers: dict[int, _Tier] = field(
         default_factory=lambda: {correct: _Tier() for correct in range(10, 14)}
     )
-    payment: _Event = field(default_factory=_Event)
     matched: dict[int, _Matched] = field(
         default_factory=lambda: {13: _Matched(), 12: _Matched()}
     )
     omissions: list[str] = field(default_factory=list)
+    ranges: dict[int, _Tier] = field(default_factory=lambda: {12: _Tier(), 13: _Tier()})
+    rows: int = 0
 
-    def add(
+    def add(  # noqa: PLR0913, PLR0915
         self,
         report: SettledSystem,
-        payment_probability: float | Fraction,
         prizes: PrizeComparison,
         exact: ExactForecast,
         cost: Decimal,
+        range_probabilities: tuple[Fraction, Fraction],
     ) -> None:
+        self.rows += int(cost)
         for tier in report.tiers:
             self._add_tier(tier, exact, cost)
             self.omissions.extend(_financial_omissions(tier, prizes))
-        if report.settlement.paid is not None:
-            self.payment.add(payment_probability, report.settlement.paid)
+        for upper, probability in zip((12, 13), range_probabilities, strict=True):
+            tiers = [tier for tier in report.tiers if tier.forecast.correct <= upper]
+            accumulator = self.ranges[upper]
+            accumulator.rows_expected += sum(
+                tier.forecast.expected_rows for tier in tiers
+            )
+            accumulator.rows_observed += sum(len(tier.picks) for tier in tiers)
+            accumulator.hit.add(probability)
         for upper, matched in self.matched.items():
             matched.add(
                 tuple(
@@ -109,7 +119,7 @@ class _Sample:
         accumulator = self.tiers[tier.forecast.correct]
         accumulator.rows_expected += tier.forecast.expected_rows
         accumulator.rows_observed += len(tier.picks)
-        accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
+        accumulator.hit.add(tier.forecast.hit_probability)
         accumulator.gross.add((tier,), exact, cost)
 
 
@@ -129,57 +139,86 @@ class PeriodSystems:
         self.min_row_difference = min_row_difference
         self.sample = _Sample()
         self.skipped: list[str] = []
+        self.reasons: Counter[str] = Counter()
+
+    def skip(self, reason: str, detail: str = "") -> None:
+        self.reasons[reason] += 1
+        if detail:
+            self.skipped.append(detail)
 
     def add(self, draw: Draw, prizes: PrizeComparison) -> None:
-        forecast = classify_forecast(
-            forecast_system(draw, self.minimum, self.max_rows, self.min_row_difference)
+        forecast, report = replay_draw(
+            draw, prizes, self.minimum, self.max_rows, self.min_row_difference
         )
         if forecast == "unavailable":
-            reason = "missing sales" if draw.sales is None else "missing Odds"
-            self.skipped.append(f"Draw {draw.draw_number}: {reason}")
+            reason = (
+                "missing sales"
+                if draw.sales is None
+                else "missing Odds"
+                if any(m.outcome_probability is None for m in draw.matches)
+                else "missing public shares"
+            )
+            self.skip(reason)
             return
         if forecast == "no qualifying Rows":
-            self.skipped.append(f"Draw {draw.draw_number}: no qualifying Rows")
+            self.skip("no qualifying Rows")
             return
+        assert report is not None  # noqa: S101  # pragma: no branch
         self.sample.add(
-            settle_system(forecast, prizes),
-            forecast.payout_probability,
+            report,
             prizes,
             forecast.exact,
             Decimal(len(forecast.system.rows)),
+            forecast.range_probabilities,
         )
 
-    def format(self, whole_omissions: tuple[str, ...]) -> str:
-        skipped = [*whole_omissions, *self.skipped]
+    def format(self, heading: str) -> str:
+        count = self.collected - sum(self.reasons.values())
+        reasons = "; ".join(
+            f"{reason}: {number}" for reason, number in sorted(self.reasons.items())
+        )
+        skipped = sum(self.reasons.values())
+        maximum = self.max_rows if self.max_rows is not None else "unlimited"
+        rows = self.sample.rows
         return "\n".join(
             [
-                f"System Draws skipped: {len(skipped)}",
-                *skipped,
-                "Expected counts sum System probabilities; 95% Poisson-binomial "
-                "intervals assume independent Draws.",
-                "Sparse outcomes can yield intervals such as [0, 0]. "
-                "Unknown payments are omitted; confirmed zeros are unpaid.",
-                _format_sample("System", self.sample, self.collected),
+                heading,
+                f"Minimum profit: {self.minimum} kr",
+                f"Minimum Row Difference: {self.min_row_difference}",
+                f"Maximum Rows: {maximum}",
+                f"Systems: {count} / {self.collected} Draws",
+                f"Skipped Draws: {skipped}" + (f" ({reasons})" if reasons else ""),
+                f"Selected Rows: {rows}; total stake: {rows} kr",
+                *self.skipped,
+                _format_sample(self.sample, self.collected),
             ]
         )
 
 
-def _format_sample(title: str, sample: _Sample, collected: int) -> str:
+def replay_draw(
+    draw: Draw,
+    prizes: PrizeComparison,
+    minimum: Decimal,
+    max_rows: int | None,
+    min_row_difference: int,
+) -> tuple[
+    SystemForecast | Literal["unavailable", "no qualifying Rows"],
+    SettledSystem | None,
+]:
+    """Forecast and settle a single Draw independently of Period aggregation."""
+    forecast = classify_forecast(
+        forecast_system(draw, minimum, max_rows, min_row_difference)
+    )
+    if isinstance(forecast, str):
+        return forecast, None
+    return forecast, settle_system(forecast, prizes)
+
+
+def _format_sample(sample: _Sample, collected: int) -> str:
     lines = [
-        title,
-        "Expected Observed",
-        *(
-            f"Rows {correct}: {tier.rows_expected:.6f} {tier.rows_observed}"
-            for correct, tier in sample.tiers.items()
-        ),
-        f"Rows total: {sum(t.rows_expected for t in sample.tiers.values()):.6f} "
-        f"{sum(t.rows_observed for t in sample.tiers.values())}",
-        "Event: Expected Observed Draws Omitted 95% interval",
-        *(
-            _format_event(f"Hit {correct}", tier.hit, collected)
-            for correct, tier in sample.tiers.items()
-        ),
-        _format_event("Any payment", sample.payment, collected),
+        "Correct Hit % Expected Rows Actual Rows",
+        *(_format_hit(str(correct), tier) for correct, tier in sample.tiers.items()),
+        *(_format_hit(f"10–{upper}", tier) for upper, tier in sample.ranges.items()),
         "Gross: Draws Omitted Forecast (kr) Historical (kr)",
         *(
             _format_gross(correct, tier, collected)
@@ -193,6 +232,13 @@ def _format_sample(title: str, sample: _Sample, collected: int) -> str:
         *sample.omissions,
     ]
     return "\n".join(lines)
+
+
+def _format_hit(label: str, tier: _Tier) -> str:
+    if not tier.hit.count:
+        return f"{label} - - -"
+    probability = tier.hit.probability / tier.hit.count
+    return f"{label} {probability:.1%} {tier.rows_expected:.1f} {tier.rows_observed}"
 
 
 def _financial_omissions(tier: TierReport, prizes: PrizeComparison) -> list[str]:
@@ -227,7 +273,7 @@ def _format_matched(upper: int, matched: _Matched, collected: int) -> list[str]:
     ]
     if not matched.draws:
         return lines + [
-            f"{kind} {label}: gross -, cost -, net -, return -"
+            f"{kind} {label}: gross -, cost -, net -"
             for kind in ("Forecast", "Historical")
         ]
     cost = matched.cost
@@ -254,15 +300,4 @@ def _format_gross(correct: int, tier: _Tier, collected: int) -> str:
     )
     return (
         f"Gross {correct}: {tier.gross.draws} {collected - tier.gross.draws} {amounts}"
-    )
-
-
-def _format_event(label: str, event: _Event, collected: int) -> str:
-    if not event.probabilities:
-        return f"{label}: - - 0 {collected} -"
-    low, high = prediction_interval(event.probabilities, bin_count=1)
-    return (
-        f"{label}: {float(sum(event.probabilities)):.6f} {event.observed} "
-        f"{len(event.probabilities)} {collected - len(event.probabilities)} "
-        f"[{low}, {high}]"
     )

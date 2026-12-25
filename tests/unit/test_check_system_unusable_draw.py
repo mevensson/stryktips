@@ -1,4 +1,4 @@
-"""CLI diagnostics for Draws unsuitable for prize comparison."""
+"""CLI skip reasons for Draws unsuitable for System replay."""
 
 from collections.abc import Callable
 from dataclasses import replace
@@ -86,7 +86,7 @@ def _draw(*, count: int = 13, change: Callable[[Match], Match] | None = None) ->
         "nonfinite-unrealized-share",
     ],
 )
-def test_check_system_rejects_unusable_draw_without_table(
+def test_check_system_explains_skip_for_unusable_draw(
     draw, lottery_events, diagnostic, capsys
 ):
     result = DrawResult(
@@ -106,10 +106,12 @@ def test_check_system_rejects_unusable_draw_without_table(
 
     assert (
         exit_code,
-        captured.out,
-        all(part in captured.err.lower() for part in diagnostic),
+        captured.err,
+        all(part in captured.out.lower() for part in diagnostic),
+        "Systems: 0 / 1 Draws" in captured.out,
     ) == (
-        1,
+        0,
         "",
+        True,
         True,
     )

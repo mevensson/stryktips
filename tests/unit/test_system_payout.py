@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from decimal import Decimal
-from fractions import Fraction
 
 import pytest
 
@@ -30,23 +29,6 @@ def test_forecast_replays_same_ranked_system_as_selector():
         tuple(row.picks for row in selected.rows),
         selected.qualifying_count,
     )
-
-
-def test_payment_probability_counts_overlapping_paying_tiers_once():
-    matches = [
-        make_match(
-            event_number=number,
-            odds=Odds(Decimal(3), Decimal(3), Decimal(3)),
-            svenska_folket=SvenskaFolket(*map(Decimal, ("99.8", ".1", ".1"))),
-        )
-        for number in (1, 2)
-    ]
-    draw = replace(make_draw(matches=matches), sales=Decimal(1000))
-
-    forecast = forecast_system(draw, Decimal(0), 2, min_row_difference=1)
-
-    assert forecast is not None
-    assert forecast.payout_probability == Fraction(8, 9)
 
 
 def test_selected_system_forecasts_exact_tier_hits_and_gross():

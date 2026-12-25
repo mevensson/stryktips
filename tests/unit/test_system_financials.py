@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 from decimal import Decimal
-from fractions import Fraction
 
 import pytest
 
@@ -110,7 +109,6 @@ def test_summarize_financials_reports_both_ranges(
             TierForecast(12, 0, 0, gross_12),
             TierForecast(13, 0, 0, gross_13),
         ),
-        Fraction(0),
         ExactForecast((), [], Decimal(0)),
     )
 

@@ -4,43 +4,33 @@ from stryktips import main
 from tests.e2e.report_support import DATEPICKER_URL, DRAW_URL, inject_clock
 
 
-def test_period_replays_one_capped_system_for_draw_4900(svenska_spel, capsys):
+def test_draw_and_one_draw_period_share_the_capped_replay(svenska_spel, capsys):  # noqa: PLR0915 - compare two CLI journeys
     inject_clock(date(2025, 5, 10))
     draw_url = DRAW_URL.format(n=4900)
-    args = (
-        "check-system --start-draw 4900 --end-draw 4900 "
-        "--min-profit 0.50 --max-rows 100 --min-row-difference 1"
+    settings = "--min-profit 0.50 --max-rows 100 --min-row-difference 1"
+
+    draw_status = main(f"check-system --draw 4900 {settings}".split())
+    draw = capsys.readouterr().out
+    period_status = main(
+        f"check-system --start-draw 4900 --end-draw 4900 {settings}".split()
     )
+    period = capsys.readouterr().out
 
-    exit_code = main(args.split())
-    output = capsys.readouterr().out
-
-    assert exit_code == 0
+    assert (draw_status, period_status) == (0, 0)
     assert svenska_spel == [
+        draw_url,
+        f"{draw_url}/result",
         DATEPICKER_URL.format(year=2025, month=5),
         draw_url,
         f"{draw_url}/result",
     ]
-    assert "Draws collected: 1" in output
-    assert [
-        line.split()[:4] for line in output.splitlines() if line.strip()[:1].isdigit()
-    ] == [
-        ["10", "1", "110", "136"],
-        ["11", "1", "506", "625"],
-        ["12", "1", "10,935", "12,876"],
-        ["13", "1", "1,241,598", "1,119,407"],
-    ]
-    _assert_profit_ranked_period(output)
-
-
-def _assert_profit_ranked_period(output: str) -> None:
-    # Difference 1 selects the first 100 qualifying Rows in profit order.
-    assert output.count("Any payment:") == 1
-    assert "Forecast 10–13: gross 275.97 kr" in output
-    assert "Forecast 10–12: gross 244.47 kr" in output
-    for span in ("10–13", "10–12"):
-        assert f"Matched {span}: 1 included, 0 omitted" in output
-        assert f"Historical {span}: gross 0.00 kr, cost 100.00 kr" in output
+    draw_heading, _, draw_report = draw.partition("\n")
+    period_heading, _, period_report = period.partition("\n")
+    assert (draw_heading, period_heading) == ("Draw 4900", "Period 4900–4900")
+    assert draw_report == period_report
+    assert "Selected Rows: 100; total stake: 100 kr" in draw_report
+    assert "Forecast 10–13: gross 275.97 kr" in draw_report
+    assert "Forecast 10–12: gross 244.47 kr" in draw_report
 
 
 def test_draw_4900_replays_every_row_admitted_at_default_difference(
@@ -53,27 +43,9 @@ def test_draw_4900_replays_every_row_admitted_at_default_difference(
 
     assert exit_code == 0
     assert svenska_spel == [draw_url, f"{draw_url}/result"]
-    assert "Draw 4900\nResult: 22X222X1X121X" in output
-    assert [
-        line.split()
-        for line in output.partition("System Payout Probability:")[0].splitlines()
-        if line.strip()[:1].isdigit()
-    ] == [
-        ["10", "110", "136", "25,703"],
-        ["11", "506", "625", "2,684"],
-        ["12", "10,935", "12,876", "163"],
-        ["13", "1,241,598", "1,119,407", "5"],
-    ]
-    _assert_uncapped_replay(output)
-
-
-def _assert_uncapped_replay(output: str) -> None:
     # Of 9,998 qualifying Rows, 325 survive pairwise difference 3.
-    assert output.count("System Payout Probability:") == 1
-    assert "\nRow 1:" not in output
-    assert "Any payment: no" in output
+    assert "Selected Rows: 325; total stake: 325 kr" in output
     for span in ("10–13", "10–12"):
         assert (
-            f"Historical {span}: gross 0.00 kr, cost 325.00 kr, net -325.00 kr"
-            in output
+            f"Historical {span}: gross 0.00 kr, cost 325 kr, net -325.00 kr" in output
         )

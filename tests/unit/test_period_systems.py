@@ -9,19 +9,19 @@ from stryktips.prize_comparison import PrizeComparison, TierComparison
 from tests.builders import make_draw, make_match
 
 
-def test_empty_system_samples_report_each_event_as_omitted():
-    systems = PeriodSystems(Decimal(0), 1, 2)
+def test_report_includes_required_heading_and_system_summary():
+    systems = PeriodSystems(Decimal(0), 1, 0)
 
-    report = systems.format(())
+    report = systems.format("Period 1–2")
 
-    event_lines = [
-        line
-        for line in report.splitlines()
-        if line.startswith(("Hit ", "Any payment:"))
-    ]
-    assert event_lines == [
-        f"{label}: - - 0 2 -"
-        for label in ("Hit 10", "Hit 11", "Hit 12", "Hit 13", "Any payment")
+    assert report.splitlines()[:7] == [
+        "Period 1–2",
+        "Minimum profit: 0 kr",
+        "Minimum Row Difference: 3",
+        "Maximum Rows: 1",
+        "Systems: 0 / 0 Draws",
+        "Skipped Draws: 0",
+        "Selected Rows: 0; total stake: 0 kr",
     ]
 
 
@@ -42,12 +42,12 @@ def test_period_forecast_rounds_exact_aggregate_half_cent():
 
     for draw in draws:
         systems.add(draw, PrizeComparison(draw.draw_number, "1", tiers))
-    lines = systems.format(()).splitlines()
+    lines = systems.format("Period 4900–4901").splitlines()
 
     # Each Draw forecasts 1.6575 kr for 12 correct; their sum is exactly 3.315.
     assert [
         line for line in lines if line.startswith(("Gross 12:", "Forecast 10–12:"))
     ] == [
         "Gross 12: 2 0 3.32 0.00",
-        "Forecast 10–12: gross 3.32 kr, cost 2.00 kr, net 1.32 kr, return 65.75%",
+        "Forecast 10–12: gross 3.32 kr, cost 2 kr, net 1.32 kr",
     ]

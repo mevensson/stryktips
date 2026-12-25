@@ -170,14 +170,10 @@ def test_period_financial_summaries_match_available_draws(
         "",
         [
             "Matched 10–13: 3 included, 2 omitted",
-            "Forecast 10–13: gross 134.48 kr, cost 9.00 kr, "
-            "net 125.48 kr, return 1394.23%",
-            "Historical 10–13: gross 52.00 kr, cost 9.00 kr, "
-            "net 43.00 kr, return 477.78%",
+            "Forecast 10–13: gross 134.48 kr, cost 9 kr, net 125.48 kr",
+            "Historical 10–13: gross 52.00 kr, cost 9 kr, net 43.00 kr",
             "Matched 10–12: 3 included, 2 omitted",
-            "Forecast 10–12: gross 35.98 kr, cost 9.00 kr, "
-            "net 26.98 kr, return 299.82%",
-            "Historical 10–12: gross 42.00 kr, cost 9.00 kr, "
-            "net 33.00 kr, return 366.67%",
+            "Forecast 10–12: gross 35.98 kr, cost 9 kr, net 26.98 kr",
+            "Historical 10–12: gross 42.00 kr, cost 9 kr, net 33.00 kr",
         ],
     )

@@ -7,9 +7,34 @@ from fractions import Fraction
 import pytest
 
 from stryktips.models import Draw, DrawResult, Odds, SvenskaFolket
-from stryktips.prize_comparison import compare_prizes
+from stryktips.prize_comparison import compare_prizes, resolved_prizes
 from stryktips.system_selection import select_system
 from tests.builders import make_draw, make_match
+
+
+def test_resolved_prizes_preserves_outcome_and_published_prizes_without_estimates():
+    draw = _comparison_draw(
+        make_draw(
+            matches=[
+                make_match(
+                    svenska_folket=SvenskaFolket(Decimal(50), Decimal(25), Decimal(25))
+                )
+            ]
+        )
+    )
+    result = DrawResult(prizes={})
+
+    resolved = resolved_prizes(draw, result)
+    comparison = compare_prizes(draw, result)
+
+    assert (
+        resolved.outcome,
+        tuple((t.correct, t.published) for t in resolved.tiers),
+    ) == (
+        comparison.outcome,
+        tuple((t.correct, t.published) for t in comparison.tiers),
+    )
+    assert all(t.estimate is None for t in resolved.tiers)
 
 
 def test_payout_of_exactly_the_available_pool():

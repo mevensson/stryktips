@@ -31,10 +31,8 @@ from stryktips.dependencies import (
 from stryktips.display import format_header, format_matches
 from stryktips.models import DatepickerEntry, Draw
 from stryktips.months import MAX_SCAN_MONTHS
-from stryktips.period_prizes import aggregate_period_prizes
 from stryktips.period_systems import PeriodSystems
-from stryktips.prize_comparison import compare_prizes
-from stryktips.prize_display import format_period_comparison, format_prize_comparison
+from stryktips.prize_comparison import InvalidResult, resolved_prizes
 from stryktips.report import format_aggregate_report
 from stryktips.resolution import (
     DrawByDate,
@@ -45,7 +43,6 @@ from stryktips.resolution import (
     resolve_end,
 )
 from stryktips.resolver import DrawNotFound
-from stryktips.selection_format import format_system_forecast
 from stryktips.selection_settings import (
     DEFAULT_MAX_ROWS,
     DEFAULT_MIN_ROW_DIFFERENCE,
@@ -53,8 +50,6 @@ from stryktips.selection_settings import (
     validate_min_row_difference,
     validate_minimum,
 )
-from stryktips.system_report import build_system_report, classify_forecast
-from stryktips.system_selection import forecast_system
 
 _START_BOUND_FLAGS = ("--start-draw", "--start-date", "--start-week")
 _END_BOUND_FLAGS = ("--end-draw", "--end-date", "--end-week")
@@ -179,7 +174,7 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Replay a Draw or compare System hits, payments and prizes over a Period",
+        help="Report System hits and winnings for a Draw or Period",
         epilog=progress_help,
         allow_abbrev=False,
         description=(
@@ -188,27 +183,16 @@ def create_parser() -> argparse.ArgumentParser:
             "differ from every selected Row in at least the specified number "
             "of Matches. Charge 1 kr per selected Row, even when fewer than "
             "the maximum qualify. Skip Draws with no qualifying Rows. "
-            "Use a start bound for a Period and optionally an inclusive end "
-            "(default: latest Draw on or before today). Compare mean estimated "
-            "and published prizes per Row for each tier where both are known. "
-            "The prize sample is independent of System selection. "
-            "Compare expected and observed winning Rows "
-            "and counts of Draws hitting each exact tier or receiving money. "
-            "Draw counts have 95% Poisson-binomial prediction intervals "
-            "assuming independent Draws. Unknown payments are excluded from "
-            "payment counts. Period finance compares forecast and historical winnings "
-            "on Draws with both amounts known for every included tier; unknown "
-            "winnings are excluded. A tier with no hits has zero historical winnings. "
-            "For 10–13 and 10–12, each range charges the full System cost on "
-            "matched Draws. Use a single Draw for a detailed replay. "
-            "Forecasts use currentNetSale to cap prizes at the "
-            "available tier pool, which can reduce qualification. "
-            "System Payout Probability is a lower bound when forecasts are "
-            "unpriceable. "
-            "Replay reports exact-tier hits, forecast and historical winnings, "
-            "and gross, net and return on cost for both 10–13 and 10–12; "
-            "each uses the full cost of the System. Historical winnings assume "
-            "published prizes remain unchanged."
+            "Use a single Draw selector or a start bound for a Period and an "
+            "optional inclusive end (default: latest Draw on or before today). "
+            "Both selectors report settings, skips, stake, Hit %, Expected Rows "
+            "and Actual Rows for each exact tier and for 10–12 and 10–13. "
+            "Hit % averages the chance of at least one hitting Row per System "
+            "and includes unpaid hits. "
+            "Forecasts use currentNetSale to cap prizes at the available tier pool. "
+            "Financial comparisons use Draws with both forecast and historical "
+            "winnings known for every included tier. Each range charges the full "
+            "matched System cost. Historical winnings use published prizes unchanged."
         ),
     )
     _add_system_arguments(system)
@@ -444,37 +428,73 @@ def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> in
         or args.start_date is not None
         or args.start_week is not None
     ):
-        _compare_period_systems(args, dependencies, output)
+        _report_period_systems(args, dependencies, output)
     else:
-        _compare_draw_prizes(args, dependencies, output)
+        _report_draw_system(args, dependencies, output)
     return 0
 
 
-def _compare_period_systems(
+def _report_period_systems(
     args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
 ) -> None:
     missing: set[int] = set()
-    draws = _prepare_report(
-        _required_selector(args.start_draw, args.start_date, args.start_week),
-        _selector(args.end_draw, args.end_date, args.end_week),
+    resolution_dependencies = _cache_months(dependencies)
+    start_selector = _required_selector(
+        args.start_draw, args.start_date, args.start_week
+    )
+    end_selector = _selector(args.end_draw, args.end_date, args.end_week)
+    start, end, draws = _prepare_report(
+        start_selector,
+        end_selector,
+        resolution_dependencies,
         _track_missing_draws(dependencies, missing),
         output,
-        reuse_resolution_months=True,
     )
+    _run_system_report(
+        args, draws, missing, f"Period {start}–{end}", dependencies, output
+    )
+
+
+def _run_system_report(  # noqa: PLR0913
+    args: _ParsedArgs,
+    draws: list[Draw],
+    missing: set[int],
+    heading: str,
+    dependencies: Dependencies,
+    output: CliOutput,
+) -> None:
     systems = PeriodSystems(
         args.min_profit,
         args.max_rows,
         len(draws) + len(missing),
         args.min_row_difference,
     )
-    period = aggregate_period_prizes(
-        _count_system_draws(draws, output),
-        dependencies.fetch_draw_result,
-        on_comparison=systems.add,
-    )
-    output.report(format_period_comparison(period))
-    omissions = (*period.omissions, *(f"Draw {n}: not found" for n in sorted(missing)))
-    output.report(systems.format(omissions))
+    for draw in _count_system_draws(draws, output):
+        _add_system(draw, systems, dependencies)
+    for number in sorted(missing):
+        systems.skip("not found", f"Draw {number}: not found")
+    output.report(systems.format(heading))
+
+
+def _add_system(draw: Draw, systems: PeriodSystems, dependencies: Dependencies) -> None:  # noqa: PLR0915
+    try:
+        result = dependencies.fetch_draw_result(draw.draw_number)
+    except RequestException:
+        raise
+    except ValueError as error:
+        text = str(error)
+        prefix = f"Draw {draw.draw_number}"
+        systems.skip(
+            "result unavailable",
+            text if text.startswith(prefix) else f"{prefix}: {text}",
+        )
+        return
+    try:
+        comparison = resolved_prizes(draw, result)
+    except InvalidResult as error:
+        systems.skip(error.reason, str(error))
+        return
+    systems.add(draw, comparison)
 
 
 def _count_system_draws(draws: list[Draw], output: CliOutput) -> Iterator[Draw]:
@@ -511,26 +531,15 @@ def _display_draw(
     output.report(joined)
 
 
-def _compare_draw_prizes(
+def _report_draw_system(
     args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
 ) -> None:
     number = resolve_draw(
         _required_selector(args.draw, args.date, args.week), dependencies
     )
-    draw = dependencies.fetch_draw(number)
-    comparison = compare_prizes(draw, dependencies.fetch_draw_result(number))
-    output.report(format_prize_comparison(comparison))
-    output.phase("System calculations")
-    forecast = classify_forecast(
-        forecast_system(draw, args.min_profit, args.max_rows, args.min_row_difference)
-    )
-    if forecast == "no qualifying Rows":
-        output.report("System skipped: no qualifying Rows")
-        return
-    report = (
-        None if forecast == "unavailable" else build_system_report(forecast, comparison)
-    )
-    output.report(format_system_forecast(report))
+    missing: set[int] = set()
+    draws = collect_period(number, number, _track_missing_draws(dependencies, missing))
+    _run_system_report(args, draws, missing, f"Draw {number}", dependencies, output)
 
 
 def _run_report(
@@ -540,7 +549,9 @@ def _run_report(
     dependencies: Dependencies,
     output: CliOutput,
 ) -> None:
-    draws = _prepare_report(start_selector, end_selector, dependencies, output)
+    _, _, draws = _prepare_report(
+        start_selector, end_selector, dependencies, dependencies, output
+    )
     output.phase("Prediction Quality")
     report = (
         format_aggregate_report(draws)
@@ -553,25 +564,25 @@ def _run_report(
 def _prepare_report(
     start_selector: DrawSelector,
     end_selector: DrawSelector | None,
-    dependencies: Dependencies,
+    resolution_dependencies: Dependencies,
+    collection_dependencies: Dependencies,
     output: CliOutput,
-    *,
-    reuse_resolution_months: bool = False,
-) -> list[Draw]:
-    resolution_dependencies = (
-        _cache_months(dependencies) if reuse_resolution_months else dependencies
-    )
+) -> tuple[int, int, list[Draw]]:
     start = resolve_draw(start_selector, resolution_dependencies)
     end = resolve_end(end_selector, resolution_dependencies)
     if start <= end:
         output.phase("Period collection")
-        return collect_period(start, end, dependencies, output.counts)
+        return (
+            start,
+            end,
+            collect_period(start, end, collection_dependencies, output.counts),
+        )
     if end_selector is not None:
         raise ValueError(
             f"--start bound resolved to draw {start}, which must not be"
             f" greater than --end bound (draw {end})"
         )
-    return []
+    return start, end, []
 
 
 def _cache_months(dependencies: Dependencies) -> Dependencies:

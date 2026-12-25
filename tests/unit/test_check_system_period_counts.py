@@ -1,4 +1,4 @@
-"""Matched System counts and event intervals through the CLI."""
+"""System counts and skipped Draws through the CLI."""
 
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -18,7 +18,7 @@ from tests.cli_harness import run_main
 from tests.unit.test_check_system_selection import symmetric_dependencies
 
 
-def test_period_hit_interval_excludes_unresolved_draw_at_exact_lower_tail(capsys):  # noqa: PLR0915 - complete CLI journey
+def test_period_hit_percentage_excludes_unresolved_draw(capsys):  # noqa: PLR0915 - complete CLI journey
     shares = SvenskaFolket(Decimal(25), Decimal(25), Decimal(50))
     probabilities = [(1, 2)] * 3 + [(n, n + 1) for n in range(3, 12)] + [(12, 15)]
     matches = [
@@ -56,20 +56,19 @@ def test_period_hit_interval_excludes_unresolved_draw_at_exact_lower_tail(capsys
     captured = capsys.readouterr()
 
     # The all-home Row has probability (1/2)^3 * (3/4)...(11/12) * 12/15 = 1/40.
-    hit_lines = [
-        " ".join(line.split())
-        for line in captured.out.splitlines()
-        if line.strip().startswith("Hit 13:")
-    ]
-    assert (exit_code, captured.err, hit_lines, diagnostics) == (
+    assert (exit_code, captured.err, diagnostics) == (
         0,
         "",
-        ["Hit 13: 0.025000 1 1 1 [0, 0]"],
         ["Warning: could not fetch draw 4901, skipping."],
+    )
+    assert "Systems: 1 / 2 Draws" in captured.out
+    assert "Skipped Draws: 1 (not found: 1)" in captured.out
+    assert any(
+        line.split() == ["13", "2.5%", "0.0", "1"] for line in captured.out.splitlines()
     )
 
 
-def test_period_counts_match_forecasts_to_observed_system_events(capsys):  # noqa: PLR0915 - complete CLI journey
+def test_period_counts_hits_even_with_unknown_prizes(capsys):  # noqa: PLR0915 - complete CLI journey
     base = symmetric_dependencies().fetch_draw(4900)
     entries = [
         DatepickerEntry(
@@ -109,24 +108,9 @@ def test_period_counts_match_forecasts_to_observed_system_events(capsys):  # noq
     exit_code = run_main(dependencies, args.split())
     captured = capsys.readouterr()
 
-    # Uniform odds give 3**13 equally likely results. Per Row, exactly
-    # C(13,k)*2**(13-k) results have k hits. Enumerating unions of the
-    # three selected Rows gives tier-hit counts (5896,844,74,3) and
-    # a payment union of 5927 results. For these small probabilities even the
-    # 97.5% Poisson-binomial quantile is zero. Unknown 13 payment in 4900
-    # excludes that Draw only from payment, while 4901's zero is retained.
-    labels = (
-        "Rows 10:",
-        "Rows 11:",
-        "Rows 12:",
-        "Rows 13:",
-        "Rows total:",
-        "Hit 10:",
-        "Hit 11:",
-        "Hit 12:",
-        "Hit 13:",
-        "Any payment:",
-    )
+    # Both Systems hit two 12s and one 13. One has an unknown 13-correct
+    # payment and the other pays zero; all six hitting Rows count.
+    labels = ("10 ", "11 ", "12 ", "13 ", "10–")
     table = [
         " ".join(line.split())
         for line in captured.out.splitlines()
@@ -136,15 +120,11 @@ def test_period_counts_match_forecasts_to_observed_system_events(capsys):  # noq
         0,
         "",
         [
-            "Rows 10: 0.008611 0",
-            "Rows 11: 0.001174 0",
-            "Rows 12: 0.000098 4",
-            "Rows 13: 0.000004 2",
-            "Rows total: 0.009886 6",
-            "Hit 10: 0.007396 0 2 2 [0, 0]",
-            "Hit 11: 0.001059 0 2 2 [0, 0]",
-            "Hit 12: 0.000093 2 2 2 [0, 0]",
-            "Hit 13: 0.000004 2 2 2 [0, 0]",
-            "Any payment: 0.003718 0 1 3 [0, 0]",
+            "10 0.4% 0.0 0",
+            "11 0.1% 0.0 0",
+            "12 0.0% 0.0 4",
+            "13 0.0% 0.0 2",
+            "10–12 0.4% 0.0 4",
+            "10–13 0.4% 0.0 6",
         ],
     )
