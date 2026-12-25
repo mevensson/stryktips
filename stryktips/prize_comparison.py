@@ -53,6 +53,20 @@ def compare_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
     )
 
 
+def resolved_prizes(draw: Draw, result: DrawResult) -> PrizeComparison:
+    """Validate a historical result without estimating realized Row prizes."""
+    matches = _eligible_matches(draw, result)
+    outcomes = [_realized_share(draw.draw_number, match)[0] for match in matches]
+    return PrizeComparison(
+        draw.draw_number,
+        "".join(outcome.value for outcome in outcomes),
+        tuple(
+            TierComparison(correct, None, result.prizes.get(correct))
+            for correct in TIER_SHARES
+        ),
+    )
+
+
 def _tier_comparisons(
     draw: Draw, result: DrawResult, weights: list[int], offset: int
 ) -> tuple[TierComparison, ...]:

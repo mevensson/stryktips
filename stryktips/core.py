@@ -32,7 +32,7 @@ from stryktips.display import format_header, format_matches
 from stryktips.models import DatepickerEntry, Draw
 from stryktips.months import MAX_SCAN_MONTHS
 from stryktips.period_systems import PeriodSystems
-from stryktips.prize_comparison import InvalidResult, compare_prizes
+from stryktips.prize_comparison import InvalidResult, resolved_prizes
 from stryktips.report import format_aggregate_report
 from stryktips.resolution import (
     DrawByDate,
@@ -428,13 +428,13 @@ def _run(args: _ParsedArgs, dependencies: Dependencies, output: CliOutput) -> in
         or args.start_date is not None
         or args.start_week is not None
     ):
-        _compare_period_systems(args, dependencies, output)
+        _report_period_systems(args, dependencies, output)
     else:
-        _compare_draw_prizes(args, dependencies, output)
+        _report_draw_system(args, dependencies, output)
     return 0
 
 
-def _compare_period_systems(  # noqa: PLR0915
+def _report_period_systems(  # noqa: PLR0915
     args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
 ) -> None:
     missing: set[int] = set()
@@ -480,7 +480,7 @@ def _add_system(draw: Draw, systems: PeriodSystems, dependencies: Dependencies) 
         )
         return
     try:
-        comparison = compare_prizes(draw, result)
+        comparison = resolved_prizes(draw, result)
     except InvalidResult as error:
         systems.skip(error.reason, str(error))
         return
@@ -521,7 +521,7 @@ def _display_draw(
     output.report(joined)
 
 
-def _compare_draw_prizes(
+def _report_draw_system(
     args: _ParsedArgs, dependencies: Dependencies, output: CliOutput
 ) -> None:
     number = resolve_draw(

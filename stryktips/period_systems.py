@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
+from typing import Literal
 
 from stryktips.models import Draw
 from stryktips.prize_comparison import PrizeComparison
@@ -18,6 +19,7 @@ from stryktips.system_report import (
 )
 from stryktips.system_selection import (
     ExactForecast,
+    SystemForecast,
     display_forecast,
     forecast_system,
 )
@@ -147,8 +149,8 @@ class PeriodSystems:
             self.skipped.append(detail)
 
     def add(self, draw: Draw, prizes: PrizeComparison) -> None:
-        forecast = classify_forecast(
-            forecast_system(draw, self.minimum, self.max_rows, self.min_row_difference)
+        forecast, report = replay_draw(
+            draw, prizes, self.minimum, self.max_rows, self.min_row_difference
         )
         if forecast == "unavailable":
             reason = (
@@ -163,8 +165,9 @@ class PeriodSystems:
         if forecast == "no qualifying Rows":
             self.skip("no qualifying Rows")
             return
+        assert report is not None  # noqa: S101  # pragma: no branch
         self.sample.add(
-            settle_system(forecast, prizes),
+            report,
             prizes,
             forecast.exact,
             Decimal(len(forecast.system.rows)),
@@ -203,6 +206,25 @@ class PeriodSystems:
                 _format_sample("System", self.sample, self.collected),
             ]
         )
+
+
+def replay_draw(
+    draw: Draw,
+    prizes: PrizeComparison,
+    minimum: Decimal,
+    max_rows: int | None,
+    min_row_difference: int,
+) -> tuple[
+    SystemForecast | Literal["unavailable", "no qualifying Rows"],
+    SettledSystem | None,
+]:
+    """Forecast and settle a single Draw independently of Period aggregation."""
+    forecast = classify_forecast(
+        forecast_system(draw, minimum, max_rows, min_row_difference)
+    )
+    if isinstance(forecast, str):
+        return forecast, None
+    return forecast, settle_system(forecast, prizes)
 
 
 def _format_sample(title: str, sample: _Sample, collected: int) -> str:
