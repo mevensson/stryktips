@@ -64,7 +64,8 @@ def test_period_hit_percentage_excludes_unresolved_draw(capsys):  # noqa: PLR091
     assert "Systems: 1 / 2 Draws" in captured.out
     assert "Skipped Draws: 1 (not found: 1)" in captured.out
     assert any(
-        line.split() == ["13", "2.5%", "0.0", "1"] for line in captured.out.splitlines()
+        line.split()[:4] == ["13", "2.5%", "0.0", "1"]
+        for line in captured.out.splitlines()
     )
 
 
@@ -112,13 +113,19 @@ def test_period_counts_hits_even_with_unknown_prizes(capsys):  # noqa: PLR0915 -
     # payment and the other pays zero; all six hitting Rows count.
     labels = ("10 ", "11 ", "12 ", "13 ", "10–")
     table = [
-        " ".join(line.split())
+        " ".join(line.split()[:4])
         for line in captured.out.splitlines()
         if line.strip().startswith(labels)
     ]
-    assert (exit_code, captured.err, table) == (
+    assert (
+        exit_code,
+        captured.err,
+        "Financial Systems: 1 / 2; matched stake: 3 kr" in captured.out.splitlines(),
+        table,
+    ) == (
         0,
         "",
+        True,
         [
             "10 0.4% 0.0 0",
             "11 0.1% 0.0 0",

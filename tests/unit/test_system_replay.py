@@ -106,3 +106,19 @@ def test_replay_system_settles_all_matching_rows(picks, prizes, expected):
     settlement = replay_system(picks, comparison)
 
     assert settlement == expected
+
+
+@pytest.mark.parametrize(
+    ("prize", "reason"),
+    [
+        (None, "missing published prize"),
+        (PublishedPrize(None, 1), "missing published prize"),
+        (PublishedPrize(None, 0), "no published winners"),
+    ],
+)
+def test_replay_reports_reason_for_unresolved_prize(prize, reason):
+    comparison = PrizeComparison(1, "1111111111111", (TierComparison(13, None, prize),))
+
+    settlement = replay_system(("1111111111111",), comparison)
+
+    assert settlement.tiers[0].unresolved_reason == reason

@@ -5,7 +5,11 @@ from decimal import Decimal
 from typing import Literal
 
 from stryktips.prize_comparison import PrizeComparison
-from stryktips.system_replay import SystemSettlement, replay_system
+from stryktips.system_replay import (
+    SystemSettlement,
+    UnresolvedPrizeReason,
+    replay_system,
+)
 from stryktips.system_selection import SystemForecast, TierForecast
 
 
@@ -14,6 +18,7 @@ class TierReport:
     forecast: TierForecast
     picks: tuple[str, ...]
     gross: Decimal | None
+    unresolved_reason: UnresolvedPrizeReason | None = None
 
 
 @dataclass(frozen=True)
@@ -46,6 +51,9 @@ def settle_system(
             settled[forecast.correct].gross
             if forecast.correct in settled
             else Decimal(0),
+            settled[forecast.correct].unresolved_reason
+            if forecast.correct in settled
+            else None,
         )
         for forecast in system_forecast.tier_forecasts
     )

@@ -75,54 +75,61 @@ def test_period_financial_omissions_identify_affected_systems_and_reasons(
     period_gross_output,
 ):
     exit_code, stdout, stderr = period_gross_output
-    omissions = [
-        line.strip() for line in stdout.splitlines() if "omitted from gross" in line
-    ]
+    omissions = [line for line in stdout.splitlines() if line.startswith("Draw ")]
 
     assert (exit_code, stderr, omissions) == (
         0,
         "",
         [
-            "Draw 4902: 12 correct omitted from gross and 10–13, 10–12 "
-            "(missing published prize)",
-            "Draw 4902: 13 correct omitted from gross and 10–13 "
-            "(missing published prize)",
-            "Draw 4903: 12 correct omitted from gross and 10–13, 10–12 "
-            "(no published winners)",
-            "Draw 4903: 13 correct omitted from gross and 10–13 (no published winners)",
+            "Draw 4902: 12 correct (missing published prize)",
+            "Draw 4902: 13 correct (missing published prize)",
+            "Draw 4903: 12 correct (no published winners)",
+            "Draw 4903: 13 correct (no published winners)",
         ],
     )
 
 
-def test_period_gross_matches_forecasts_and_historical_winnings_by_tier(
-    period_gross_output,
+@pytest.mark.parametrize(
+    ("prize", "expected"),
+    [
+        (PublishedPrize(Decimal(136), None), ("272", "+269", [])),
+        (PublishedPrize(Decimal("135.70"), 1), ("271", "+268", [])),
+        (PublishedPrize(Decimal(0), 1), ("0", "-3", [])),
+        (
+            PublishedPrize(Decimal(0), 0),
+            ("-", "-", ["Draw 4900: 12 correct (no published winners)"]),
+        ),
+        (
+            PublishedPrize(None, 0),
+            ("-", "-", ["Draw 4900: 12 correct (no published winners)"]),
+        ),
+    ],
+)
+def test_published_prize_for_two_hitting_rows(
+    capsys,
+    period_gross_dependencies,
+    prize,
+    expected,
 ):
-    exit_code, stdout, stderr = period_gross_output
+    dependencies = replace(
+        period_gross_dependencies,
+        fetch_draw_result=lambda number: DrawResult(
+            {12: prize, 13: PublishedPrize(Decimal(0), 1)}
+        ),
+    )
+    args = "check-system --draw 4900 --min-profit 2 --max-rows 3 --min-row-difference 1"
 
-    # Each Row forecasts 1.0240476924, .8852120009, 2.088977011 and
-    # 10.944021155 kr by tier. The all-home result hits two Rows
-    # at 12 and one Row at 13.
-    # Unknown winnings exclude a Draw only from the affected System and tier.
-    def gross_lines(output: str) -> list[str]:
-        return [
-            " ".join(line.split())
-            for line in output.splitlines()
-            if line.strip().startswith("Gross ")
-        ]
+    exit_code = run_main(dependencies, args.split())
+    captured = capsys.readouterr()
 
-    assert (
-        exit_code,
-        stderr,
-        gross_lines(stdout),
-    ) == (
+    lines = captured.out.splitlines()
+    tier = next(line.split() for line in lines if line.startswith("12 "))
+    total = next(line.split() for line in lines if line.startswith("10–12 "))
+    omissions = [line for line in lines if line.startswith("Draw 4900:")]
+    assert (exit_code, captured.err, tier[5], total[7], omissions) == (
         0,
         "",
-        [
-            "Gross 10: 5 0 15.36 0.00",
-            "Gross 11: 5 0 13.28 0.00",
-            "Gross 12: 3 2 18.80 42.00",
-            "Gross 13: 3 2 98.50 10.00",
-        ],
+        *expected,
     )
 
 
@@ -137,43 +144,53 @@ def test_period_gross_with_empty_sample(capsys, period_gross_dependencies):
 
     exit_code = run_main(unknown, args.split())
     captured = capsys.readouterr()
-    gross = [
-        " ".join(line.split())
-        for line in captured.out.splitlines()
-        if line.strip().startswith("Gross ")
+    lines = captured.out.splitlines()
+    amounts = [
+        line.split()[-4:]
+        for line in lines
+        if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
     ]
 
-    assert (exit_code, captured.err, gross) == (
+    assert (
+        exit_code,
+        captured.err,
+        "Financial Systems: 0 / 1; matched stake: 0 kr" in lines,
+        amounts,
+    ) == (
         0,
         "",
-        [
-            "Gross 10: 1 0 3.07 0.00",
-            "Gross 11: 1 0 2.66 0.00",
-            "Gross 12: 0 1 - -",
-            "Gross 13: 0 1 - -",
-        ],
+        True,
+        [["-", "-", "-", "-"]] * 6,
     )
 
 
-def test_period_financial_summaries_match_available_draws(
+def test_period_financial_table_uses_the_same_complete_sample_for_all_tiers(
     period_gross_output,
 ):
     exit_code, stdout, stderr = period_gross_output
-    summaries = [
-        line.strip()
+    table = [
+        " ".join(line.split())
         for line in stdout.splitlines()
-        if line.strip().startswith(("Matched 10–", "Forecast 10–", "Historical 10–"))
+        if line.strip().startswith(
+            ("Financial Systems:", "Correct ", "10 ", "11 ", "12 ", "13 ", "10–")
+        )
     ]
 
-    assert (exit_code, stderr, summaries) == (
+    # Three complete Systems each have three Rows: nine forecasts per tier.
+    # The historical sample contains two 12-correct hits at 21 kr and
+    # one 13-correct hit at 10 kr, with no hits on the other tiers.
+    assert (exit_code, stderr, table) == (
         0,
         "",
         [
-            "Matched 10–13: 3 included, 2 omitted",
-            "Forecast 10–13: gross 134.48 kr, cost 9 kr, net 125.48 kr",
-            "Historical 10–13: gross 52.00 kr, cost 9 kr, net 43.00 kr",
-            "Matched 10–12: 3 included, 2 omitted",
-            "Forecast 10–12: gross 35.98 kr, cost 9 kr, net 26.98 kr",
-            "Historical 10–12: gross 42.00 kr, cost 9 kr, net 33.00 kr",
+            "Financial Systems: 3 / 5; matched stake: 9 kr",
+            "Correct Hit % Expected Rows Actual Rows Forecast Historical "
+            "Forecast profit Actual profit",
+            "10 0.4% 0.0 0 9 0 - -",
+            "11 0.1% 0.0 0 8 0 - -",
+            "12 0.0% 0.0 8 19 42 - -",
+            "13 0.0% 0.0 4 98 10 - -",
+            "10–12 0.4% 0.0 8 36 42 +27 +33",
+            "10–13 0.4% 0.0 12 134 52 +125 +43",
         ],
     )

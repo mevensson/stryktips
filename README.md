@@ -132,14 +132,18 @@ not found counts once as skipped, even if it appeared in several monthly listing
 | Hit % | Average probability that a system hits the tier or range at least once. Each system has equal weight regardless of size. Within a tier or range, each possible result counts once even if several rows hit. |
 | Expected Rows | Sum of all hitting rows weighted by the probability of their results. |
 | Actual Rows | Number of hitting rows in the replay. Three hits in one draw count as three rows. |
+| Forecast | Probability-weighted gross winnings in kr. |
+| Historical | Published prize per hitting row, summed in kr. Two hits at 136 kr contribute 272 kr. |
+| Forecast profit | Forecast gross winnings less the full matched stake, shown on both total lines. |
+| Actual profit | Historical gross winnings less the full matched stake, shown on both total lines. |
 
 Unpaid hits count in all three hit columns. Hit % and Expected Rows are
 rounded to one decimal after aggregation. On Draw 4900 the first example
 selects 100 rows and the unlimited replay selects 325. Neither system
 hits a prize tier, so each loses its full stake.
 
-For example, the 100-row replay shows these settings and hits before the
-winnings comparison:
+For example, the 100-row replay shows the settings, hit statistics, and
+financial comparison together:
 
 ```text
 Draw 4900
@@ -149,13 +153,14 @@ Maximum Rows: 100
 Systems: 1 / 1 Draws
 Skipped Draws: 0
 Selected Rows: 100; total stake: 100 kr
-Correct Hit % Expected Rows Actual Rows
-10 2.2% 0.0 0
-11 0.3% 0.0 0
-12 0.0% 0.0 0
-13 0.0% 0.0 0
-10–12 2.3% 0.0 0
-10–13 2.3% 0.0 0
+Financial Systems: 1 / 1; matched stake: 100 kr
+Correct Hit % Expected Rows Actual Rows Forecast Historical Forecast profit Actual profit
+10 2.2% 0.0 0 37 0 - -
+11 0.3% 0.0 0 41 0 - -
+12 0.0% 0.0 0 122 0 - -
+13 0.0% 0.0 0 33 0 - -
+10–12 2.3% 0.0 0 200 0 +100 -100
+10–13 2.3% 0.0 0 232 0 +132 -100
 ```
 
 #### Comparing systems across a period
@@ -172,25 +177,23 @@ A network failure other than a missing draw stops the report.
 
 #### Comparing winnings
 
-**Gross** compares expected and historical winnings in kr for each exact
-tier. Each winning row earns the published amount.
+All financial columns use the same systems and matched stake. A system
+qualifies for this financial sample only when both forecast and historical
+winnings are known for all four tiers. The **Financial Systems** line shows
+the number in this sample out of all replayed systems and their matched stake.
+The **10–12** total leaves out the top prize; **10–13** includes it. Each
+signed profit deducts the full matched stake once. Amounts are aggregated
+before rounding to whole kr, so displayed tier amounts can add up to a
+different figure from a displayed total.
 
-**Matched 10–13** includes all prizes. **Matched 10–12** leaves out the
-top prize. Each comparison includes a draw only when both the forecast
-and historical winnings are known for every tier it covers. It charges
-the full stake for each included draw. Net profit subtracts that stake
-from gross winnings.
-
-Check the included and omitted draw counts before comparing totals. Dashes
-mean no draws qualified for that comparison. The report lists the
-affected draws, tiers and reasons. For example, if a row hits 13 correct
-but there are no published winners, the report omits that draw from the
-13-correct and 10–13 figures. Its stake and forecast can still contribute
-to 10–12. A confirmed zero or a tier with no hits contributes zero
-historical winnings. If only the winner count is missing, a known amount
-still applies. When samples differ, the displayed tier amounts may add up
-to a different figure from the matched total. Historical winnings use
-published amounts unchanged; an additional winner could have changed the split.
+The report lists unresolved amounts by draw, tier and reason. Each affected
+system and its stake are excluded from the entire financial sample, while
+its hits still count. A tier with no hits or a confirmed zero payment
+contributes zero historical winnings. A known amount is usable when the
+winner count is absent. An explicit zero winner count leaves a hit unresolved.
+Historical winnings use published amounts unchanged; an additional winner
+could have changed the split. Dashes show unavailable figures and profits
+that do not apply to exact tiers.
 
 ### `check-odds`
 

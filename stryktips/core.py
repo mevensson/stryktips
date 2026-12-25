@@ -190,9 +190,13 @@ def create_parser() -> argparse.ArgumentParser:
             "Hit % averages the chance of at least one hitting Row per System "
             "and includes unpaid hits. "
             "Forecasts use currentNetSale to cap prizes at the available tier pool. "
-            "Financial comparisons use Draws with both forecast and historical "
-            "winnings known for every included tier. Each range charges the full "
-            "matched System cost. Historical winnings use published prizes unchanged."
+            "All financial columns use one sample of Systems with known forecast "
+            "and historical winnings for all four tiers. The report shows the "
+            "matched stake and explains omissions; those Systems still count "
+            "towards hit statistics. Forecast profit and Actual profit each "
+            "deduct the full matched stake on both total lines. Amounts are "
+            "rounded to whole kr after aggregation. Historical winnings use "
+            "published prizes unchanged."
         ),
     )
     _add_system_arguments(system)

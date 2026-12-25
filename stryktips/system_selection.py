@@ -76,14 +76,11 @@ class ExactForecast:
 
 def display_forecast(
     forecast: Fraction,
-    cost: Decimal,
     inputs: list[tuple[ExactForecast, tuple[int, ...]]],
 ) -> Fraction:
     """Re-evaluate a combined forecast only near a display rounding boundary."""
     gross = float(forecast)
-    if not (
-        _near_half_cent(gross) or (cost and _near_half_cent(gross / float(cost) * 100))
-    ):
+    if not _near_half_integer(gross):
         return forecast
     return sum(
         (exact.tier(correct) for exact, tiers in inputs for correct in tiers),
@@ -623,6 +620,11 @@ def _display_valuation(
         else Fraction(0)
     )
     return _exact_profit(index, forecasts, sales) + 1 + full
+
+
+def _near_half_integer(value: float) -> bool:
+    tolerance = 1e-10 + abs(value) * np.finfo(float).eps * 16
+    return bool(np.isclose(value % 1, 0.5, rtol=0, atol=tolerance))
 
 
 def _near_half_cent(value: float) -> bool:

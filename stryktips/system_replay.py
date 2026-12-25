@@ -1,9 +1,12 @@
 """Replay a System against a historical PrizeComparison."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Literal
 
 from stryktips.prize_comparison import PrizeComparison, TierComparison
+
+type UnresolvedPrizeReason = Literal["no published winners", "missing published prize"]
 
 
 @dataclass(frozen=True)
@@ -11,6 +14,7 @@ class TierSettlement:
     correct: int
     picks: tuple[str, ...]
     gross: Decimal | None
+    unresolved_reason: UnresolvedPrizeReason | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -32,7 +36,7 @@ def replay_system(
             == tier.correct
         )
         if matching:
-            tiers.append(TierSettlement(tier.correct, matching, _gross(tier, matching)))
+            tiers.append(_settle_tier(tier, matching))
     paid: bool | None = False
     if any(tier.gross is not None and tier.gross > 0 for tier in tiers):
         paid = True
@@ -41,8 +45,17 @@ def replay_system(
     return SystemSettlement(tuple(tiers), paid)
 
 
-def _gross(tier: TierComparison, matching: tuple[str, ...]) -> Decimal | None:
+def _settle_tier(tier: TierComparison, matching: tuple[str, ...]) -> TierSettlement:
+    gross, reason = _gross(tier, matching)
+    return TierSettlement(tier.correct, matching, gross, reason)
+
+
+def _gross(
+    tier: TierComparison, matching: tuple[str, ...]
+) -> tuple[Decimal | None, UnresolvedPrizeReason | None]:
     prize = tier.published
-    if prize is None or prize.amount is None or prize.winners == 0:
-        return None
-    return prize.amount * len(matching)
+    if prize is not None and prize.winners == 0:
+        return None, "no published winners"
+    if prize is None or prize.amount is None:
+        return None, "missing published prize"
+    return prize.amount * len(matching), None
