@@ -276,11 +276,7 @@ def _format_sample(sample: _Sample, replayed: int) -> str:
     lines = [
         f"Financial Systems: {sample.financial.draws} / {replayed}; "
         f"matched stake: {sample.financial.cost} kr",
-        *(
-            [f"Estimated sole-winner prizes: {len(sample.estimates)}"]
-            if sample.estimates
-            else []
-        ),
+        f"Estimated sole-winner prizes: {len(sample.estimates)}",
         "Correct Hit % Expected Rows Actual Rows Forecast Historical "
         "Forecast profit Actual profit",
         *(
@@ -330,13 +326,26 @@ def _format_tier(
 
 
 def _estimate_note(draw_number: int, estimate: PrizeEstimate) -> str:
+    sales = _precise_amount(estimate.sales)
+    pool = _precise_amount(estimate.pool)
+    if estimate.payout == 0:
+        result = f"{pool} kr modeled pool, below the 15 kr floor; 0 kr"
+    else:
+        result = f"{pool} kr"
     return (
         f"* Draw {draw_number}: zero published 13-correct winners; "
-        f"sales {estimate.sales:,.0f} kr × {PRIZE_FUND_SHARE:.0%} × "
-        f"{TIER_SHARES[13]:.0%} = {estimate.payout:,.0f} kr "
+        f"sales {sales} kr × {PRIZE_FUND_SHARE:.0%} × "
+        f"{TIER_SHARES[13]:.0%} = {result} "
         "estimated sole-winner prize. "
         "Excludes jackpot, guarantee and redistribution."
     )
+
+
+def _precise_amount(value: Decimal | Fraction) -> str:
+    if isinstance(value, Fraction):
+        return str(value)
+    text = f"{value:,.2f}" if value == value.to_integral_value() else f"{value:,f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def _financial_omissions(tier: TierReport, draw_number: int) -> list[str]:
