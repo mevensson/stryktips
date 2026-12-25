@@ -17,6 +17,14 @@ from stryktips.models import (
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
+POSITIVE_PROFIT_DRAW = 4900
+NEGATIVE_PROFIT_DRAW = 4901
+MISSING_ODDS_DRAW = 4902
+MISSING_RESULT_DRAW = 4903
+UNPRICEABLE_ROW_DRAW = 4904
+ZERO_PROFIT_DRAW = 4905
+SECOND_RANKED_CORRECT_ROW_DRAW = 4906
+
 
 @pytest.mark.parametrize(
     ("selector", "settings", "expected"),
@@ -52,13 +60,22 @@ from tests.cli_harness import run_main
             ("0.00", "0.00", "0.00", "0 / 1"),
         ),
     ],
+    ids=[
+        "mixed-sample-above-positive-profit",
+        "mixed-sample-below-positive-profit",
+        "single-skipped-system",
+        "exact-minimum-equality",
+        "single-missing-odds",
+        "zero-profit-does-not-qualify",
+    ],
 )
 def test_correct_row_statistics_use_all_computable_settled_draws(
     selector, settings, expected, capsys
 ):
     entries = [
         DatepickerEntry(
-            date=date(2025, 5, 10) + timedelta(days=i), draw_number=4900 + i
+            date=date(2025, 5, 10) + timedelta(days=i),
+            draw_number=POSITIVE_PROFIT_DRAW + i,
         )
         for i in range(6)
     ]
@@ -95,18 +112,24 @@ def test_correct_row_statistics_use_all_computable_settled_draws(
 
 
 @pytest.mark.parametrize(
-    ("maximum", "difference", "rows"), [(1, 1, 1), (2, 1, 2), (2, 2, 1)]
+    ("maximum", "difference", "rows"),
+    [(1, 1, 1), (2, 1, 2), (2, 2, 1)],
+    ids=["one-row-limit", "both-rows-selected", "difference-excludes-correct-row"],
 )
 def test_correct_row_statistics_do_not_change_with_selected_rows(
     maximum, difference, rows, capsys
 ):
-    draw = _draw_for(DatepickerEntry(date=date(2025, 5, 10), draw_number=4906))
+    draw = _draw_for(
+        DatepickerEntry(
+            date=date(2025, 5, 10), draw_number=SECOND_RANKED_CORRECT_ROW_DRAW
+        )
+    )
     dependencies = replace(
-        make_dependencies(draws={4906: draw}),
+        make_dependencies(draws={SECOND_RANKED_CORRECT_ROW_DRAW: draw}),
         fetch_draw_result=lambda number: DrawResult({}),
     )
     args = (
-        "check-system --draw 4906 --min-profit 0.04 "
+        f"check-system --draw {SECOND_RANKED_CORRECT_ROW_DRAW} --min-profit 0.04 "
         f"--max-rows {maximum} --min-row-difference {difference}"
     )
 
@@ -132,14 +155,16 @@ def _draw_for(entry: DatepickerEntry) -> Draw:
     shares = SvenskaFolket(Decimal(34), Decimal(33), Decimal(33))
     number = entry.draw_number
     last_odds = {
-        4901: Odds(Decimal(3), Decimal(2), Decimal(2)),
-        4905: Odds(Decimal(50992), Decimal(85918), Decimal(85918)),
-        4906: Odds(Decimal(498), Decimal(500), Decimal(124500)),
+        NEGATIVE_PROFIT_DRAW: Odds(Decimal(3), Decimal(2), Decimal(2)),
+        ZERO_PROFIT_DRAW: Odds(Decimal(50992), Decimal(85918), Decimal(85918)),
+        SECOND_RANKED_CORRECT_ROW_DRAW: Odds(
+            Decimal(498), Decimal(500), Decimal(124500)
+        ),
     }
     matches = [
         make_match(
             event_number=event,
-            away_score=int(event == 13 and number == 4906),
+            away_score=int(event == 13 and number == SECOND_RANKED_CORRECT_ROW_DRAW),
             svenska_folket=shares,
             odds=last_odds.get(number, Odds(Decimal(2), Decimal(4), Decimal(4)))
             if event == 13
@@ -147,11 +172,11 @@ def _draw_for(entry: DatepickerEntry) -> Draw:
         )
         for event in range(1, 14)
     ]
-    if number == 4902:
+    if number == MISSING_ODDS_DRAW:
         matches[-1] = replace(matches[-1], outcome_probability=None)
-    if number == 4903:
+    if number == MISSING_RESULT_DRAW:
         matches[-1] = replace(matches[-1], home_score=None, away_score=None)
-    if number == 4904:
+    if number == UNPRICEABLE_ROW_DRAW:
         matches = [
             replace(
                 match,
