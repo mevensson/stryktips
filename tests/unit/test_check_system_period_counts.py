@@ -117,9 +117,15 @@ def test_period_counts_hits_even_with_unknown_prizes(capsys):  # noqa: PLR0915 -
         for line in captured.out.splitlines()
         if line.strip().startswith(labels)
     ]
-    assert (exit_code, captured.err, table) == (
+    assert (
+        exit_code,
+        captured.err,
+        "Financial Systems: 1 / 2; matched stake: 3 kr" in captured.out.splitlines(),
+        table,
+    ) == (
         0,
         "",
+        True,
         [
             "10 0.4% 0.0 0",
             "11 0.1% 0.0 0",
