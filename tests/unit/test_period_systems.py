@@ -37,7 +37,7 @@ def test_report_includes_required_heading_and_system_summary():
 def test_period_forecast_rounds_to_whole_kr_after_aggregation(sales, tier_gross, total):
     match = make_match(
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
-        svenska_folket=SvenskaFolket(Decimal("99.8"), Decimal(".1"), Decimal(".1")),
+        svenska_folket=SvenskaFolket(Decimal("99.9"), Decimal(".05"), Decimal(".05")),
     )
     systems = PeriodSystems(Decimal(0), 1, 2)
     tiers = tuple(
@@ -53,7 +53,8 @@ def test_period_forecast_rounds_to_whole_kr_after_aggregation(sales, tier_gross,
         systems.add(draw, PrizeComparison(draw.draw_number, "1", tiers))
     lines = systems.format("Period 1–2").splitlines()
 
-    # Each Draw forecasts 0.1 × sales × .65 × .15 for 12 correct.
+    # The home result contributes the capped 12-correct prize at probability .1;
+    # the away result's prize is below the payout floor.
     # This gives an aggregate of 3.315 kr or exactly 19.5 kr before stake.
     assert [
         line.split()[-4:] for line in lines if line.startswith(("12 ", "10–12 "))
