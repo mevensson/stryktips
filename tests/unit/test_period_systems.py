@@ -87,19 +87,38 @@ def test_replay_observes_nonqualifying_correct_row_when_system_abstains():
     )
 
 
-def test_report_includes_required_heading_and_system_summary():
-    systems = PeriodSystems(Decimal(0), 1, 0)
+def test_empty_report_uses_compact_layout():
+    systems = PeriodSystems(Decimal("1200.50"), 10_000, 0)
 
     report = systems.format("Period 1–2")
 
-    assert report.splitlines()[:7] == [
-        "Period 1–2",
-        "Minimum profit: 0 kr",
-        "Minimum Row Difference: 3",
-        "Maximum Rows: 1",
-        "Systems: 0 / 0 Draws",
-        "Skipped Draws: 0",
-        "Selected Rows: 0; total stake: 0 kr",
+    assert report.splitlines() == [
+        "Period 1–2  |  Min profit 1 200.50 kr  |  Min Row Difference 3"
+        "  |  Max Rows 10 000",
+        "",
+        "Systems    0 of 0 Draws  |  0 Rows  |  Stake 0 kr",
+        "Skipped    0 Draws",
+        "Finances   0 of 0 Systems  |  Stake 0 kr  |  0 estimated prizes",
+        "",
+        "Correct Row profit (10–12)   Min -   Mean -   Max -   Qualified 0/0",
+        "",
+        "Correct   Hit %   Expected Rows   Actual Rows   Forecast   Historical"
+        "   Forecast profit   Actual profit",
+        "     10       -               -             -          -            -"
+        "                 -               -",
+        "     11       -               -             -          -            -"
+        "                 -               -",
+        "     12       -               -             -          -            -"
+        "                 -               -",
+        "     13       -               -             -          -            -"
+        "                 -               -",
+        "-" * 103,
+        "  10–11       -               -             -          -            -"
+        "                 -               -",
+        "  10–12       -               -             -          -            -"
+        "                 -               -",
+        "  10–13       -               -             -          -            -"
+        "                 -               -",
     ]
 
 
