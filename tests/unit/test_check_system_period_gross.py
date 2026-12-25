@@ -155,25 +155,33 @@ def test_period_gross_with_empty_sample(capsys, period_gross_dependencies):
     )
 
 
-def test_period_financial_summaries_match_available_draws(
+def test_period_financial_table_uses_the_same_complete_sample_for_all_tiers(
     period_gross_output,
 ):
     exit_code, stdout, stderr = period_gross_output
-    summaries = [
-        line.strip()
+    table = [
+        " ".join(line.split())
         for line in stdout.splitlines()
-        if line.strip().startswith(("Matched 10–", "Forecast 10–", "Historical 10–"))
+        if line.strip().startswith(
+            ("Financial Systems:", "Correct ", "10 ", "11 ", "12 ", "13 ", "10–")
+        )
     ]
 
-    assert (exit_code, stderr, summaries) == (
+    # Three complete Systems each have three Rows: nine forecasts per tier.
+    # The historical sample contains two 12-correct hits at 21 kr and
+    # one 13-correct hit at 10 kr, with no hits on the other tiers.
+    assert (exit_code, stderr, table) == (
         0,
         "",
         [
-            "Matched 10–13: 3 included, 2 omitted",
-            "Forecast 10–13: gross 134.48 kr, cost 9 kr, net 125.48 kr",
-            "Historical 10–13: gross 52.00 kr, cost 9 kr, net 43.00 kr",
-            "Matched 10–12: 3 included, 2 omitted",
-            "Forecast 10–12: gross 35.98 kr, cost 9 kr, net 26.98 kr",
-            "Historical 10–12: gross 42.00 kr, cost 9 kr, net 33.00 kr",
+            "Financial Systems: 3 / 5; matched stake: 9 kr",
+            "Correct Hit % Expected Rows Actual Rows Forecast Historical "
+            "Forecast profit Actual profit",
+            "10 0.4% 0.0 0 9 0 - -",
+            "11 0.1% 0.0 0 8 0 - -",
+            "12 0.0% 0.0 8 19 42 - -",
+            "13 0.0% 0.0 4 98 10 - -",
+            "10–12 0.4% 0.0 8 36 42 +27 +33",
+            "10–13 0.4% 0.0 12 134 52 +125 +43",
         ],
     )
