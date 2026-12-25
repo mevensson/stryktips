@@ -94,7 +94,7 @@ class _Sample:
         self.rows += int(cost)
         for tier in report.tiers:
             self._add_tier(tier)
-            self.omissions.extend(_financial_omissions(tier, prizes))
+            self.omissions.extend(_financial_omissions(tier, prizes.draw_number))
         for upper, probability in zip((12, 13), range_probabilities, strict=True):
             tiers = [tier for tier in report.tiers if tier.forecast.correct <= upper]
             accumulator = self.ranges[upper]
@@ -257,22 +257,13 @@ def _format_tier(
     return f"{label} {hits} {round(forecast)} {round(historical)} {profits}"
 
 
-def _financial_omissions(tier: TierReport, prizes: PrizeComparison) -> list[str]:
+def _financial_omissions(tier: TierReport, draw_number: int) -> list[str]:
     reasons = []
     if tier.forecast.gross is None:
         reasons.append("unknown forecast")
-    if tier.gross is None:
-        published = next(
-            item.published
-            for item in prizes.tiers
-            if item.correct == tier.forecast.correct
-        )
-        reasons.append(
-            "no published winners"
-            if published is not None and published.winners == 0
-            else "missing published prize"
-        )
+    if tier.unresolved_reason is not None:
+        reasons.append(tier.unresolved_reason)
     return [
-        f"Draw {prizes.draw_number}: {tier.forecast.correct} correct ({reason})"
+        f"Draw {draw_number}: {tier.forecast.correct} correct ({reason})"
         for reason in reasons
     ]

@@ -14,6 +14,9 @@ class TierReport:
     forecast: TierForecast
     picks: tuple[str, ...]
     gross: Decimal | None
+    unresolved_reason: (
+        Literal["no published winners", "missing published prize"] | None
+    ) = None
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,9 @@ def settle_system(
             settled[forecast.correct].gross
             if forecast.correct in settled
             else Decimal(0),
+            settled[forecast.correct].unresolved_reason
+            if forecast.correct in settled
+            else None,
         )
         for forecast in system_forecast.tier_forecasts
     )
