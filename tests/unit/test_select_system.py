@@ -149,6 +149,32 @@ def test_select_system_returns_all_qualifying_rows_in_profit_order(
     assert selection.qualifying_count == len(expected)
 
 
+def test_select_system_keeps_profit_order_near_qualification_cutoff():
+    odds = Odds(Decimal(2), Decimal(4), Decimal(4))
+    shares = SvenskaFolket(Decimal("99.8"), Decimal("0.1"), Decimal("0.1"))
+    draw = replace(
+        make_draw(
+            matches=[
+                make_match(event_number=number, odds=odds, svenska_folket=shares)
+                for number in range(1, 4)
+            ]
+        ),
+        sales=Decimal("1000000000"),
+    )
+
+    baseline = select_system(draw, Decimal(0), min_row_difference=1, max_rows=21)
+    near_cutoff = select_system(
+        draw, Decimal("23.8459694924142"), min_row_difference=1, max_rows=21
+    )
+
+    assert baseline is not None
+    assert near_cutoff is not None
+    assert baseline.qualifying_count == near_cutoff.qualifying_count == 26
+    assert [row.picks for row in baseline.rows] == [
+        row.picks for row in near_cutoff.rows
+    ]
+
+
 def test_select_system_preserves_exact_profit_at_minimum():
     selection = select_system(
         exact_minimum_draw(), Decimal("0.50"), min_row_difference=1
