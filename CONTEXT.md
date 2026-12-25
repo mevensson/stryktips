@@ -41,7 +41,7 @@ With no Qualifying Rows the System abstains: the Draw contributes no
 hits, misses, stake or loss.
 Forecasts use archived `startOdds`,
 `svenskaFolket` and `currentNetSale`. Final sales can introduce hindsight
-bias because sales accumulate until close. Settled results identify the
+bias because sales accumulate until close. Settled Picks identify the
 Correct Row and determine historical hits. Published prizes determine
 historical winnings. Neither affects selection or System forecasts.
 There is no compatibility period: `--draw 4900` becomes `fetch --draw 4900`,
@@ -56,8 +56,14 @@ A weekly Stryktipset betting event comprising exactly 13 matches, identified by 
 _Avoid_: Week, coupon
 
 **Match**:
-A single football fixture within a Draw, with home/away participants, a result (1/X/2), a `svenskaFolket` distribution, and a set of Odds.
+A single football fixture within a Draw, with home/away participants, a `svenskaFolket` distribution, and a set of Odds.
 _Avoid_: Game, event
+
+**Settled Pick**:
+The `1`/`X`/`2` used to settle a Match in replay. It comes from the
+full-time score for a played Match or from Svenska Spel's official
+lottery pick for a lottery-decided Match, even if a score is present.
+A missing required score or lottery pick leaves the Match unsettled.
 
 **Odds**:
 Decimal odds (1, X, 2) for a Match as set by a bookmaker. Currently sourced from Svenska Spel's `startOdds`.
@@ -72,7 +78,7 @@ A 13-element prediction vector with one 1/X/2 choice per Match.
 _Avoid_: Rad, ticket, coupon
 
 **Correct Row**:
-The Row matching all 13 results of a Draw, whether or not anyone played it.
+The Row matching all 13 Settled Picks of a Draw, whether or not anyone played it.
 
 **Correct Row Sample**:
 One Expected Profit from 10–12 estimate per Draw with a Correct Row and a

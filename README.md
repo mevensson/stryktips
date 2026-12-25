@@ -411,9 +411,17 @@ The [model](docs/adr/0007-cap-prizes-at-tier-pools.md) omits
 carryovers, guarantees and redistribution. Published prizes reflect the actual
 winners; adding a hypothetical winner could have changed the split.
 
-A replay needs 13 played matches with public pick shares. An unplayed or
-lottery-decided match makes the result unusable, even if Svenska Spel
-published a winning pick for it.
+A single Draw or Period replay needs a settled pick for each of the 13
+matches. For played matches, `check-system` uses the full-time score. For
+lottery-decided matches, it uses Svenska Spel's official `1`/`X`/`2` pick
+even if a score is present and disagrees. A missing required score or
+lottery pick makes the Draw unusable for replay.
+
+Settled picks determine the Correct Row and historical hits, which are
+paid at the published prizes. Selection and forecasts still use archived
+Odds, public pick shares and sales; missing Odds prevent valuation and
+selection. `fetch` still displays score-based results, and `check-odds`
+still measures Prediction Quality from full-time scores.
 
 ### Prediction-quality report
 

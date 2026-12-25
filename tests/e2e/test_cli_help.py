@@ -44,6 +44,7 @@ def test_check_system_help_explains_draw_replay():
     assert "row difference" in text
     assert "default: 3" in text
     assert "unlimited" in text
+    assert "official lottery picks" in text
     assert all(
         term in text for term in ("hit %", "expected rows", "actual rows", "10–13")
     )
