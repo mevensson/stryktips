@@ -34,32 +34,36 @@ class _Event:
 
 
 @dataclass
-class _Matched:
+class _FinancialSample:
     draws: int = 0
-    forecast: Fraction = Fraction(0)
-    historical: Decimal = Decimal(0)
-    inputs: list[tuple[ExactForecast, tuple[int, ...]]] = field(default_factory=list)
     cost: Decimal = Decimal(0)
+    forecasts: dict[int, Fraction] = field(default_factory=dict)
+    historical: dict[int, Decimal] = field(default_factory=dict)
+    inputs: list[ExactForecast] = field(default_factory=list)
 
-    def add(  # noqa: PLR0915
+    def add(
         self, tiers: tuple[TierReport, ...], exact: ExactForecast, cost: Decimal
     ) -> None:
-        forecast = Fraction(0)
-        historical = Decimal(0)
-        for tier in tiers:
-            gross = tier.forecast.gross
-            # The caller only adds Systems with complete financial data.
-            assert gross is not None and tier.gross is not None  # noqa: S101  # pragma: no branch
-            forecast += Fraction(gross)
-            historical += tier.gross
         self.draws += 1
         self.cost += cost
-        self.forecast += forecast
-        self.historical += historical
-        self.inputs.append((exact, tuple(tier.forecast.correct for tier in tiers)))
+        self.inputs.append(exact)
+        for tier in tiers:
+            gross = tier.forecast.gross
+            assert gross is not None and tier.gross is not None  # noqa: S101  # pragma: no branch
+            correct = tier.forecast.correct
+            self.forecasts[correct] = self.forecasts.get(
+                correct, Fraction(0)
+            ) + Fraction(gross)
+            self.historical[correct] = (
+                self.historical.get(correct, Decimal(0)) + tier.gross
+            )
 
-    def display_forecast(self) -> Fraction:
-        return display_forecast(self.forecast, self.inputs)
+    def values(self, corrects: tuple[int, ...]) -> tuple[Fraction, Decimal]:
+        forecast = sum((self.forecasts[correct] for correct in corrects), Fraction(0))
+        historical = sum((self.historical[correct] for correct in corrects), Decimal(0))
+        return display_forecast(
+            forecast, [(exact, corrects) for exact in self.inputs]
+        ), historical
 
 
 @dataclass
@@ -67,7 +71,6 @@ class _Tier:
     rows_expected: float = 0.0
     rows_observed: int = 0
     hit: _Event = field(default_factory=_Event)
-    gross: _Matched = field(default_factory=_Matched)
 
 
 @dataclass
@@ -75,8 +78,7 @@ class _Sample:
     tiers: dict[int, _Tier] = field(
         default_factory=lambda: {correct: _Tier() for correct in range(10, 14)}
     )
-    financial_systems: int = 0
-    matched_stake: Decimal = Decimal(0)
+    financial: _FinancialSample = field(default_factory=_FinancialSample)
     omissions: list[str] = field(default_factory=list)
     ranges: dict[int, _Tier] = field(default_factory=lambda: {12: _Tier(), 13: _Tier()})
     rows: int = 0
@@ -105,18 +107,7 @@ class _Sample:
             tier.forecast.gross is not None and tier.gross is not None
             for tier in report.tiers
         ):
-            self.financial_systems += 1
-            self.matched_stake += cost
-            for tier in report.tiers:
-                self.tiers[tier.forecast.correct].gross.add((tier,), exact, cost)
-            for upper, accumulator in self.ranges.items():
-                accumulator.gross.add(
-                    tuple(
-                        tier for tier in report.tiers if tier.forecast.correct <= upper
-                    ),
-                    exact,
-                    cost,
-                )
+            self.financial.add(report.tiers, exact, cost)
 
     def _add_tier(self, tier: TierReport) -> None:
         accumulator = self.tiers[tier.forecast.correct]
@@ -218,13 +209,22 @@ def replay_draw(
 
 def _format_sample(sample: _Sample, replayed: int) -> str:
     lines = [
-        f"Financial Systems: {sample.financial_systems} / {replayed}; "
-        f"matched stake: {sample.matched_stake} kr",
+        f"Financial Systems: {sample.financial.draws} / {replayed}; "
+        f"matched stake: {sample.financial.cost} kr",
         "Correct Hit % Expected Rows Actual Rows Forecast Historical "
         "Forecast profit Actual profit",
-        *(_format_tier(str(correct), tier) for correct, tier in sample.tiers.items()),
         *(
-            _format_tier(f"10–{upper}", tier, total=True)
+            _format_tier(str(correct), tier, sample.financial, (correct,))
+            for correct, tier in sample.tiers.items()
+        ),
+        *(
+            _format_tier(
+                f"10–{upper}",
+                tier,
+                sample.financial,
+                tuple(range(10, upper + 1)),
+                total=True,
+            )
             for upper, tier in sample.ranges.items()
         ),
         *sample.omissions,
@@ -232,20 +232,25 @@ def _format_sample(sample: _Sample, replayed: int) -> str:
     return "\n".join(lines)
 
 
-def _format_tier(label: str, tier: _Tier, *, total: bool = False) -> str:
+def _format_tier(
+    label: str,
+    tier: _Tier,
+    financial: _FinancialSample,
+    corrects: tuple[int, ...],
+    *,
+    total: bool = False,
+) -> str:
     if tier.hit.count:
         probability = tier.hit.probability / tier.hit.count
         hits = f"{probability:.1%} {tier.rows_expected:.1f} {tier.rows_observed}"
     else:
         hits = "- - -"
-    matched = tier.gross
-    if not matched.draws:
+    if not financial.draws:
         return f"{label} {hits} - - - -"
-    forecast = matched.display_forecast()
-    historical = matched.historical
+    forecast, historical = financial.values(corrects)
     profits = (
-        f"{round(forecast - Fraction(matched.cost)):+d} "
-        f"{round(historical - matched.cost):+d}"
+        f"{round(forecast - Fraction(financial.cost)):+d} "
+        f"{round(historical - financial.cost):+d}"
         if total
         else "- -"
     )
