@@ -562,9 +562,9 @@ The selector uses the same [prize model](#prize-sharing) as `check-system`.
 It ignores results and published prizes. Expected profit from 10–12 must
 be positive and at least the minimum before rounding. Exactly 0.50 kr
 qualifies in this example. Rows are considered once, highest profit first,
-using a stable floating-point sort. Only equal computed profits break
-ties in match order with `1` before `X` before `2`. Near the qualification
-cutoff, the selector still checks profit exactly.
+using a stable floating-point sort. When computed profits are equal, match
+order breaks the tie with `1` before `X` before `2`. Near the qualification
+cutoff, the selector checks profit exactly without changing the sort order.
 
 The first qualifying row is accepted. Each later row must differ from
 **every** selected row in at least `min_row_difference` matches (1–13,
