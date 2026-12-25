@@ -115,8 +115,8 @@ class _Sample:
         default_factory=lambda: {correct: _Tier() for correct in range(10, 14)}
     )
     financial: _FinancialSample = field(default_factory=_FinancialSample)
-    omissions: list[str] = field(default_factory=list)
-    estimates: list[str] = field(default_factory=list)
+    omissions: list[tuple[int, int, str]] = field(default_factory=list)
+    estimates: list[tuple[int, PrizeEstimate]] = field(default_factory=list)
     ranges: dict[int, _Tier] = field(
         default_factory=lambda: {upper: _Tier() for upper in REPORT_RANGES}
     )
@@ -129,15 +129,25 @@ class _Sample:
         self.rows += int(cost)
         for tier in report.tiers:
             self._add_tier(tier)
-            self.omissions.extend(_financial_omissions(tier, draw_number))
+            self._add_omissions(draw_number, tier)
             if tier.estimate is not None:
-                self.estimates.append(_estimate_note(draw_number, tier.estimate))
+                self.estimates.append((draw_number, tier.estimate))
         self._add_ranges(report, forecast)
         if all(
             tier.forecast.gross is not None and tier.gross is not None
             for tier in report.tiers
         ):
             self.financial.add(report.tiers, forecast.exact, cost)
+
+    def _add_omissions(self, draw_number: int, tier: TierReport) -> None:
+        if tier.forecast.gross is None:
+            self.omissions.append(
+                (draw_number, tier.forecast.correct, "unknown forecast")
+            )
+        if tier.unresolved_reason is not None:
+            self.omissions.append(
+                (draw_number, tier.forecast.correct, tier.unresolved_reason)
+            )
 
     def _add_ranges(self, report: SettledSystem, forecast: SystemForecast) -> None:
         for upper, included in REPORT_RANGES.items():
@@ -296,24 +306,33 @@ def _format_sample(sample: _Sample) -> str:
         "Forecast profit",
         "Actual profit",
     )
-    rows = [
-        *(
-            _format_tier(str(correct), tier, sample.financial, (correct,))
-            for correct, tier in sample.tiers.items()
-        ),
-        *(
-            _format_tier(
-                f"10–{upper}",
-                sample.ranges[upper],
-                sample.financial,
-                tuple(included),
-                total=True,
-            )
-            for upper, included in REPORT_RANGES.items()
-        ),
+    exact_rows = [
+        _format_tier(str(correct), tier, sample.financial, (correct,))
+        for correct, tier in sample.tiers.items()
     ]
+    total_rows = [
+        _format_tier(
+            f"10–{upper}",
+            sample.ranges[upper],
+            sample.financial,
+            tuple(included),
+            total=True,
+        )
+        for upper, included in REPORT_RANGES.items()
+    ]
+    table = _align_table(header, exact_rows, total_rows)
+    notes = _format_notes(sample)
+    return "\n".join([table, *(["", *notes] if notes else [])])
+
+
+def _align_table(
+    header: tuple[str, ...],
+    exact_rows: list[tuple[str, ...]],
+    total_rows: list[tuple[str, ...]],
+) -> str:
     widths = [
-        max(len(cell) for cell in column) for column in zip(header, *rows, strict=True)
+        max(len(cell) for cell in column)
+        for column in zip(header, *exact_rows, *total_rows, strict=True)
     ]
 
     def line(cells: tuple[str, ...]) -> str:
@@ -323,12 +342,24 @@ def _format_sample(sample: _Sample) -> str:
 
     table = [
         line(header),
-        *(line(row) for row in rows[:4]),
+        *(line(row) for row in exact_rows),
         "-" * (sum(widths) + 3 * (len(widths) - 1)),
-        *(line(row) for row in rows[4:]),
+        *(line(row) for row in total_rows),
     ]
-    notes = [*sample.omissions, *sample.estimates]
-    return "\n".join([*table, *(["", *notes] if notes else [])])
+    return "\n".join(table)
+
+
+def _format_notes(sample: _Sample) -> list[str]:
+    return [
+        *(
+            f"Draw {draw_number}: {correct} correct ({reason})"
+            for draw_number, correct, reason in sample.omissions
+        ),
+        *(
+            _estimate_note(draw_number, estimate)
+            for draw_number, estimate in sample.estimates
+        ),
+    ]
 
 
 def _group(value: int | float | Decimal | Fraction, spec: str = ",") -> str:
@@ -391,15 +422,3 @@ def _estimate_note(draw_number: int, estimate: PrizeEstimate) -> str:
         "estimated sole-winner prize. "
         "Excludes jackpot, guarantee and redistribution."
     )
-
-
-def _financial_omissions(tier: TierReport, draw_number: int) -> list[str]:
-    reasons = []
-    if tier.forecast.gross is None:
-        reasons.append("unknown forecast")
-    if tier.unresolved_reason is not None:
-        reasons.append(tier.unresolved_reason)
-    return [
-        f"Draw {draw_number}: {tier.forecast.correct} correct ({reason})"
-        for reason in reasons
-    ]
