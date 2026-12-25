@@ -206,7 +206,8 @@ class PeriodSystems:
     def format(self, heading: str) -> str:
         count = self.collected - sum(self.reasons.values())
         reasons = "; ".join(
-            f"{reason}: {number}" for reason, number in sorted(self.reasons.items())
+            f"{reason}: {_group(number)}"
+            for reason, number in sorted(self.reasons.items())
         )
         skipped = sum(self.reasons.values())
         maximum = _group(self.max_rows) if self.max_rows is not None else "unlimited"
@@ -218,12 +219,12 @@ class PeriodSystems:
                 f"{heading}  |  Min profit {_group(self.minimum)} kr  |  "
                 f"Min Row Difference {self.min_row_difference}  |  Max Rows {maximum}",
                 "",
-                f"Systems    {count} of {self.collected} Draws  |  "
+                f"Systems    {_group(count)} of {_group(self.collected)} Draws  |  "
                 f"{_group(rows)} Rows  |  Stake {_group(rows)} kr",
-                f"Skipped    {skipped} Draw{'s' if skipped != 1 else ''}"
+                f"Skipped    {_group(skipped)} Draw{'s' if skipped != 1 else ''}"
                 + (f"  |  {reasons}" if reasons else ""),
-                f"Finances   {financial.draws} of {count} Systems  |  "
-                f"Stake {_group(financial.cost)} kr  |  {estimates} "
+                f"Finances   {_group(financial.draws)} of {_group(count)} Systems  |  "
+                f"Stake {_group(financial.cost)} kr  |  {_group(estimates)} "
                 f"estimated prize{'s' if estimates != 1 else ''}",
                 "",
                 self._format_correct_rows(),
@@ -238,7 +239,7 @@ class PeriodSystems:
         if sample.count:
             assert sample.minimum is not None and sample.maximum is not None  # noqa: S101  # pragma: no branch
             values = tuple(
-                f"{value:+.2f} kr"
+                f"{_group(value, '+,.2f')} kr"
                 for value in (
                     sample.minimum,
                     sample.total / sample.count,
@@ -249,7 +250,8 @@ class PeriodSystems:
             values = ("-", "-", "-")
         return (
             f"Correct Row profit (10–12)   Min {values[0]}   Mean {values[1]}   "
-            f"Max {values[2]}   Qualified {sample.qualifying}/{sample.count}"
+            f"Max {values[2]}   Qualified {_group(sample.qualifying)}/"
+            f"{_group(sample.count)}"
         )
 
 
@@ -329,12 +331,12 @@ def _format_sample(sample: _Sample) -> str:
     return "\n".join([*table, *(["", *notes] if notes else [])])
 
 
-def _group(value: int | Decimal) -> str:
-    return f"{value:,}".replace(",", " ")
+def _group(value: int | float | Decimal | Fraction, spec: str = ",") -> str:
+    return format(value, spec).replace(",", " ")
 
 
 def _money(value: int, *, signed: bool = False) -> str:
-    return f"{value:+,}".replace(",", " ") + " kr" if signed else f"{_group(value)} kr"
+    return f"{_group(value, '+,' if signed else ',')} kr"
 
 
 def _format_tier(
@@ -349,8 +351,8 @@ def _format_tier(
         probability = tier.hit.probability / tier.hit.count
         hits = (
             f"{probability:.1%}",
-            f"{tier.rows_expected:.1f}",
-            str(tier.rows_observed),
+            _group(tier.rows_expected, ",.1f"),
+            _group(tier.rows_observed),
         )
     else:
         hits = ("-", "-", "-")
