@@ -20,8 +20,10 @@ from tests.builders import make_draw
 
 
 def test_excluded_estimate_is_explained_without_marking_financial_cells():
-    excluded = replace(make_draw(draw_number=4900), sales=Decimal(20_000_000))
-    included = replace(make_draw(draw_number=4901), sales=Decimal(20_000_000))
+    excluded, included = (
+        replace(make_draw(draw_number=number), sales=Decimal(20_000_000))
+        for number in (4900, 4901)
+    )
     excluded_prizes = PrizeComparison(
         4900,
         "1" * 13,
@@ -37,31 +39,21 @@ def test_excluded_estimate_is_explained_without_marking_financial_cells():
     )
     systems = PeriodSystems(Decimal(0), None, 2)
 
-    def replay(draw, prizes, minimum, max_rows, min_row_difference):
-        rows = ("1" * 13, "X" + "1" * 12) if draw.draw_number == 4900 else ("1" * 13,)
-        forecast = SystemForecast(
-            System(rows, len(rows)),
-            tuple(TierForecast(tier, Fraction(0), 0.0, 0) for tier in range(10, 14)),
-            ExactForecast((), [], Decimal(20_000_000)),
-            dict.fromkeys((11, 12, 13), Fraction(0)),
-        )
-        return None, forecast, settle_system(forecast, prizes, draw.sales)
-
     with patch("stryktips.period_systems.replay_draw", side_effect=replay):
         systems.add(excluded, excluded_prizes)
         systems.add(included, included_prizes)
-    lines = systems.format("Period 4900–4901").splitlines()
+    report = systems.format("Period 4900–4901")
 
     table = [
         re.split(r" {2,}", line.strip())
-        for line in lines
+        for line in report.splitlines()
         if line.strip().startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
     ]
     assert (
-        "Finances   1 of 2 Systems  |  Stake 1 kr  |  1 estimated prize" in lines,
-        "Draw 4900: 12 correct (missing published prize)" in lines,
+        "Finances   1 of 2 Systems  |  Stake 1 kr  |  1 estimated prize" in report,
+        "Draw 4900: 12 correct (missing published prize)" in report,
         [row[-4:] for row in table],
-        [line for line in lines if line.startswith("*")],
+        [line for line in report.splitlines() if line.startswith("*")],
     ) == (
         True,
         True,
@@ -80,3 +72,14 @@ def test_excluded_estimate_is_explained_without_marking_financial_cells():
             "Excludes jackpot, guarantee and redistribution."
         ],
     )
+
+
+def replay(draw, prizes, minimum, max_rows, min_row_difference):
+    rows = ("1" * 13, "X" + "1" * 12) if draw.draw_number == 4900 else ("1" * 13,)
+    forecast = SystemForecast(
+        System(rows, len(rows)),
+        tuple(TierForecast(tier, Fraction(0), 0.0, 0) for tier in range(10, 14)),
+        ExactForecast((), [], Decimal(20_000_000)),
+        dict.fromkeys((11, 12, 13), Fraction(0)),
+    )
+    return None, forecast, settle_system(forecast, prizes, draw.sales)
