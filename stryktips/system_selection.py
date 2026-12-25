@@ -94,6 +94,7 @@ class SystemForecast:
     tier_forecasts: tuple[TierForecast, ...]
     exact: ExactForecast
     range_probabilities: tuple[Fraction, Fraction] = (Fraction(0), Fraction(0))
+    correct_row_profit: Fraction | None = None
 
 
 @dataclass(frozen=True)
@@ -133,6 +134,8 @@ def forecast_system(
     minimum: Decimal,
     max_rows: int | None = DEFAULT_MAX_ROWS,
     min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
+    *,
+    correct_row: str | None = None,
 ) -> SystemForecast | None:
     """Select and forecast one System using the same ranked population."""
     prepared = _prepare_system(draw, minimum, max_rows, min_row_difference)
@@ -140,11 +143,13 @@ def forecast_system(
         return None
     pricing, public, rows = prepared
     assert draw.sales is not None  # noqa: S101
+    observation = _correct_row_profit(correct_row, pricing, draw.sales)
     if not len(rows):
         return SystemForecast(
             System((), len(pricing.candidates.ordered)),
             (),
             ExactForecast((), pricing.forecasts, draw.sales),
+            correct_row_profit=observation,
         )
     neighborhoods = neighborhood_offsets(len(public), 3)
     weights = _result_weights(pricing.forecasts)
@@ -159,7 +164,26 @@ def forecast_system(
             weights.mass(np.flatnonzero(np.logical_or.reduce(covered[1:]))),
             weights.mass(np.flatnonzero(np.logical_or.reduce(covered))),
         ),
+        observation,
     )
+
+
+def _correct_row_profit(
+    row: str | None, pricing: _PricingAndRanking, sales: Decimal
+) -> Fraction | None:
+    if row is None:
+        return None
+    index = 0
+    for pick in row:
+        index = index * 3 + "1X2".index(pick)
+    if not np.isfinite(pricing.values[0][index]):
+        return None
+    return _exact_profit(index, pricing.forecasts, sales)
+
+
+def qualifies_profit(profit: Fraction, minimum: Decimal) -> bool:
+    """Apply the exact Qualifying Row boundaries."""
+    return profit > 0 and profit >= minimum
 
 
 def select_system(
@@ -475,7 +499,7 @@ def _qualify_rows(
     )
     for index in np.flatnonzero(close):
         exact = _exact_profit(int(index), forecasts, sales)
-        eligible[index] = exact > 0 and exact >= minimum
+        eligible[index] = qualifies_profit(exact, minimum)
         if eligible[index]:
             exact_profits[int(index)] = exact
     return eligible, exact_profits

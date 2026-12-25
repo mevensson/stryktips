@@ -53,7 +53,7 @@ def test_replay_without_qualifying_rows_keeps_the_hit_table(
     assert [
         " ".join(line.split())
         for line in captured.out.splitlines()
-        if line.startswith(("Correct", "10 ", "11 ", "12 ", "13 ", "10–"))
+        if line.startswith(("Correct Hit ", "10 ", "11 ", "12 ", "13 ", "10–"))
     ] == [
         "Correct Hit % Expected Rows Actual Rows Forecast Historical "
         "Forecast profit Actual profit",

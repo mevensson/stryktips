@@ -127,10 +127,14 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
         system_dependencies(), fetch_draw_result=lambda number: DrawResult(prizes={})
     )
 
-    def observe_calculation(draw, minimum, count=None, min_row_difference=3):
+    def observe_calculation(
+        draw, minimum, count=None, min_row_difference=3, *, correct_row=None
+    ):
         timers.advance(1.01)
         snapshots.append((rendered_terminal(terminal.getvalue()), stdout.getvalue()))
-        return forecast_system(draw, minimum, count, min_row_difference)
+        return forecast_system(
+            draw, minimum, count, min_row_difference, correct_row=correct_row
+        )
 
     monkeypatch.setattr(period_systems, "forecast_system", observe_calculation)
     status = run_main(

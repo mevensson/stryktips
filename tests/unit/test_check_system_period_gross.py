@@ -172,7 +172,7 @@ def test_period_financial_table_uses_the_same_complete_sample_for_all_tiers(
         " ".join(line.split())
         for line in stdout.splitlines()
         if line.strip().startswith(
-            ("Financial Systems:", "Correct ", "10 ", "11 ", "12 ", "13 ", "10–")
+            ("Financial Systems:", "Correct Hit ", "10 ", "11 ", "12 ", "13 ", "10–")
         )
     ]
 

@@ -12,7 +12,6 @@ from stryktips.selection_settings import DEFAULT_MIN_ROW_DIFFERENCE
 from stryktips.system_report import (
     SettledSystem,
     TierReport,
-    classify_forecast,
     settle_system,
 )
 from stryktips.system_selection import (
@@ -20,6 +19,7 @@ from stryktips.system_selection import (
     SystemForecast,
     display_forecast,
     forecast_system,
+    qualifies_profit,
 )
 
 
@@ -134,6 +134,7 @@ class PeriodSystems:
         self.sample = _Sample()
         self.skipped: list[str] = []
         self.reasons: Counter[str] = Counter()
+        self.correct_row_profits: list[Fraction] = []
 
     def skip(self, reason: str, detail: str = "") -> None:
         self.reasons[reason] += 1
@@ -154,7 +155,9 @@ class PeriodSystems:
             )
             self.skip(reason)
             return
-        if forecast == "no qualifying Rows":
+        if forecast.correct_row_profit is not None:
+            self.correct_row_profits.append(forecast.correct_row_profit)
+        if not forecast.system.rows:
             self.skip("no qualifying Rows")
             return
         assert report is not None  # noqa: S101  # pragma: no branch
@@ -183,10 +186,28 @@ class PeriodSystems:
                 f"Systems: {count} / {self.collected} Draws",
                 f"Skipped Draws: {skipped}" + (f" ({reasons})" if reasons else ""),
                 f"Selected Rows: {rows}; total stake: {rows} kr",
+                *self._format_correct_rows(),
                 *self.skipped,
                 _format_sample(self.sample, count),
             ]
         )
+
+    def _format_correct_rows(self) -> list[str]:
+        profits = self.correct_row_profits
+        if profits:
+            values = (
+                f"{min(profits):.2f}",
+                f"{sum(profits, Fraction(0)) / len(profits):.2f}",
+                f"{max(profits):.2f}",
+            )
+        else:
+            values = ("-", "-", "-")
+        qualifying = sum(qualifies_profit(profit, self.minimum) for profit in profits)
+        return [
+            "Correct Row Expected Profit from 10–12 (kr): "
+            f"min {values[0]}; mean {values[1]}; max {values[2]}",
+            f"Correct Rows qualifying: {qualifying} / {len(profits)}",
+        ]
 
 
 def replay_draw(
@@ -196,14 +217,16 @@ def replay_draw(
     max_rows: int | None,
     min_row_difference: int,
 ) -> tuple[
-    SystemForecast | Literal["unavailable", "no qualifying Rows"],
+    SystemForecast | Literal["unavailable"],
     SettledSystem | None,
 ]:
     """Forecast and settle a single Draw independently of Period aggregation."""
-    forecast = classify_forecast(
-        forecast_system(draw, minimum, max_rows, min_row_difference)
+    forecast = forecast_system(
+        draw, minimum, max_rows, min_row_difference, correct_row=prizes.outcome
     )
-    if isinstance(forecast, str):
+    if forecast is None:
+        return "unavailable", None
+    if not forecast.system.rows:
         return forecast, None
     return forecast, settle_system(forecast, prizes)
 
