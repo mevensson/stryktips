@@ -10,6 +10,7 @@ from stryktips.models import (
     DrawResult,
     MatchOutcome,
     Odds,
+    OutcomeProbability,
     PublishedPrize,
     SvenskaFolket,
 )
@@ -139,3 +140,35 @@ def test_period_forecast_rounds_to_whole_kr_after_aggregation(
         [tier_gross, "0", "-", "-"],
         total,
     ]
+
+
+def test_10_through_11_forecast_rechecks_whole_kr_rounding_boundary():
+    matches = [
+        make_match(
+            event_number=number,
+            outcome_probability=OutcomeProbability(
+                Decimal(".5"), Decimal(".5"), Decimal(0)
+            ),
+            svenska_folket=SvenskaFolket(
+                Decimal("99.9"), Decimal(".05"), Decimal(".05")
+            ),
+        )
+        for number in (1, 2)
+    ]
+    systems = PeriodSystems(Decimal(0), 1, 2)
+    draws = [
+        replace(make_draw(draw_number=number, matches=matches), sales=Decimal(sales))
+        for number, sales in enumerate((400, 600), start=1)
+    ]
+
+    for draw in draws:
+        systems.add(draw, PrizeComparison(draw.draw_number, "11", ()))
+    report = systems.format("Period 1–2")
+
+    # Each System hits 11 on one result with probability 1/4. The capped
+    # prizes produce 7.8 + 11.7 kr exactly. The binary approximations put
+    # both gross and net just below the half-kr rounding boundary.
+    total = next(
+        line.split() for line in report.splitlines() if line.startswith("10–11 ")
+    )
+    assert total[-4:] == ["20", "0", "+18", "-2"]
