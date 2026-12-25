@@ -41,7 +41,7 @@ class _Matched:
     inputs: list[tuple[ExactForecast, tuple[int, ...]]] = field(default_factory=list)
     cost: Decimal = Decimal(0)
 
-    def add(
+    def add(  # noqa: PLR0915
         self, tiers: tuple[TierReport, ...], exact: ExactForecast, cost: Decimal
     ) -> None:
         forecast = Fraction(0)
