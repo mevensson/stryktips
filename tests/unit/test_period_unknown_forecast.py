@@ -36,7 +36,7 @@ def test_unknown_top_tier_forecast_excludes_the_system_from_all_financial_column
             "Financial Systems: 0 / 1; matched stake: 0 kr",
             "Draw 4900: 13 correct (unknown forecast)",
         ],
-        [["-", "-", "-", "-"]] * 6,
+        [["-", "-", "-", "-"]] * 7,
     )
 
 

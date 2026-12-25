@@ -68,6 +68,7 @@ def test_missing_resolved_draw_has_same_compact_report_for_draw_and_period(capsy
             "11 - - -",
             "12 - - -",
             "13 - - -",
+            "10–11 - - -",
             "10–12 - - -",
             "10–13 - - -",
         ],

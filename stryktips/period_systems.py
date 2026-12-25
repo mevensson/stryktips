@@ -116,7 +116,9 @@ class _Sample:
     financial: _FinancialSample = field(default_factory=_FinancialSample)
     omissions: list[str] = field(default_factory=list)
     estimates: list[str] = field(default_factory=list)
-    ranges: dict[int, _Tier] = field(default_factory=lambda: {12: _Tier(), 13: _Tier()})
+    ranges: dict[int, _Tier] = field(
+        default_factory=lambda: {11: _Tier(), 12: _Tier(), 13: _Tier()}
+    )
     rows: int = 0
 
     def add(
@@ -129,17 +131,19 @@ class _Sample:
             self.omissions.extend(_financial_omissions(tier, draw_number))
             if tier.estimate is not None:
                 self.estimates.append(_estimate_note(draw_number, tier.estimate))
-        self._add_ranges(report, forecast.range_probabilities)
+        self._add_ranges(report, forecast)
         if all(
             tier.forecast.gross is not None and tier.gross is not None
             for tier in report.tiers
         ):
             self.financial.add(report.tiers, forecast.exact, cost)
 
-    def _add_ranges(
-        self, report: SettledSystem, probabilities: tuple[Fraction, Fraction]
-    ) -> None:
-        for upper, probability in zip((12, 13), probabilities, strict=True):
+    def _add_ranges(self, report: SettledSystem, forecast: SystemForecast) -> None:
+        probabilities = (
+            forecast.range_10_11_probability,
+            *forecast.range_probabilities,
+        )
+        for upper, probability in zip((11, 12, 13), probabilities, strict=True):
             tiers = [tier for tier in report.tiers if tier.forecast.correct <= upper]
             accumulator = self.ranges[upper]
             accumulator.rows_expected += sum(

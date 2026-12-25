@@ -59,7 +59,7 @@ def test_replay_without_qualifying_rows_keeps_the_hit_table(
         "Forecast profit Actual profit",
         *(
             f"{correct} - - - - - - -"
-            for correct in ("10", "11", "12", "13", "10–12", "10–13")
+            for correct in ("10", "11", "12", "13", "10–11", "10–12", "10–13")
         ),
     ]
 

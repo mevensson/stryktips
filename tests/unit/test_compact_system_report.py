@@ -63,6 +63,7 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):
             "11 32.4% 0.7 2",
             "12 41.5% 1.2 1",
             "13 57.2% 1.1 0",
+            "10–11 32.4% 0.7 2",
             "10–12 60.4% 1.9 3",
             "10–13 100.0% 3.0 3",
         ],

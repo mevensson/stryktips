@@ -131,6 +131,7 @@ def test_period_counts_hits_even_with_unknown_prizes(capsys):  # noqa: PLR0915 -
             "11 0.1% 0.0 0",
             "12 0.0% 0.0 4",
             "13 0.0% 0.0 2",
+            "10–11 0.4% 0.0 0",
             "10–12 0.4% 0.0 4",
             "10–13 0.4% 0.0 6",
         ],

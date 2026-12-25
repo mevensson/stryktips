@@ -37,7 +37,7 @@ def test_fetch_help_lists_only_draw_selectors_in_order():
 def test_check_system_help_explains_draw_replay():
     help_text = _help("check-system")
 
-    assert "10–12" in help_text
+    assert all(span in help_text for span in ("10–11", "10–12"))
     assert "currentNetSale" in help_text
     assert "positive" in help_text
     text = " ".join(help_text.split()).lower()

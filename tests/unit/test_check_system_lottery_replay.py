@@ -111,6 +111,7 @@ def test_replay_uses_settled_picks_without_changing_forecasts(  # noqa: PLR0913,
                 "11 1.0% 0.0 0 0 0 - -",
                 f"12 0.2% 0.0 {int(hits == 12)} 0 {payout if hits == 12 else 0} - -",
                 f"13 0.0% 0.0 {int(hits == 13)} 0 {payout if hits == 13 else 0} - -",
+                "10–11 4.4% 0.0 0 1 0 +0 -1",
                 f"10–12 4.6% 0.0 {int(hits == 12)} 1 "
                 f"{payout if hits == 12 else 0} +0 "
                 f"{f'+{payout - 1}' if hits == 12 else '-1'}",

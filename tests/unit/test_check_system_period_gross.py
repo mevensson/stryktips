@@ -309,7 +309,7 @@ def test_period_gross_with_empty_sample(capsys, period_gross_dependencies):
         "",
         True,
         True,
-        [["-", "-", "-", "-"]] * 6,
+        [["-", "-", "-", "-"]] * 7,
     )
 
 
@@ -339,6 +339,7 @@ def test_period_financial_table_uses_the_same_complete_sample_for_all_tiers(
             "11 0.1% 0.0 0 8 0 - -",
             "12 0.0% 0.0 8 19 42 - -",
             "13 0.0% 0.0 4 98 10 - -",
+            "10–11 0.4% 0.0 0 17 0 +8 -9",
             "10–12 0.4% 0.0 8 36 42 +27 +33",
             "10–13 0.4% 0.0 12 134 52 +125 +43",
         ],

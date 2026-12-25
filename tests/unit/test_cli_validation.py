@@ -42,6 +42,7 @@ def test_check_system_help_explains_replay_results(capsys):
             "each exact tier",
             "10–13",
             "10–12",
+            "10–11",
             "includes unpaid hits",
         )
     )
@@ -59,7 +60,7 @@ def test_check_system_help_explains_finance_matching(capsys):
         for phrase in (
             "one sample",
             "known forecast and replay winnings for all four tiers",
-            "deduct the full matched stake on both total lines",
+            "deduct the full matched stake on each total line",
             "published prizes unchanged",
             "reports zero winners for 13",
             "paying zero below 15 kr",
