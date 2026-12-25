@@ -123,7 +123,8 @@ only 13 correct, the row can qualify and still contribute to the hit report.
 The heading gives the draw number or resolved period bounds. The report
 shows the selection settings, replayed systems out of the draws considered,
 skips by reason, selected rows and total stake. An empty sample keeps the
-same table and uses `-` for unavailable measurements.
+same table and uses `-` for unavailable measurements. A draw reported as
+not found counts once as skipped, even if it appeared in several monthly listings.
 
 | Column | Meaning |
 | --- | --- |
@@ -160,8 +161,7 @@ Choose one start and optionally one end using the inclusive draw, date or
 indexed week bounds described under `check-odds`. Without an end, the period
 runs through the latest draw dated on or before today.
 
-An unavailable draw counts once as skipped, even if it appeared in several
-monthly listings. A failed network request stops the report.
+A network failure other than a missing draw stops the report.
 
 #### Comparing winnings
 
