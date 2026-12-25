@@ -79,7 +79,7 @@ def test_check_system_compares_paired_prizes_across_inclusive_period(capsys):  #
             "4903",
             "--min-profit",
             "999999999999",
-            "--rows",
+            "--max-rows",
             "1",
         ],
     )
@@ -187,7 +187,6 @@ def test_check_system_renders_complete_replay(  # noqa: PLR0913 - explicit scena
         "10 correct 0.000000% 0.000000 0 0.00 kr 0.00 kr",
         "11 correct 0.000000% 0.000000 0 0.00 kr 0.00 kr",
         *actual_rows,
-        f"{tier} correct: X111111111111",
         f"Any payment: {payment}",
         "Forecast 10–13: gross 33.50 kr, cost 1.00 kr, net 32.50 kr, return 3250.00%",
         "Forecast 10–12: gross 1.50 kr, cost 1.00 kr, net 0.50 kr, return 50.00%",
@@ -199,7 +198,7 @@ def test_check_system_renders_complete_replay(  # noqa: PLR0913 - explicit scena
 
     exit_code = run_main(
         dependencies,
-        ["check-system", "--draw", "4900", "--min-profit", "0", "--rows", "1"],
+        ["check-system", "--draw", "4900", "--min-profit", "0", "--max-rows", "1"],
     )
     captured = capsys.readouterr()
 
@@ -223,20 +222,20 @@ def test_check_system_renders_complete_replay(  # noqa: PLR0913 - explicit scena
                 )
             )
         ],
-    ) == (0, "", report * 2)
+    ) == (0, "", report)
 
 
 @pytest.mark.parametrize(
-    ("sales", "selected", "estimates"),
+    ("sales", "estimates"),
     [
-        (None, False, ["N/A", "N/A", "N/A", "N/A"]),
-        (Decimal(0), False, ["N/A", "N/A", "0", "0"]),
-        (Decimal(200), True, ["N/A", "N/A", "15", "0"]),
+        (None, ["N/A", "N/A", "N/A", "N/A"]),
+        (Decimal(0), ["N/A", "N/A", "0", "0"]),
+        (Decimal(200), ["N/A", "N/A", "15", "0"]),
     ],
     ids=["missing-sales", "zero-sales", "positive-sales"],
 )
 def test_check_system_uses_sales_for_selection_and_actual_prizes(
-    sales, selected, estimates, capsys
+    sales, estimates, capsys
 ):
     draw = _sales_draw(sales)
     prizes = {tier: PublishedPrize(Decimal(25), 7) for tier in range(10, 14)}
@@ -247,7 +246,7 @@ def test_check_system_uses_sales_for_selection_and_actual_prizes(
 
     exit_code = run_main(
         dependencies,
-        ["check-system", "--draw", "4900", "--min-profit", "0", "--rows", "1"],
+        ["check-system", "--draw", "4900", "--min-profit", "0", "--max-rows", "1"],
     )
     captured = capsys.readouterr()
 
@@ -259,13 +258,11 @@ def test_check_system_uses_sales_for_selection_and_actual_prizes(
     assert (
         exit_code,
         captured.err,
-        [line for line in captured.out.splitlines() if line.startswith("Row 1:")],
         [row[1:4] for row in rows],
         "*" not in captured.out and "cap" not in captured.out.lower(),
     ) == (
         0,
         "",
-        ["Row 1: X111111111111 0.50 33.50"] * 2 if selected else [],
         [[estimate, "25", "7"] for estimate in estimates],
         True,
     )
@@ -302,7 +299,8 @@ def test_check_system_compares_prizes_for_selected_draw(
     dependencies = _comparison_dependencies(rare_matches, calls)
 
     exit_code = run_main(
-        dependencies, ["check-system", *selector, "--min-profit", "0", "--rows", "1"]
+        dependencies,
+        ["check-system", *selector, "--min-profit", "0", "--max-rows", "1"],
     )
     captured = capsys.readouterr()
 
@@ -318,6 +316,48 @@ def test_check_system_compares_prizes_for_selected_draw(
         ["12", estimated[2], "12,876", "163"],
         ["13", estimated[3], "1,119,407", "5"],
     ]
+
+
+@pytest.mark.parametrize(
+    ("selector", "options", "cost"),
+    [
+        (selector, options, cost)
+        for selector in (
+            ["--draw", "4900"],
+            ["--start-draw", "4900", "--end-draw", "4900"],
+        )
+        for options, cost in (
+            ([], "1.00"),
+            (["--max-rows", "13"], "1.00"),
+            (["--min-row-difference", "1"], "2.00"),
+        )
+    ],
+)
+def test_check_system_charges_actual_selected_row_cost(selector, options, cost, capsys):
+    draw = replace(_sales_draw(Decimal(200)), reg_close_time=datetime(2025, 5, 10))
+    entries = [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): entries}, draws={4900: draw}, today=date(2025, 5, 31)
+        ),
+        fetch_draw_result=lambda number: DrawResult(
+            {tier: PublishedPrize(Decimal(25), 1) for tier in range(10, 14)}
+        ),
+    )
+
+    status = run_main(
+        dependencies, ["check-system", *selector, "--min-profit", "0", *options]
+    )
+    output = capsys.readouterr()
+
+    # The second qualifying Row has an unknown 13-correct forecast, so
+    # only the 10–12 sample is matched for every selection.
+    costs = [
+        line.split("cost ", 1)[1].split(",", 1)[0]
+        for line in output.out.splitlines()
+        if line.strip().startswith(("Forecast 10–12:", "Historical 10–12:"))
+    ]
+    assert (status, output.err, costs) == (0, "", [f"{cost} kr"] * 2)
 
 
 def _sales_draw(sales: Decimal | None, score: tuple[int, int] = (1, 0)) -> Draw:

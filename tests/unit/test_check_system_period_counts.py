@@ -51,7 +51,7 @@ def test_period_hit_interval_excludes_unresolved_draw_at_exact_lower_tail(capsys
         fetch_draw_result=lambda number: DrawResult(prizes={}),
     )
 
-    args = "check-system --start-draw 4900 --end-draw 4901 --min-profit 2 --rows 1"
+    args = "check-system --start-draw 4900 --end-draw 4901 --min-profit 2 --max-rows 1"
     exit_code = run_main(dependencies, args.split())
     captured = capsys.readouterr()
 
@@ -64,7 +64,7 @@ def test_period_hit_interval_excludes_unresolved_draw_at_exact_lower_tail(capsys
     assert (exit_code, captured.err, hit_lines, diagnostics) == (
         0,
         "",
-        ["Hit 13: 0.025000 1 1 1 [0, 0]"] * 2,
+        ["Hit 13: 0.025000 1 1 1 [0, 0]"],
         ["Warning: could not fetch draw 4901, skipping."],
     )
 
@@ -102,15 +102,17 @@ def test_period_counts_match_forecasts_to_observed_system_events(capsys):  # noq
         fetch_draw_result=results.__getitem__,
     )
 
-    args = "check-system --start-draw 4900 --end-draw 4903 --min-profit 2 --rows 3"
+    args = (
+        "check-system --start-draw 4900 --end-draw 4903 "
+        "--min-profit 2 --max-rows 3 --min-row-difference 1"
+    )
     exit_code = run_main(dependencies, args.split())
     captured = capsys.readouterr()
 
     # Uniform odds give 3**13 equally likely results. Per Row, exactly
     # C(13,k)*2**(13-k) results have k hits. Enumerating unions of the
-    # three selected Rows gives tier-hit counts (5896,844,74,3) for
-    # highest-profit and (6864,936,78,3) for greedy; their payment unions
-    # have 5927 and 7881 results. For these small probabilities even the
+    # three selected Rows gives tier-hit counts (5896,844,74,3) and
+    # a payment union of 5927 results. For these small probabilities even the
     # 97.5% Poisson-binomial quantile is zero. Unknown 13 payment in 4900
     # excludes that Draw only from payment, while 4901's zero is retained.
     labels = (
@@ -125,41 +127,24 @@ def test_period_counts_match_forecasts_to_observed_system_events(capsys):  # noq
         "Hit 13:",
         "Any payment:",
     )
-    tables = [
-        [
-            " ".join(line.split())
-            for line in section.splitlines()
-            if line.strip().startswith(labels)
-        ]
-        for section in captured.out.split("Greedy System")
+    table = [
+        " ".join(line.split())
+        for line in captured.out.splitlines()
+        if line.strip().startswith(labels)
     ]
-    assert (exit_code, captured.err, tables) == (
+    assert (exit_code, captured.err, table) == (
         0,
         "",
         [
-            [
-                "Rows 10: 0.008611 0",
-                "Rows 11: 0.001174 0",
-                "Rows 12: 0.000098 4",
-                "Rows 13: 0.000004 2",
-                "Rows total: 0.009886 6",
-                "Hit 10: 0.007396 0 2 2 [0, 0]",
-                "Hit 11: 0.001059 0 2 2 [0, 0]",
-                "Hit 12: 0.000093 2 2 2 [0, 0]",
-                "Hit 13: 0.000004 2 2 2 [0, 0]",
-                "Any payment: 0.003718 0 1 3 [0, 0]",
-            ],
-            [
-                "Rows 10: 0.008611 0",
-                "Rows 11: 0.001174 0",
-                "Rows 12: 0.000098 0",
-                "Rows 13: 0.000004 2",
-                "Rows total: 0.009886 2",
-                "Hit 10: 0.008611 0 2 2 [0, 0]",
-                "Hit 11: 0.001174 0 2 2 [0, 0]",
-                "Hit 12: 0.000098 0 2 2 [0, 0]",
-                "Hit 13: 0.000004 2 2 2 [0, 0]",
-                "Any payment: 0.004943 0 1 3 [0, 0]",
-            ],
+            "Rows 10: 0.008611 0",
+            "Rows 11: 0.001174 0",
+            "Rows 12: 0.000098 4",
+            "Rows 13: 0.000004 2",
+            "Rows total: 0.009886 6",
+            "Hit 10: 0.007396 0 2 2 [0, 0]",
+            "Hit 11: 0.001059 0 2 2 [0, 0]",
+            "Hit 12: 0.000093 2 2 2 [0, 0]",
+            "Hit 13: 0.000004 2 2 2 [0, 0]",
+            "Any payment: 0.003718 0 1 3 [0, 0]",
         ],
     )

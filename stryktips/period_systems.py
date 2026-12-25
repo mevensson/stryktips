@@ -8,14 +8,18 @@ from stryktips.models import Draw
 from stryktips.prediction_interval import prediction_interval
 from stryktips.prize_comparison import PrizeComparison
 from stryktips.selection_format import format_financials
+from stryktips.selection_settings import DEFAULT_MIN_ROW_DIFFERENCE
 from stryktips.system_financials import forecast_total, historical_total
-from stryktips.system_report import SettledSystem, TierReport, settle_system
+from stryktips.system_report import (
+    SettledSystem,
+    TierReport,
+    classify_forecast,
+    settle_system,
+)
 from stryktips.system_selection import (
     ExactForecast,
-    Selection,
-    SystemComparison,
-    compare_systems,
     display_forecast,
+    forecast_system,
 )
 
 
@@ -35,8 +39,11 @@ class _Matched:
     forecast: Fraction = Fraction(0)
     historical: Decimal = Decimal(0)
     inputs: list[tuple[ExactForecast, tuple[int, ...]]] = field(default_factory=list)
+    cost: Decimal = Decimal(0)
 
-    def add(self, tiers: tuple[TierReport, ...], exact: ExactForecast) -> None:
+    def add(  # noqa: PLR0915
+        self, tiers: tuple[TierReport, ...], exact: ExactForecast, cost: Decimal
+    ) -> None:
         forecast = Fraction(0)
         historical = Decimal(0)
         for tier in tiers:
@@ -46,6 +53,7 @@ class _Matched:
             forecast += Fraction(gross)
             historical += tier.gross
         self.draws += 1
+        self.cost += cost
         self.forecast += forecast
         self.historical += historical
         self.inputs.append((exact, tuple(tier.forecast.correct for tier in tiers)))
@@ -79,9 +87,10 @@ class _Sample:
         payment_probability: float | Fraction,
         prizes: PrizeComparison,
         exact: ExactForecast,
+        cost: Decimal,
     ) -> None:
         for tier in report.tiers:
-            self._add_tier(tier, exact)
+            self._add_tier(tier, exact, cost)
             self.omissions.extend(_financial_omissions(tier, prizes))
         if report.settlement.paid is not None:
             self.payment.add(payment_probability, report.settlement.paid)
@@ -93,55 +102,51 @@ class _Sample:
                     if tier.forecast.correct in range(10, upper + 1)
                 ),
                 exact,
+                cost,
             )
 
-    def _add_tier(self, tier: TierReport, exact: ExactForecast) -> None:
+    def _add_tier(self, tier: TierReport, exact: ExactForecast, cost: Decimal) -> None:
         accumulator = self.tiers[tier.forecast.correct]
         accumulator.rows_expected += tier.forecast.expected_rows
         accumulator.rows_observed += len(tier.picks)
         accumulator.hit.add(tier.forecast.hit_probability, bool(tier.picks))
-        accumulator.gross.add((tier,), exact)
+        accumulator.gross.add((tier,), exact, cost)
 
 
 class PeriodSystems:
     """Collect aggregate statistics and compact exact forecast inputs for a Period."""
 
-    def __init__(self, minimum: Decimal, count: int, collected: int) -> None:
+    def __init__(
+        self,
+        minimum: Decimal,
+        max_rows: int | None,
+        collected: int,
+        min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
+    ) -> None:
         self.minimum = minimum
-        self.count = count
+        self.max_rows = max_rows
         self.collected = collected
-        self.profit = _Sample()
-        self.greedy = _Sample()
+        self.min_row_difference = min_row_difference
+        self.sample = _Sample()
         self.skipped: list[str] = []
 
     def add(self, draw: Draw, prizes: PrizeComparison) -> None:
-        selection = compare_systems(draw, self.minimum, self.count)
-        if not isinstance(selection, SystemComparison):
-            if isinstance(selection, Selection):
-                reason = (
-                    f"only {selection.qualifying_count} qualifying Rows "
-                    f"(requested {self.count})"
-                )
-            else:
-                reason = "missing sales" if draw.sales is None else "missing Odds"
+        forecast = classify_forecast(
+            forecast_system(draw, self.minimum, self.max_rows, self.min_row_difference)
+        )
+        if forecast == "unavailable":
+            reason = "missing sales" if draw.sales is None else "missing Odds"
             self.skipped.append(f"Draw {draw.draw_number}: {reason}")
             return
-        self._add_comparison(prizes, selection)
-
-    def _add_comparison(
-        self, prizes: PrizeComparison, selection: SystemComparison
-    ) -> None:
-        self.profit.add(
-            settle_system(selection.profit, prizes),
-            selection.profit_probability,
+        if forecast == "no qualifying Rows":
+            self.skipped.append(f"Draw {draw.draw_number}: no qualifying Rows")
+            return
+        self.sample.add(
+            settle_system(forecast, prizes),
+            forecast.payout_probability,
             prizes,
-            selection.profit_exact,
-        )
-        self.greedy.add(
-            settle_system(selection.greedy, prizes),
-            selection.greedy_probability,
-            prizes,
-            selection.greedy_exact,
+            forecast.exact,
+            Decimal(len(forecast.system.rows)),
         )
 
     def format(self, whole_omissions: tuple[str, ...]) -> str:
@@ -154,17 +159,12 @@ class PeriodSystems:
                 "intervals assume independent Draws.",
                 "Sparse outcomes can yield intervals such as [0, 0]. "
                 "Unknown payments are omitted; confirmed zeros are unpaid.",
-                _format_sample(
-                    "Highest-profit System", self.profit, self.collected, self.count
-                ),
-                _format_sample(
-                    "Greedy System", self.greedy, self.collected, self.count
-                ),
+                _format_sample("System", self.sample, self.collected),
             ]
         )
 
 
-def _format_sample(title: str, sample: _Sample, collected: int, count: int) -> str:
+def _format_sample(title: str, sample: _Sample, collected: int) -> str:
     lines = [
         title,
         "Expected Observed",
@@ -188,7 +188,7 @@ def _format_sample(title: str, sample: _Sample, collected: int, count: int) -> s
         *(
             line
             for upper, matched in sample.matched.items()
-            for line in _format_matched(upper, matched, collected, count)
+            for line in _format_matched(upper, matched, collected)
         ),
         *sample.omissions,
     ]
@@ -219,9 +219,7 @@ def _financial_omissions(tier: TierReport, prizes: PrizeComparison) -> list[str]
     ]
 
 
-def _format_matched(
-    upper: int, matched: _Matched, collected: int, count: int
-) -> list[str]:
+def _format_matched(upper: int, matched: _Matched, collected: int) -> list[str]:
     label = f"10–{upper}"
     lines = [
         f"Matched {label}: {matched.draws} included, "
@@ -232,7 +230,7 @@ def _format_matched(
             f"{kind} {label}: gross -, cost -, net -, return -"
             for kind in ("Forecast", "Historical")
         ]
-    cost = Decimal(count * matched.draws)
+    cost = matched.cost
     lines.append(
         format_financials(
             f"Forecast {label}",

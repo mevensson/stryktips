@@ -1,6 +1,5 @@
 """Evaluate and select Rows using result-weighted exact Hamming shells."""
 
-import heapq
 from dataclasses import dataclass, field
 from decimal import Decimal
 from fractions import Fraction
@@ -17,13 +16,19 @@ from stryktips.neighborhood import neighborhood_offsets, neighborhood_results
 from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
 from stryktips.prize_model import tier_pool, tier_prize, uncapped_tier_prize
 from stryktips.row_difference import ranked_system_rows
+from stryktips.selection_settings import (
+    DEFAULT_MAX_ROWS,
+    DEFAULT_MIN_ROW_DIFFERENCE,
+    validate_max_rows,
+    validate_min_row_difference,
+    validate_minimum,
+)
 
 FloatArray = npt.NDArray[np.float64]
 type Picks = tuple[Fraction, ...]
 type MatchForecast = tuple[tuple[Fraction, Fraction], ...]
 
 _QUALIFICATION_TOLERANCE = 1e-12
-_MATCH_COUNT = 13
 
 
 @dataclass(frozen=True)
@@ -41,16 +46,8 @@ class TierForecast(NamedTuple):
 
 
 @dataclass(frozen=True)
-class Selection:
-    rows: tuple[SelectedRow, ...]
-    qualifying_count: int
-    requested: int
-    tier_forecasts: tuple[TierForecast, ...] = ()
-
-
-@dataclass(frozen=True)
-class System:
-    rows: tuple[SelectedRow, ...]
+class System[Row]:
+    rows: tuple[Row, ...]
     qualifying_count: int
 
 
@@ -95,13 +92,11 @@ def display_forecast(
 
 
 @dataclass(frozen=True)
-class SystemComparison:
-    profit: Selection
-    greedy: Selection
-    profit_probability: Fraction
-    greedy_probability: Fraction
-    profit_exact: ExactForecast
-    greedy_exact: ExactForecast
+class SystemForecast:
+    system: System[str]
+    tier_forecasts: tuple[TierForecast, ...]
+    payout_probability: Fraction
+    exact: ExactForecast
 
 
 @dataclass(frozen=True)
@@ -136,112 +131,66 @@ class _ResultWeights:
         )
 
 
-@dataclass(frozen=True)
-class _GreedyInputs:
-    probability: FloatArray
-    masks: list[npt.NDArray[np.bool_]]
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]]
-    forecasts: list[MatchForecast]
-    sales: Decimal
-    weights: _ResultWeights
-
-
-def compare_systems(
-    draw: Draw, minimum: Decimal, count: int
-) -> SystemComparison | Selection | None:
-    """Compare equal-sized Systems using the same qualifying population."""
-    matches = sorted(draw.matches, key=lambda match: match.event_number)
-    if (
-        any(match.outcome_probability is None for match in matches)
-        or draw.sales is None
-    ):
+def forecast_system(
+    draw: Draw,
+    minimum: Decimal,
+    max_rows: int | None = DEFAULT_MAX_ROWS,
+    min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
+) -> SystemForecast | None:
+    """Select and forecast one System using the same ranked population."""
+    prepared = _prepare_system(draw, minimum, max_rows, min_row_difference)
+    if prepared is None:
         return None
-    pricing, public = _prepare_forecast(matches, draw.sales, minimum, count)
-    if len(pricing.candidates.ordered) < count:
-        return Selection((), len(pricing.candidates.ordered), count)
-    return _compare_priced_systems(pricing, public, draw.sales, count)
-
-
-def _compare_priced_systems(
-    pricing: _PricingAndRanking, public: list[Picks], sales: Decimal, count: int
-) -> SystemComparison:
-    masks, bounds = _payout_coverage(pricing, public, sales)
+    pricing, public, rows = prepared
+    assert draw.sales is not None  # noqa: S101
+    if not len(rows):
+        return SystemForecast(
+            System((), len(pricing.candidates.ordered)),
+            (),
+            Fraction(0),
+            ExactForecast((), pricing.forecasts, draw.sales),
+        )
+    masks = _payout_coverage(pricing, public, draw.sales)
     neighborhoods = neighborhood_offsets(len(public), 3)
     weights = _result_weights(pricing.forecasts)
-    greedy, greedy_covered = _greedy_rows(
-        pricing.candidates.ordered,
-        bounds.ravel(),
-        _GreedyInputs(
-            pricing.result_probability.ravel(),
-            masks,
-            neighborhoods,
-            pricing.forecasts,
-            sales,
-            weights,
+    covered, counts = _tier_hits(
+        rows, pricing.result_probability, neighborhoods, len(pricing.tier_values)
+    )
+    return SystemForecast(
+        System(_row_picks(rows, len(public)), len(pricing.candidates.ordered)),
+        _system_tier_forecasts(rows, pricing, (covered, counts), draw.sales, weights),
+        weights.mass(
+            np.flatnonzero(
+                np.logical_or.reduce(
+                    [tier & mask for tier, mask in zip(covered, masks, strict=True)]
+                )
+            )
         ),
-        count,
-    )
-    profit_indices = pricing.candidates.ordered[:count]
-    profit_probability = _system_probability(
-        profit_indices,
-        pricing.result_probability.ravel(),
-        masks,
-        neighborhoods,
-        weights,
-    )
-    greedy_probability = weights.mass(np.flatnonzero(greedy_covered))
-    return SystemComparison(
-        _assemble_system(profit_indices, pricing, sales, neighborhoods, weights),
-        _assemble_system(greedy, pricing, sales, neighborhoods, weights),
-        profit_probability,
-        greedy_probability,
-        ExactForecast(tuple(int(i) for i in profit_indices), pricing.forecasts, sales),
-        ExactForecast(tuple(int(i) for i in greedy), pricing.forecasts, sales),
+        ExactForecast(tuple(int(i) for i in rows), pricing.forecasts, draw.sales),
     )
 
 
 def _payout_coverage(
     pricing: _PricingAndRanking, public: list[Picks], sales: Decimal
-) -> tuple[list[npt.NDArray[np.bool_]], FloatArray]:
+) -> list[npt.NDArray[np.bool_]]:
     masks = []
-    bounds = np.zeros_like(pricing.result_probability)
     for misses in range(min(3, len(public)) + 1):
         prizes = _tier_prizes(pricing.hits[misses], misses, public)
         mask = (prizes > 0) & (tier_pool(13 - misses, sales) >= MINIMUM_PRIZE)
         masks.append(mask.ravel())
-        bounds += _shell(pricing.result_probability * mask, misses)
-    return masks, bounds
-
-
-def _assemble_system(
-    rows: npt.NDArray[np.intp],
-    pricing: _PricingAndRanking,
-    sales: Decimal,
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    weights: _ResultWeights,
-) -> Selection:
-    return Selection(
-        _construct_rows(
-            rows,
-            pricing.values,
-            pricing.forecasts,
-            sales,
-            pricing.candidates.exact_profits,
-        ),
-        len(pricing.candidates.ordered),
-        len(rows),
-        _system_tier_forecasts(rows, pricing, neighborhoods, sales, weights),
-    )
+    return masks
 
 
 def select_system(
     draw: Draw,
     minimum: Decimal,
     *,
-    max_rows: int | None = None,
-    min_row_difference: int = 3,
-) -> System | None:
-    """Scan qualifying Rows in profit order, breaking ties in 1, X, 2 order.
+    max_rows: int | None = DEFAULT_MAX_ROWS,
+    min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
+) -> System[SelectedRow] | None:
+    """Scan qualifying Rows by descending floating-point profit.
+
+    Only equal computed profits use 1, X, 2 order as a tie-breaker.
 
     Minimum must be finite and nonnegative. max_rows must be a positive integer
     or None (the default, meaning no limit). min_row_difference must be an
@@ -252,18 +201,13 @@ def select_system(
     pairwise Row Difference. qualifying_count describes the entire population
     before selection. Return None if sales, Odds, or svenskaFolket are missing.
     """
-    _validate_system_settings(minimum, max_rows, min_row_difference)
-    matches = sorted(draw.matches, key=lambda match: match.event_number)
-    if draw.sales is None or any(
-        match.outcome_probability is None or match.svenska_folket is None
-        for match in matches
-    ):
+    prepared = _prepare_system(draw, minimum, max_rows, min_row_difference)
+    if prepared is None:
         return None
-    pricing, _ = _prepare_forecast(matches, draw.sales, minimum, None)
+    pricing, _, indices = prepared
+    assert draw.sales is not None  # noqa: S101
     rows = _construct_rows(
-        ranked_system_rows(
-            pricing.candidates.ordered, len(matches), max_rows, min_row_difference
-        ),
+        indices,
         pricing.values,
         pricing.forecasts,
         draw.sales,
@@ -272,56 +216,35 @@ def select_system(
     return System(rows, len(pricing.candidates.ordered))
 
 
-def _validate_system_settings(
-    minimum: Decimal, max_rows: int | None, min_row_difference: int
-) -> None:
-    if not minimum.is_finite() or minimum < 0:
-        raise ValueError("minimum must be finite and nonnegative")
-    if max_rows is not None and (not isinstance(max_rows, int) or max_rows < 1):
-        raise ValueError("max_rows must be a positive integer")
-    if not isinstance(min_row_difference, int) or not (
-        1 <= min_row_difference <= _MATCH_COUNT
-    ):
-        raise ValueError("min_row_difference must be an integer between 1 and 13")
-
-
-def select_rows(draw: Draw, minimum: Decimal, count: int) -> Selection | None:
-    """Rank in 1, X, 2 order; missing Odds prevent selection."""
+def _prepare_system(
+    draw: Draw, minimum: Decimal, max_rows: int | None, min_row_difference: int
+) -> tuple[_PricingAndRanking, list[Picks], npt.NDArray[np.intp]] | None:
+    validate_minimum(minimum)
+    validate_max_rows(max_rows)
+    validate_min_row_difference(min_row_difference)
     matches = sorted(draw.matches, key=lambda match: match.event_number)
-    if any(match.outcome_probability is None for match in matches):
+    if draw.sales is None or any(
+        match.outcome_probability is None or match.svenska_folket is None
+        for match in matches
+    ):
         return None
-    if draw.sales is None:
-        _selection_inputs(matches)
-        return None
-    pricing, _ = _prepare_forecast(matches, draw.sales, minimum, count)
-    if len(pricing.candidates.ordered) < count:
-        return Selection((), len(pricing.candidates.ordered), count)
-    return Selection(
-        _construct_rows(
-            pricing.candidates.ordered[:count],
-            pricing.values,
-            pricing.forecasts,
-            draw.sales,
-            pricing.candidates.exact_profits,
-        ),
-        len(pricing.candidates.ordered),
-        count,
+    pricing, public = _prepare_forecast(matches, draw.sales, minimum)
+    indices = ranked_system_rows(
+        pricing.candidates.ordered, len(matches), max_rows, min_row_difference
     )
+    return pricing, public, indices
 
 
 def _prepare_forecast(
     matches: list[Match],
     sales: Decimal,
     minimum: Decimal,
-    count: int | None,
 ) -> tuple[_PricingAndRanking, list[Picks]]:
-    # A None count ranks the full population; otherwise only the requested
-    # prefix needs exact tie resolution.
     public, probabilities = _selection_inputs(matches)
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values, tier_values = _price_tiers(result_probability, hits, public, sales)
     forecasts = _zip_forecasts(public, probabilities)
-    ordered = _rank_exact_rows(values[0] - 1, minimum, forecasts, count, sales)
+    ordered = _rank_rows(values[0] - 1, minimum, forecasts, sales)
     return (
         _PricingAndRanking(
             result_probability, hits, values, tier_values, forecasts, ordered
@@ -333,13 +256,12 @@ def _prepare_forecast(
 def _system_tier_forecasts(
     rows: npt.NDArray[np.intp],
     pricing: _PricingAndRanking,
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
+    hits: tuple[list[npt.NDArray[np.bool_]], list[float]],
     sales: Decimal,
     weights: _ResultWeights,
 ) -> tuple[TierForecast, ...]:
-    probability = pricing.result_probability
     tier_values = pricing.tier_values
-    covered, counts = _tier_hits(rows, probability, neighborhoods, len(tier_values))
+    covered, counts = hits
     forecasts: list[TierForecast] = []
     for tier in range(10, 14):
         misses = 13 - tier
@@ -431,138 +353,19 @@ def _tier_hits(
     return covered, counts
 
 
-def _paying_results(
-    index: int,
-    masks: list[npt.NDArray[np.bool_]],
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    n: int,
-) -> npt.NDArray[np.intp]:
-    distances = neighborhoods[1]
-    indices = neighborhood_results(index, neighborhoods[0], n)
-    paying = np.zeros(len(indices), dtype=bool)
-    for distance, mask in enumerate(masks):
-        positions = distances == distance
-        paying[positions] = mask[indices[positions]]
-    return indices[paying]
-
-
-def _system_probability(
-    indices: npt.NDArray[np.intp],
-    probability: FloatArray,
-    masks: list[npt.NDArray[np.bool_]],
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    weights: _ResultWeights,
-) -> Fraction:
-    covered = np.zeros(len(probability), dtype=bool)
-    for index in indices:
-        covered[
-            _paying_results(int(index), masks, neighborhoods, neighborhoods[0].shape[1])
-        ] = True
-    return weights.mass(np.flatnonzero(covered))
-
-
-def _greedy_rows(
-    ordered: npt.NDArray[np.intp],
-    bounds: FloatArray,
-    inputs: _GreedyInputs,
-    count: int,
-) -> tuple[npt.NDArray[np.intp], npt.NDArray[np.bool_]]:
-    heap = [(-float(bounds[i]), int(i), -1) for i in ordered]
-    heapq.heapify(heap)
-    covered = np.zeros(len(inputs.probability), dtype=bool)
-    selected = []
-    for round_number in range(count):
-        winner = _next_greedy_row(heap, round_number, covered, inputs)
-        selected.append(winner)
-        covered[
-            _paying_results(
-                winner, inputs.masks, inputs.neighborhoods, len(inputs.forecasts)
-            )
-        ] = True
-    return np.asarray(selected, dtype=np.intp), covered
-
-
-def _next_greedy_row(
-    heap: list[tuple[float, int, int]],
-    round_number: int,
-    covered: npt.NDArray[np.bool_],
-    inputs: _GreedyInputs,
-) -> int:
-    contenders = _greedy_contenders(heap, round_number, covered, inputs)
-    # Close floating-point gains require exact arithmetic before tie breaks.
-    if len(contenders) == 1:
-        winner = contenders[0][1]
-    else:
-        winner = max(
-            (index for _, index in contenders),
-            key=lambda i: (
-                _exact_gain(
-                    i, covered, inputs.masks, inputs.neighborhoods, inputs.weights
-                ),
-                _exact_profit(i, inputs.forecasts, inputs.sales),
-                -i,
-            ),
-        )
-    for gain, index in contenders:
-        if index != winner:
-            heapq.heappush(heap, (-gain, index, round_number))
-    return winner
-
-
-def _greedy_contenders(  # noqa: PLR0915
-    heap: list[tuple[float, int, int]],
-    round_number: int,
-    covered: npt.NDArray[np.bool_],
-    inputs: _GreedyInputs,
-) -> list[tuple[float, int]]:
-    contenders = []
-    best = -1.0
-    while heap:
-        negative, index, stamp = heapq.heappop(heap)
-        bound = -negative
-        if (
-            best >= 0
-            and bound < best
-            and not np.isclose(bound, best, rtol=1e-12, atol=1e-18)
-        ):
-            heapq.heappush(heap, (negative, index, stamp))
-            break
-        if stamp != round_number:
-            results = _paying_results(
-                index, inputs.masks, inputs.neighborhoods, len(inputs.forecasts)
-            )
-            gain = float(np.sum(inputs.probability[results[~covered[results]]]))
-            heapq.heappush(heap, (-gain, index, round_number))
-            continue
-        best = max(best, bound)
-        contenders.append((bound, index))
-    return contenders
-
-
-def _exact_gain(
-    index: int,
-    covered: npt.NDArray[np.bool_],
-    masks: list[npt.NDArray[np.bool_]],
-    neighborhoods: tuple[npt.NDArray[np.intp], npt.NDArray[np.intp]],
-    weights: _ResultWeights,
-) -> Fraction:
-    results = _paying_results(index, masks, neighborhoods, neighborhoods[0].shape[1])
-    return weights.mass(results[~covered[results]])
-
-
 def _selection_inputs(matches: list[Match]) -> tuple[list[Picks], list[Picks]]:
     public = []
     probabilities: list[Picks] = []
     for match in matches:
         shares = match.svenska_folket
-        if shares is None or match.outcome_probability is None:
-            raise ValueError(
-                "System selection requires public shares and probabilities"
-            )
+        # _prepare_system rejects missing inputs before calling this helper.
+        assert shares is not None  # noqa: S101  # pragma: no branch
+        probability = match.outcome_probability
+        assert probability is not None  # noqa: S101  # pragma: no branch
         public.append(
             tuple(Fraction(v) / 100 for v in (shares.one, shares.x, shares.two))
         )
-        probabilities.append(match.outcome_probability.exact)
+        probabilities.append(probability.exact)
     return public, probabilities
 
 
@@ -663,21 +466,15 @@ def _shell(values: FloatArray, distance: int) -> FloatArray:
     return shells[distance]
 
 
-def _rank_exact_rows(
+def _rank_rows(
     profit: FloatArray,
     minimum: Decimal,
     forecasts: list[MatchForecast],
-    count: int | None,
     sales: Decimal,
 ) -> _RankedCandidates:
     eligible, exact_profits = _qualify_rows(profit, minimum, forecasts, sales)
     ordered = np.flatnonzero(eligible)
-    if count is not None and len(ordered) < count:
-        return _RankedCandidates(ordered, exact_profits)
     ordered = ordered[np.argsort(-profit[ordered], kind="stable")]
-    _resolve_close_ranks(
-        ordered, profit, forecasts, len(ordered) if count is None else count, sales
-    )
     return _RankedCandidates(ordered, exact_profits)
 
 
@@ -698,7 +495,6 @@ def _qualify_rows(
     for index in np.flatnonzero(close):
         exact = _exact_profit(int(index), forecasts, sales)
         eligible[index] = exact > 0 and exact >= minimum
-        profit[index] = float(exact)
         if eligible[index]:
             exact_profits[int(index)] = exact
     return eligible, exact_profits
@@ -711,56 +507,6 @@ def _zip_forecasts(
         tuple(zip(s, p, strict=True))
         for s, p in zip(public, probabilities, strict=True)
     ]
-
-
-def _resolve_close_ranks(
-    ordered: npt.NDArray[np.intp],
-    profit: FloatArray,
-    forecasts: list[MatchForecast],
-    count: int,
-    sales: Decimal,
-) -> None:
-    values = profit[ordered]
-    adjacent = np.isclose(values[:-1], values[1:], rtol=1e-12, atol=1e-12)
-    boundaries = np.flatnonzero(~adjacent) + 1
-    starts = np.concatenate(([0], boundaries))
-    ends = np.concatenate((boundaries, [len(ordered)]))
-    for start, end in zip(starts, ends, strict=True):
-        if start >= count:
-            break
-        if end - start > 1 and np.isfinite(values[start]):
-            ordered[start:end] = _exact_order(ordered[start:end], forecasts, sales)
-
-
-def _exact_order(
-    indices: npt.NDArray[np.intp], forecasts: list[MatchForecast], sales: Decimal
-) -> npt.NDArray[np.intp]:
-    match_codes = _match_codes(forecasts)
-    digits = np.array(np.unravel_index(indices, (3,) * len(forecasts))).T
-    signatures = np.sort(match_codes[np.arange(len(forecasts)), digits], axis=1)
-    _, representatives, groups = np.unique(
-        signatures, axis=0, return_index=True, return_inverse=True
-    )
-    exact = [_exact_profit(int(indices[i]), forecasts, sales) for i in representatives]
-    positions = sorted(
-        range(len(indices)), key=lambda i: (-exact[groups[i]], int(indices[i]))
-    )
-    return indices[positions]
-
-
-def _match_codes(forecasts: list[MatchForecast]) -> npt.NDArray[np.intp]:
-    # Equivalent chosen picks and alternatives receive the same code.
-    codes: dict[MatchForecast, int] = {}
-    match_codes = []
-    for pairs in forecasts:
-        row = []
-        for pick in range(3):
-            signature = (pairs[pick], *sorted(pairs[i] for i in range(3) if i != pick))
-            if signature not in codes:
-                codes[signature] = len(codes)
-            row.append(codes[signature])
-        match_codes.append(row)
-    return np.asarray(match_codes, dtype=np.intp)
 
 
 def _exact_profit(
@@ -836,11 +582,7 @@ def _construct_rows(
     gross, full = contributions
     profit = gross - 1
     rows = []
-    for index in ordered:
-        picks = "".join(
-            "1X2"[int(digit)]
-            for digit in np.unravel_index(int(index), (3,) * len(forecasts))
-        )
+    for index, picks in zip(ordered, _row_picks(ordered, len(forecasts)), strict=True):
         rows.append(
             SelectedRow(
                 picks,
@@ -853,6 +595,16 @@ def _construct_rows(
             )
         )
     return tuple(rows)
+
+
+def _row_picks(rows: npt.NDArray[np.intp], match_count: int) -> tuple[str, ...]:
+    return tuple(
+        "".join(
+            "1X2"[int(digit)]
+            for digit in np.unravel_index(int(row), (3,) * match_count)
+        )
+        for row in rows
+    )
 
 
 def _display_profit(

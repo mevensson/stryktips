@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from stryktips.models import Odds, SvenskaFolket
-from stryktips.system_selection import select_rows
+from stryktips.system_selection import select_system
 from tests.builders import make_draw, make_match
 
 
@@ -39,7 +39,7 @@ def test_draw_4979_caps_both_profit_and_the_13_correct_contribution():
         make_draw(draw_number=4979, matches=matches), sales=Decimal(18480906)
     )
 
-    selection = select_rows(draw, Decimal(0), 5000)
+    selection = select_system(draw, Decimal(0), max_rows=5000, min_row_difference=1)
 
     assert selection is not None
     row = next(row for row in selection.rows if row.picks == "22X1221222221")

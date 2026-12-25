@@ -4,44 +4,19 @@ from decimal import Decimal
 from fractions import Fraction
 
 from stryktips.system_financials import FinancialFigures
-from stryktips.system_report import SystemComparisonReport, SystemReport, TierReport
-from stryktips.system_selection import Selection
+from stryktips.system_report import SystemReport, TierReport
 
 
-def format_system_comparison(
-    report: SystemComparisonReport | Selection | None,
-) -> str:
-    if not isinstance(report, SystemComparisonReport):
-        return format_selection(report)
-    comparison = report.comparison
-    return "\n".join(
-        [
-            "Highest-profit System",
-            format_selection(comparison.profit),
-            f"System Payout Probability: {comparison.profit_probability:.2%}",
-            _format_report(report.profit),
-            "Greedy System (no guarantee of a global optimum)",
-            format_selection(comparison.greedy),
-            f"System Payout Probability: {comparison.greedy_probability:.2%}",
-            _format_report(report.greedy),
-        ]
-    )
-
-
-def format_selection(selection: Selection | None) -> str:
-    """Render selection without changing its requested size or threshold."""
-    if selection is None:
+def format_system_forecast(report: SystemReport | None) -> str:
+    if report is None:
         return "System unavailable: missing usable Odds or sales."
-    if selection.qualifying_count < selection.requested:
-        return (
-            f"System unavailable: {selection.qualifying_count} qualifying Rows; "
-            f"{selection.requested} requested."
+    return "\n".join(
+        (
+            "System",
+            f"System Payout Probability: {report.payout_probability:.2%}",
+            _format_report(report),
         )
-    lines = ["Selected Rows: expected profit from 10–12 (kr), RowValuation (kr)"]
-    for number, row in enumerate(selection.rows, 1):
-        valuation = "N/A" if row.valuation is None else f"{row.valuation:.2f}"
-        lines.append(f"Row {number}: {row.picks} {row.profit:.2f} {valuation}")
-    return "\n".join(lines)
+    )
 
 
 def _format_report(report: SystemReport) -> str:
@@ -56,11 +31,6 @@ def _format_report(report: SystemReport) -> str:
     rows = [_tier_row(tier) for tier in report.tiers]
     widths = [max(len(value) for value in column) for column in zip(headers, *rows)]
     lines = [_format_row(headers, widths), *(_format_row(row, widths) for row in rows)]
-    lines.extend(
-        f"{tier.forecast.correct} correct: {' '.join(tier.picks)}"
-        for tier in report.tiers
-        if tier.picks
-    )
     paid = report.settlement.paid
     lines.append(f"Any payment: {'N/A' if paid is None else 'yes' if paid else 'no'}")
     financials = report.financials

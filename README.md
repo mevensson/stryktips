@@ -72,39 +72,42 @@ Choose exactly one draw selector.
 ### `check-system`
 
 ```bash
-python stryktips.py check-system --draw 4900 --min-profit 0.50 --rows 100
+python stryktips.py check-system --draw 4900 --min-profit 0.50 --max-rows 100
+python stryktips.py check-system --draw 4900 --min-profit 0.50
 ```
 
 Choose one `fetch` selector for a detailed replay or use the `check-odds`
-bounds for a [period comparison](#comparing-prizes-across-a-period).
+bounds for a [period replay](#comparing-systems-across-a-period).
 Both forms require `--min-profit` (a finite, nonnegative decimal amount in
-kr per row) and `--rows` (a positive integer). You cannot mix the two forms
-or use `--sigma`.
+kr per row). You cannot mix the two forms or use `--sigma`.
 
-The example requests 100 distinct rows with at least 0.50 kr expected profit
-each from exactly 10, 11 and 12 correct. That requires 1.50 kr expected gross
+**Migration:** Replace `--rows 100` with `--max-rows 100` for a limit of
+100 rows per draw. The old option is rejected. Omit the limit for an
+unlimited replay without confirmation, as in the second example.
+Use `--min-row-difference 1` to take rows in pure profit order.
+
+The examples require at least 0.50 kr expected profit per row from
+exactly 10, 11 and 12 correct. That requires 1.50 kr expected gross
 winnings after allowing for the 1 kr stake. Profit must be positive even when
-`--min-profit 0` is used. The command builds two systems from the same
-qualifying rows, each costing 100 kr in this example:
+`--min-profit 0` is used. The command builds one system per draw, scanning
+qualifying rows by decreasing floating-point profit from 10–12 before
+display rounding. Only equal computed profits use match order with `1`
+before `X` before `2`. The first qualifying row is always selected.
+Each later row must differ from every selected row in at least
+`--min-row-difference` matches (integer 1–13, default 3).
 
-- **Highest-profit System** takes the rows with the highest expected profit
-  from 10–12 correct.
-- **Greedy System** starts empty. Each step adds the unused qualifying row
-  that increases the chance of any payment from 10–13 correct the most.
-  Equal increases favor higher expected profit from 10–12. Greedy selection
-  has no guarantee of a global optimum.
+Selection stops at `--max-rows` (a positive integer) or when candidates
+run out. A system with 37 rows under a limit of 100 costs 37 kr. With no
+qualifying rows the report explains the skip. That draw counts as neither
+a miss nor a loss and remains eligible for independent prize comparison.
 
-Both strategies break remaining ties in match order with `1` before `X`
-before `2`. **System Payout Probability** counts each possible result once
+**System Payout Probability** counts each possible result once
 if at least one row pays, even if several rows pay or the payout falls short
 of the stake. Unpaid hits add nothing. For example, if two rows each pay
 on 4% of results by probability and overlap on 1%, the system pays with
 probability 7%.
 
-**RowValuation** shows expected gross winnings including 13 correct. A
-13-correct prize can affect greedy selection but never qualification or
-profit ranking. Both amounts are displayed to two decimal places. Selection
-uses the amounts before display rounding.
+Prizes for 13 correct affect the full forecast but never qualification or ranking.
 
 For each possible result, the forecast multiplies the 13 outcome probabilities
 derived from archived `startOdds`. It estimates each prize from `svenskaFolket`
@@ -115,28 +118,25 @@ and we cannot verify when the archived odds and public shares were available.
 The actual scores and published prizes feed the separate historical comparison.
 
 The command explains why it cannot build a system if odds or public shares
-are missing, a match was unplayed or decided by lottery, or too few rows
-qualify. It keeps both the requested size and the profit threshold fixed.
+are missing or a match was unplayed or decided by lottery.
 
 Capping payments for 10–12 correct can change rank or prevent qualification.
-A cap affecting only 13 correct can reduce RowValuation and, if it prevents
-payment, change System Payout Probability.
+A cap affecting only 13 correct can reduce expected gross winnings and,
+if it prevents payment, change System Payout Probability.
 Missing sales prevent selection and leave estimates unavailable; known zero
 sales mean empty pools. A zero public hit fraction makes that payment
 unknown. If it affects 10–12 correct, the row cannot qualify. If it affects
-only 13 correct, the row can qualify and its RowValuation reads `N/A`.
-Greedy selection counts only known positive payments. When a selected
+only 13 correct, the row can qualify. When a selected
 row has an unpriceable prize, read System Payout Probability as a lower
 bound: the unknown prize might also pay.
 
 #### Reading the replay
 
-For each system, compare the forecast with what happened at exactly 10,
+Compare the forecast with what happened at exactly 10,
 11, 12 and 13 correct. **Hit probability** counts a possible result once
 per tier if any row hits it, even when the prize is zero. **Expected Rows**
 counts every hit, weighted by the result's probability. Several rows can
 hit the same tier, and one result can produce hits in several tiers.
-The report lists all 13 picks of each matching row under its tier.
 
 **Any payment** means at least one row paid money. To see whether that
 covered the stake, check **net profit** (gross winnings minus cost).
@@ -144,9 +144,8 @@ covered the stake, check **net profit** (gross winnings minus cost).
 Both the forecast and historical summaries charge 1 kr per row. The 10–12
 summary excludes winnings for 13 correct and still charges the full cost.
 
-For example, on Draw 4900 above, two greedy rows had 10 correct. At 136 kr
-per row, that gives 272 kr gross, 172 kr net and a 172% return on cost.
-The highest-profit system had no hits and lost its 100 kr stake.
+On Draw 4900 the first example selects 100 rows and the unlimited replay
+selects 325. Neither system hits a prize tier, so each loses its full stake.
 
 Historical winnings use the published amount per row unchanged. Adding a
 hypothetical winner could have changed the split. A hit with a missing
@@ -159,23 +158,20 @@ even if another hit has an unknown prize.
 #### Comparing systems across a period
 
 ```bash
-python stryktips.py check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --rows 100
+python stryktips.py check-system --start-draw 4900 --end-draw 4900 --min-profit 0.50 --max-rows 100
 ```
 
 Choose one start and optionally one end using the inclusive draw, date or
 indexed week bounds described under `check-odds`. Without an end, the period
 runs through the latest draw dated on or before today.
 
-For each eligible draw, both strategies use the requested row count and
-profit threshold. The report lists skipped draws and explains why selection
+The report lists skipped draws and explains why selection
 or replay failed. Read the expected and observed counts in two ways:
 
 - **Rows:** Count every row with exactly 10, 11, 12 or 13 correct, then
   sum the four tiers. A hit counts even if it pays nothing.
 - **Draws:** Count each tier at most once per draw. Several tiers can hit
-  together. Count any payment once across all tiers. In the example above,
-  the greedy system has two rows with 10 correct, one draw hitting that tier
-  and one paying draw. The highest-profit system has no hits.
+  together. Count any payment once across all tiers.
 
 Each expected draw count sums the individual system probabilities for
 draws with a known outcome for that event. An unknown payment drops that
@@ -194,20 +190,17 @@ provides little evidence about the accuracy of such forecasts.
 
 #### Comparing winnings across a period
 
-For each strategy, **Gross** compares expected and historical winnings in
-kr for each exact tier. Each winning row earns the published amount. In
-Draw 4900 the two greedy hits earn 2 × 136 = 272 kr. The highest-profit
-system earns zero. Both systems cost 100 kr.
+**Gross** compares expected and historical winnings in kr for each exact
+tier. Each winning row earns the published amount.
 
 **Matched 10–13** includes all prizes. **Matched 10–12** leaves out the
 top prize. Each comparison includes a draw only when both the forecast
 and historical winnings are known for every tier it covers. It charges
 the full stake for each included draw. Return on cost is total net profit
-divided by total cost. For the greedy system above, both comparisons give
-172 kr net and a 172% historical return.
+divided by total cost.
 
 Check the included and omitted draw counts before comparing totals. Dashes
-mean no draws qualified for that comparison. Each strategy lists the
+mean no draws qualified for that comparison. The report lists the
 affected draws, tiers and reasons. For example, if a row hits 13 correct
 but there are no published winners, the report omits that draw from the
 13-correct and 10–13 figures. Its stake and forecast can still contribute
@@ -222,7 +215,7 @@ per row. Both means use the same draws: each actual result with two known
 amounts counts once, regardless of how many rows won. The report rounds
 the means to whole kronor after averaging. For example, the
 single draw above gives 110 kr estimated and 136 kr published for 10 correct.
-The comparison requires no odds or system wins. Changing either selection
+The comparison requires no odds or system wins. Changing any selection
 parameter leaves the sample unchanged.
 
 A confirmed zero counts in the mean. Missing amounts and prizes with no
@@ -569,7 +562,9 @@ The selector uses the same [prize model](#prize-sharing) as `check-system`.
 It ignores results and published prizes. Expected profit from 10–12 must
 be positive and at least the minimum before rounding. Exactly 0.50 kr
 qualifies in this example. Rows are considered once, highest profit first,
-breaking ties in match order with `1` before `X` before `2`.
+using a stable floating-point sort. When computed profits are equal, match
+order breaks the tie with `1` before `X` before `2`. Near the qualification
+cutoff, the selector checks profit exactly without changing the sort order.
 
 The first qualifying row is accepted. Each later row must differ from
 **every** selected row in at least `min_row_difference` matches (1–13,
@@ -585,8 +580,7 @@ Missing odds, public shares or sales return `None`. When the inputs are
 available but no row qualifies, the returned system has an empty `rows`
 tuple and `qualifying_count` is zero.
 
-This rule is available through Python. Both `check-system` modes still
-compare two systems of exactly `--rows` rows.
+Both `check-system` modes use the same selection rule.
 
 ## Development
 
