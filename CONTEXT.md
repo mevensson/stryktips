@@ -22,6 +22,11 @@ and sums expected and actual hitting Rows for each exact PrizeTier and for
 10–12 and 10–13. Each System has equal weight in the probability average.
 Rows count as hits even without a payment.
 
+The report summarizes Expected Profit from 10–12 across the **Correct Row
+Sample** with a minimum, arithmetic mean, maximum and count qualifying before
+selection. Row Difference, the maximum System size and published prizes do not
+affect these figures.
+
 The report uses one **Financial Sample** for forecast and historical gross
 winnings across every exact PrizeTier and both total lines, 10–12 and 10–13.
 Forecast profit and actual profit each deduct the full matched stake from
@@ -67,6 +72,12 @@ _Avoid_: Rad, ticket, coupon
 
 **Correct Row**:
 The Row matching all 13 results of a Draw, whether or not anyone played it.
+
+**Correct Row Sample**:
+One Expected Profit from 10–12 estimate per Draw with a Correct Row and a
+computable estimate. It includes negative estimates and Draws without a
+System or published winners. Each estimate is checked against the
+Qualifying Row rule before rounding.
 
 **System**:
 A set of distinct Rows for the same Draw.

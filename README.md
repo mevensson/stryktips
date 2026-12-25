@@ -142,8 +142,8 @@ rounded to one decimal after aggregation. On Draw 4900 the first example
 selects 100 rows and the unlimited replay selects 325. Neither system
 hits a prize tier, so each loses its full stake.
 
-For example, the 100-row replay shows the settings, hit statistics, and
-financial comparison together:
+For example, the 100-row replay shows the settings, Correct Row statistics,
+hit statistics, and financial comparison together:
 
 ```text
 Draw 4900
@@ -153,6 +153,8 @@ Maximum Rows: 100
 Systems: 1 / 1 Draws
 Skipped Draws: 0
 Selected Rows: 100; total stake: 100 kr
+Correct Row Expected Profit from 10–12 (kr): min -0.53; mean -0.53; max -0.53
+Correct Rows qualifying: 0 / 1
 Financial Systems: 1 / 1; matched stake: 100 kr
 Correct Hit % Expected Rows Actual Rows Forecast Historical Forecast profit Actual profit
 10 2.2% 0.0 0 37 0 - -
@@ -174,6 +176,19 @@ indexed week bounds described under `check-odds`. Without an end, the period
 runs through the latest draw dated on or before today.
 
 A network failure other than a missing draw stops the report.
+
+#### Checking the Correct Row
+
+The Correct Row matches the Draw's 13 settled results. Each Draw with a
+computable Correct Row Expected Profit from 10–12 contributes one estimate,
+including negative estimates and Draws with no Qualifying Rows or no published
+winners. The report displays the minimum, arithmetic mean and maximum in kr
+to two decimals after aggregation. An empty sample shows dashes and `0 / 0`.
+
+The qualification count uses the unrounded estimate: it must be strictly
+positive and at least `--min-profit`. The denominator is the number of
+estimates, independent of the number of replayed Systems or the financial
+sample. `--max-rows` and `--min-row-difference` affect selection only.
 
 #### Comparing winnings
 
