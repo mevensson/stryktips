@@ -3,10 +3,32 @@
 from dataclasses import replace
 from decimal import Decimal
 
+import pytest
+
 from stryktips.models import Odds, PublishedPrize, SvenskaFolket
 from stryktips.period_systems import PeriodSystems
 from stryktips.prize_comparison import PrizeComparison, TierComparison
 from tests.builders import make_draw, make_match
+from tests.unit.report_table import report_table
+
+
+@pytest.mark.parametrize("label", ["10", "11", "12", "13", "10–11", "10–12", "10–13"])
+def test_report_table_rejects_malformed_tier_rows(label):
+    with pytest.raises(AssertionError, match="Malformed tier row"):
+        report_table(f"{label}  too few columns")
+
+
+def test_report_table_rejects_duplicate_tier_rows():
+    row = "10  a  b  c  d  e  f  g"
+
+    with pytest.raises(AssertionError, match="Duplicate tier row"):
+        report_table(f"{row}\n{row}")
+
+
+def test_report_table_preserves_tier_order():
+    report = "13  a  b  c  d  e  f  g\n10  a  b  c  d  e  f  g"
+
+    assert list(report_table(report)) == ["13", "10"]
 
 
 def test_unknown_top_tier_forecast_excludes_the_system_from_all_financial_columns():
@@ -21,22 +43,20 @@ def test_unknown_top_tier_forecast_excludes_the_system_from_all_financial_column
     systems = PeriodSystems(Decimal(0), 2, 1, min_row_difference=1)
 
     systems.add(draw, PrizeComparison(4900, "1", tiers))
-    lines = systems.format("Period 4900–4901").splitlines()
+    report = systems.format("Period 4900–4901")
 
     financial_details = [
-        line for line in lines if line.startswith(("Financial Systems: ", "Draw 4900:"))
+        line
+        for line in report.splitlines()
+        if line.startswith(("Finances", "Draw 4900:"))
     ]
-    financial_columns = [
-        line.split()[-4:]
-        for line in lines
-        if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
-    ]
+    financial_columns = [row[-4:] for row in report_table(report).values()]
     assert (financial_details, financial_columns) == (
         [
-            "Financial Systems: 0 / 1; matched stake: 0 kr",
+            "Finances   0 of 1 Systems  |  Stake 0 kr  |  0 estimated prizes",
             "Draw 4900: 13 correct (unknown forecast)",
         ],
-        [["-", "-", "-", "-"]] * 6,
+        [["-", "-", "-", "-"]] * 7,
     )
 
 
@@ -79,15 +99,14 @@ def test_matched_stake_charges_only_the_actual_sizes_of_included_systems():
 
     systems.add(unknown, PrizeComparison(4900, "1", tiers))
     systems.add(known, PrizeComparison(4901, "11", tiers))
-    lines = systems.format("Period 4900–4901").splitlines()
+    report = systems.format("Period 4900–4901")
 
-    actual_profits = [
-        line.split()[-1] for line in lines if line.startswith(("10–12 ", "10–13 "))
-    ]
+    table = report_table(report)
     assert (
-        "Financial Systems: 1 / 2; matched stake: 1 kr" in lines,
-        actual_profits,
+        "Finances   1 of 2 Systems  |  Stake 1 kr  |  0 estimated prizes"
+        in report.splitlines(),
+        [table[label][-1] for label in ("10–12", "10–13")],
     ) == (
         True,
-        ["-1", "-1"],
+        ["-1 kr", "-1 kr"],
     )

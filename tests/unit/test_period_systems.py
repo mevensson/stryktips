@@ -10,12 +10,14 @@ from stryktips.models import (
     DrawResult,
     MatchOutcome,
     Odds,
+    OutcomeProbability,
     PublishedPrize,
     SvenskaFolket,
 )
 from stryktips.period_systems import CorrectRowObservation, PeriodSystems, replay_draw
 from stryktips.prize_comparison import PrizeComparison, TierComparison, resolved_prizes
 from tests.builders import make_draw, make_match
+from tests.unit.report_table import report_table
 
 
 def test_replay_forecast_and_selected_picks_ignore_lottery_pick_and_prize():  # noqa: PLR0915
@@ -86,19 +88,38 @@ def test_replay_observes_nonqualifying_correct_row_when_system_abstains():
     )
 
 
-def test_report_includes_required_heading_and_system_summary():
-    systems = PeriodSystems(Decimal(0), 1, 0)
+def test_empty_report_uses_compact_layout():
+    systems = PeriodSystems(Decimal("1200.50"), 10_000, 0)
 
     report = systems.format("Period 1–2")
 
-    assert report.splitlines()[:7] == [
-        "Period 1–2",
-        "Minimum profit: 0 kr",
-        "Minimum Row Difference: 3",
-        "Maximum Rows: 1",
-        "Systems: 0 / 0 Draws",
-        "Skipped Draws: 0",
-        "Selected Rows: 0; total stake: 0 kr",
+    assert report.splitlines() == [
+        "Period 1–2  |  Min profit 1 200.50 kr  |  Min Row Difference 3"
+        "  |  Max Rows 10 000",
+        "",
+        "Systems    0 of 0 Draws  |  0 Rows  |  Stake 0 kr",
+        "Skipped    0 Draws",
+        "Finances   0 of 0 Systems  |  Stake 0 kr  |  0 estimated prizes",
+        "",
+        "Correct Row profit (10–12)   Min -   Mean -   Max -   Qualified 0/0",
+        "",
+        "Correct   Hit %   Expected Rows   Actual Rows   Forecast   Historical"
+        "   Forecast profit   Actual profit",
+        "     10       -               -             -          -            -"
+        "                 -               -",
+        "     11       -               -             -          -            -"
+        "                 -               -",
+        "     12       -               -             -          -            -"
+        "                 -               -",
+        "     13       -               -             -          -            -"
+        "                 -               -",
+        "-" * 103,
+        "  10–11       -               -             -          -            -"
+        "                 -               -",
+        "  10–12       -               -             -          -            -"
+        "                 -               -",
+        "  10–13       -               -             -          -            -"
+        "                 -               -",
     ]
 
 
@@ -128,14 +149,42 @@ def test_period_forecast_rounds_to_whole_kr_after_aggregation(
 
     for draw in draws:
         systems.add(draw, PrizeComparison(draw.draw_number, "1", tiers))
-    lines = systems.format("Period 1–2").splitlines()
+    table = report_table(systems.format("Period 1–2"))
 
     # The home result contributes the capped 12-correct prize at probability .1;
     # the away result's prize is below the payout floor.
     # This gives an aggregate of 3.315 kr or exactly 19.5 kr before stake.
-    assert [
-        line.split()[-4:] for line in lines if line.startswith(("12 ", "10–12 "))
-    ] == [
-        [tier_gross, "0", "-", "-"],
-        total,
+    assert [table[label][-4:] for label in ("12", "10–12")] == [
+        [f"{tier_gross} kr", "0 kr", "-", "-"],
+        [f"{value} kr" for value in total],
     ]
+
+
+def test_10_through_11_forecast_rechecks_whole_kr_rounding_boundary():
+    matches = [
+        make_match(
+            event_number=number,
+            outcome_probability=OutcomeProbability(
+                Decimal(".5"), Decimal(".5"), Decimal(0)
+            ),
+            svenska_folket=SvenskaFolket(
+                Decimal("99.9"), Decimal(".05"), Decimal(".05")
+            ),
+        )
+        for number in (1, 2)
+    ]
+    systems = PeriodSystems(Decimal(0), 1, 2)
+    draws = [
+        replace(make_draw(draw_number=number, matches=matches), sales=Decimal(sales))
+        for number, sales in enumerate((400, 600), start=1)
+    ]
+
+    for draw in draws:
+        systems.add(draw, PrizeComparison(draw.draw_number, "11", ()))
+    report = systems.format("Period 1–2")
+
+    # Each System hits 11 on one result with probability 1/4. The capped
+    # prizes produce 7.8 + 11.7 kr exactly. The binary approximations put
+    # both gross and net just below the half-kr rounding boundary.
+    total = report_table(report)["10–11"]
+    assert total[-4:] == ["20 kr", "0 kr", "+18 kr", "-2 kr"]

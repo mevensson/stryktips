@@ -15,6 +15,7 @@ from stryktips.models import (
 )
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
+from tests.unit.report_table import report_table
 
 
 def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):
@@ -53,7 +54,7 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):
     table = [
         " ".join(line.split()[:4])
         for line in captured.out.splitlines()
-        if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
+        if line.lstrip().startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
     ]
     assert (exit_code, captured.err, table) == (
         0,
@@ -63,9 +64,61 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):
             "11 32.4% 0.7 2",
             "12 41.5% 1.2 1",
             "13 57.2% 1.1 0",
+            "10–11 32.4% 0.7 2",
             "10–12 60.4% 1.9 3",
             "10–13 100.0% 3.0 3",
         ],
+    )
+
+
+def test_10_to_11_total_counts_outcomes_once_and_all_hitting_rows(capsys):
+    draw = _hit_report_draw(4900, 3, Odds(Decimal(21), Decimal(8), Decimal(8)))
+    draw = replace(
+        draw,
+        matches=[
+            replace(match, home_score=0, away_score=0 if i == 2 else 1)
+            if i in (2, 3)
+            else match
+            for i, match in enumerate(draw.matches, 1)
+        ],
+    )
+    dependencies = replace(
+        make_dependencies(
+            {(2025, 5): [DatepickerEntry(date=date(2025, 5, 10), draw_number=4900)]},
+            draws={4900: draw},
+            today=date(2025, 5, 10),
+        ),
+        fetch_draw_result=lambda number: DrawResult(
+            {
+                tier: PublishedPrize(Decimal(5 if tier == 10 else 7), 1)
+                for tier in range(10, 14)
+            }
+        ),
+    )
+
+    exit_code = run_main(
+        dependencies,
+        (
+            "check-system --draw 4900 --min-profit 0 "
+            "--max-rows 2 --min-row-difference 3"
+        ).split(),
+    )
+    captured = capsys.readouterr()
+
+    # Selected Rows start 111 and XXX; the first ends X, the second ends 1.
+    # The Correct Row starts 1X2 and ends 1, so they hit 10 and 11.
+    # Enumerating the three uncertain Matches gives union probability
+    # .703648 and 1.022176 expected hits, counting overlapping hits twice.
+    # Historical gross is 5 + 7 kr, less the full 2 kr stake.
+    total = report_table(captured.out)["10–11"]
+    assert (
+        exit_code,
+        captured.err,
+        total[:4] + total[-1:],
+    ) == (
+        0,
+        "",
+        ["10–11", "70.4%", "1.0", "2", "+10 kr"],
     )
 
 

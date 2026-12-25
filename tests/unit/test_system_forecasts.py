@@ -9,6 +9,7 @@ from stryktips.dependencies import Dependencies
 from stryktips.models import DrawResult, Odds, PublishedPrize, SvenskaFolket
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
+from tests.unit.report_table import report_table
 
 
 @pytest.mark.parametrize(("home_score", "prize"), [(1, 0), (1, 100000)])
@@ -23,12 +24,10 @@ def test_forecast_weights_both_missed_outcomes_independently_of_history(
     )
     output = capsys.readouterr().out
 
-    historical_12 = next(
-        line.split() for line in output.splitlines() if line.startswith("12 ")
-    )
+    historical_12 = report_table(output)["12"]
     assert (historical_12[3], historical_12[5]) == (
         "1" if home_score else "0",
-        str(prize if home_score else 0),
+        f"{prize if home_score else 0:,}".replace(",", " ") + " kr",
     )
 
     # Condition on Match 1 (probabilities .5/.3/.2, public shares .6/.1/.3).
@@ -38,14 +37,14 @@ def test_forecast_weights_both_missed_outcomes_independently_of_history(
     # At most two misses in the last 12, or three and a correct first pick.
     assert [
         (parts[0], parts[1], parts[4])
-        for line in output.splitlines()
-        if (parts := line.split()) and parts[0] in {"10", "11", "12", "13", "10–13"}
+        for parts in report_table(output).values()
+        if parts[0] in {"10", "11", "12", "13", "10–13"}
     ] == [
-        ("10", "2.7%", "75"),
-        ("11", "0.7%", "229"),
-        ("12", "0.1%", "2096"),
-        ("13", "0.0%", "46492"),
-        ("10–13", "3.5%", "48891"),
+        ("10", "2.7%", "75 kr"),
+        ("11", "0.7%", "229 kr"),
+        ("12", "0.1%", "2 096 kr"),
+        ("13", "0.0%", "46 492 kr"),
+        ("10–13", "3.5%", "48 891 kr"),
     ]
 
 

@@ -45,16 +45,16 @@ def test_missing_resolved_draw_has_same_compact_report_for_draw_and_period(capsy
         for line in period_lines
         if line.strip().startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
     ]
-    assert draw_lines[0] == "Draw 4900"
-    assert period_lines[0] == "Period 4900–4900"
+    assert draw_lines[0].startswith("Draw 4900  |")
+    assert period_lines[0].startswith("Period 4900–4900  |")
     assert draw_lines[1:] == period_lines[1:]
     assert (
         draw_status,
         period_status,
         draw_output.err,
         period_output.err,
-        "Systems: 0 / 1 Draws" in period_output.out,
-        "Skipped Draws: 1 (not found: 1)" in period_output.out,
+        "Systems    0 of 1 Draws" in period_output.out,
+        "Skipped    1 Draw  |  not found: 1" in period_output.out,
         hit_lines,
     ) == (
         0,
@@ -68,6 +68,7 @@ def test_missing_resolved_draw_has_same_compact_report_for_draw_and_period(capsy
             "11 - - -",
             "12 - - -",
             "13 - - -",
+            "10–11 - - -",
             "10–12 - - -",
             "10–13 - - -",
         ],
@@ -108,9 +109,9 @@ def test_period_start_after_latest_draw_has_no_systems(capsys):
     captured = capsys.readouterr()
 
     assert (status, captured.err) == (0, "")
-    assert "Period 4901–4900\n" in captured.out
-    assert "Systems: 0 / 0 Draws" in captured.out
-    assert "Skipped Draws: 0" in captured.out
+    assert "Period 4901–4900  |" in captured.out
+    assert "Systems    0 of 0 Draws" in captured.out
+    assert "Skipped    0 Draws" in captured.out
     assert any(
         line.split() == ["10–13", "-", "-", "-", "-", "-", "-", "-"]
         for line in captured.out.splitlines()
@@ -213,8 +214,8 @@ def test_check_system_period_groups_skips_by_reason(capsys):  # noqa: PLR0915 - 
         list(range(4900, 4906)),
         [(2025, 5), (2025, 5)],
     )
-    assert "Systems: 0 / 6 Draws" in captured.out
+    assert "Systems    0 of 6 Draws" in captured.out
     assert (
-        "Skipped Draws: 6 (missing Odds: 3; missing sales: 1; "
-        "result unavailable: 1; unplayed Match: 1)" in captured.out
+        "Skipped    6 Draws  |  missing Odds: 3; missing sales: 1; "
+        "result unavailable: 1; unplayed Match: 1" in captured.out
     )

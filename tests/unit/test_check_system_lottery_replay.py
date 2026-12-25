@@ -16,6 +16,7 @@ from stryktips.models import (
 )
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
+from tests.unit.report_table import report_table
 
 
 @pytest.mark.parametrize(
@@ -73,31 +74,27 @@ def test_replay_uses_settled_picks_without_changing_forecasts(  # noqa: PLR0913,
     )
     captured = capsys.readouterr()
 
-    lines = [" ".join(line.split()) for line in captured.out.splitlines()]
+    lines = captured.out.splitlines()
     if expected is None:
         assert (
             status,
             captured.err,
-            "Systems: 0 / 1 Draws" in lines,
+            any("Systems    0 of 1 Draws" in line for line in lines),
             "missing Odds" in captured.out
             if missing_odds
             else "lottery" in captured.out.lower(),
         ) == (0, "", True, True)
     else:
         profit, qualifying, hits, payout = expected
-        table = [
-            line
-            for line in lines
-            if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
-        ]
+        table = [" ".join(row) for row in report_table(captured.out).values()]
         assert (
             status,
             captured.err,
-            "Selected Rows: 1; total stake: 1 kr" in lines,
-            "Financial Systems: 1 / 1; matched stake: 1 kr" in lines,
-            f"Correct Row Expected Profit from 10–12 (kr): min {profit}; "
-            f"mean {profit}; max {profit}" in lines,
-            f"Correct Rows qualifying: {qualifying}" in lines,
+            any("1 Rows  |  Stake 1 kr" in line for line in lines),
+            "Finances   1 of 1 Systems  |  Stake 1 kr  |  0 estimated prizes" in lines,
+            f"Correct Row profit (10–12)   Min {Decimal(profit):+.2f} kr   "
+            f"Mean {Decimal(profit):+.2f} kr   Max {Decimal(profit):+.2f} kr   "
+            f"Qualified {qualifying.replace(' ', '')}" in lines,
             table,
         ) == (
             0,
@@ -105,15 +102,17 @@ def test_replay_uses_settled_picks_without_changing_forecasts(  # noqa: PLR0913,
             True,
             True,
             True,
-            True,
             [
-                "10 3.5% 0.0 0 1 0 - -",
-                "11 1.0% 0.0 0 0 0 - -",
-                f"12 0.2% 0.0 {int(hits == 12)} 0 {payout if hits == 12 else 0} - -",
-                f"13 0.0% 0.0 {int(hits == 13)} 0 {payout if hits == 13 else 0} - -",
-                f"10–12 4.6% 0.0 {int(hits == 12)} 1 "
-                f"{payout if hits == 12 else 0} +0 "
-                f"{f'+{payout - 1}' if hits == 12 else '-1'}",
-                f"10–13 4.6% 0.0 1 1 {payout} +0 +{payout - 1}",
+                "10 3.5% 0.0 0 1 kr 0 kr - -",
+                "11 1.0% 0.0 0 0 kr 0 kr - -",
+                f"12 0.2% 0.0 {int(hits == 12)} 0 kr "
+                f"{payout if hits == 12 else 0} kr - -",
+                f"13 0.0% 0.0 {int(hits == 13)} 0 kr "
+                f"{payout if hits == 13 else 0} kr - -",
+                "10–11 4.4% 0.0 0 1 kr 0 kr +0 kr -1 kr",
+                f"10–12 4.6% 0.0 {int(hits == 12)} 1 kr "
+                f"{payout if hits == 12 else 0} kr +0 kr "
+                f"{f'+{payout - 1}' if hits == 12 else '-1'} kr",
+                f"10–13 4.6% 0.0 1 1 kr {payout} kr +0 kr +{payout - 1} kr",
             ],
         )

@@ -61,8 +61,8 @@ def test_period_hit_percentage_excludes_unresolved_draw(capsys):  # noqa: PLR091
         "",
         ["Warning: could not fetch draw 4901, skipping."],
     )
-    assert "Systems: 1 / 2 Draws" in captured.out
-    assert "Skipped Draws: 1 (not found: 1)" in captured.out
+    assert "Systems    1 of 2 Draws" in captured.out
+    assert "Skipped    1 Draw  |  not found: 1" in captured.out
     assert any(
         line.split()[:4] == ["13", "2.5%", "0.0", "1"]
         for line in captured.out.splitlines()
@@ -120,7 +120,8 @@ def test_period_counts_hits_even_with_unknown_prizes(capsys):  # noqa: PLR0915 -
     assert (
         exit_code,
         captured.err,
-        "Financial Systems: 1 / 2; matched stake: 3 kr" in captured.out.splitlines(),
+        "Finances   1 of 2 Systems  |  Stake 3 kr  |  0 estimated prizes"
+        in captured.out.splitlines(),
         table,
     ) == (
         0,
@@ -131,6 +132,7 @@ def test_period_counts_hits_even_with_unknown_prizes(capsys):  # noqa: PLR0915 -
             "11 0.1% 0.0 0",
             "12 0.0% 0.0 4",
             "13 0.0% 0.0 2",
+            "10–11 0.4% 0.0 0",
             "10–12 0.4% 0.0 4",
             "10–13 0.4% 0.0 6",
         ],

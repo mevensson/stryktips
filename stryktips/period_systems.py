@@ -9,6 +9,7 @@ from typing import Literal
 from stryktips.models import Draw
 from stryktips.prize_comparison import PrizeComparison
 from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
+from stryktips.report_ranges import REPORT_RANGES
 from stryktips.selection_settings import (
     DEFAULT_MIN_ROW_DIFFERENCE,
     validate_max_rows,
@@ -114,9 +115,11 @@ class _Sample:
         default_factory=lambda: {correct: _Tier() for correct in range(10, 14)}
     )
     financial: _FinancialSample = field(default_factory=_FinancialSample)
-    omissions: list[str] = field(default_factory=list)
-    estimates: list[str] = field(default_factory=list)
-    ranges: dict[int, _Tier] = field(default_factory=lambda: {12: _Tier(), 13: _Tier()})
+    omissions: list[tuple[int, int, str]] = field(default_factory=list)
+    estimates: list[tuple[int, PrizeEstimate]] = field(default_factory=list)
+    ranges: dict[int, _Tier] = field(
+        default_factory=lambda: {upper: _Tier() for upper in REPORT_RANGES}
+    )
     rows: int = 0
 
     def add(
@@ -126,21 +129,30 @@ class _Sample:
         self.rows += int(cost)
         for tier in report.tiers:
             self._add_tier(tier)
-            self.omissions.extend(_financial_omissions(tier, draw_number))
+            self._add_omissions(draw_number, tier)
             if tier.estimate is not None:
-                self.estimates.append(_estimate_note(draw_number, tier.estimate))
-        self._add_ranges(report, forecast.range_probabilities)
+                self.estimates.append((draw_number, tier.estimate))
+        self._add_ranges(report, forecast)
         if all(
             tier.forecast.gross is not None and tier.gross is not None
             for tier in report.tiers
         ):
             self.financial.add(report.tiers, forecast.exact, cost)
 
-    def _add_ranges(
-        self, report: SettledSystem, probabilities: tuple[Fraction, Fraction]
-    ) -> None:
-        for upper, probability in zip((12, 13), probabilities, strict=True):
-            tiers = [tier for tier in report.tiers if tier.forecast.correct <= upper]
+    def _add_omissions(self, draw_number: int, tier: TierReport) -> None:
+        if tier.forecast.gross is None:
+            self.omissions.append(
+                (draw_number, tier.forecast.correct, "unknown forecast")
+            )
+        if tier.unresolved_reason is not None:
+            self.omissions.append(
+                (draw_number, tier.forecast.correct, tier.unresolved_reason)
+            )
+
+    def _add_ranges(self, report: SettledSystem, forecast: SystemForecast) -> None:
+        for upper, included in REPORT_RANGES.items():
+            probability = forecast.range_probabilities[upper]
+            tiers = [tier for tier in report.tiers if tier.forecast.correct in included]
             accumulator = self.ranges[upper]
             accumulator.rows_expected += sum(
                 tier.forecast.expected_rows for tier in tiers
@@ -204,42 +216,53 @@ class PeriodSystems:
     def format(self, heading: str) -> str:
         count = self.collected - sum(self.reasons.values())
         reasons = "; ".join(
-            f"{reason}: {number}" for reason, number in sorted(self.reasons.items())
+            f"{reason}: {_group(number)}"
+            for reason, number in sorted(self.reasons.items())
         )
         skipped = sum(self.reasons.values())
-        maximum = self.max_rows if self.max_rows is not None else "unlimited"
+        maximum = _group(self.max_rows) if self.max_rows is not None else "unlimited"
         rows = self.sample.rows
+        financial = self.sample.financial
+        estimates = len(self.sample.estimates)
         return "\n".join(
             [
-                heading,
-                f"Minimum profit: {self.minimum} kr",
-                f"Minimum Row Difference: {self.min_row_difference}",
-                f"Maximum Rows: {maximum}",
-                f"Systems: {count} / {self.collected} Draws",
-                f"Skipped Draws: {skipped}" + (f" ({reasons})" if reasons else ""),
-                f"Selected Rows: {rows}; total stake: {rows} kr",
-                *self._format_correct_rows(),
+                f"{heading}  |  Min profit {_group(self.minimum)} kr  |  "
+                f"Min Row Difference {self.min_row_difference}  |  Max Rows {maximum}",
+                "",
+                f"Systems    {_group(count)} of {_group(self.collected)} Draws  |  "
+                f"{_group(rows)} Rows  |  Stake {_group(rows)} kr",
+                f"Skipped    {_group(skipped)} Draw{'s' if skipped != 1 else ''}"
+                + (f"  |  {reasons}" if reasons else ""),
+                f"Finances   {_group(financial.draws)} of {_group(count)} Systems  |  "
+                f"Stake {_group(financial.cost)} kr  |  {_group(estimates)} "
+                f"estimated prize{'s' if estimates != 1 else ''}",
+                "",
+                self._format_correct_rows(),
+                "",
                 *self.skipped,
-                _format_sample(self.sample, count),
+                _format_sample(self.sample),
             ]
         )
 
-    def _format_correct_rows(self) -> list[str]:
+    def _format_correct_rows(self) -> str:
         sample = self.correct_rows
         if sample.count:
             assert sample.minimum is not None and sample.maximum is not None  # noqa: S101  # pragma: no branch
-            values = (
-                f"{sample.minimum:.2f}",
-                f"{sample.total / sample.count:.2f}",
-                f"{sample.maximum:.2f}",
+            values = tuple(
+                f"{_group(value, '+,.2f')} kr"
+                for value in (
+                    sample.minimum,
+                    sample.total / sample.count,
+                    sample.maximum,
+                )
             )
         else:
             values = ("-", "-", "-")
-        return [
-            "Correct Row Expected Profit from 10–12 (kr): "
-            f"min {values[0]}; mean {values[1]}; max {values[2]}",
-            f"Correct Rows qualifying: {sample.qualifying} / {sample.count}",
-        ]
+        return (
+            f"Correct Row profit (10–12)   Min {values[0]}   Mean {values[1]}   "
+            f"Max {values[2]}   Qualified {_group(sample.qualifying)}/"
+            f"{_group(sample.count)}"
+        )
 
 
 def replay_draw(
@@ -272,31 +295,79 @@ def replay_draw(
     return observation, forecast, settle_system(forecast, prizes, draw.sales)
 
 
-def _format_sample(sample: _Sample, replayed: int) -> str:
-    lines = [
-        f"Financial Systems: {sample.financial.draws} / {replayed}; "
-        f"matched stake: {sample.financial.cost} kr",
-        f"Estimated sole-winner prizes: {len(sample.estimates)}",
-        "Correct Hit % Expected Rows Actual Rows Forecast Historical "
-        "Forecast profit Actual profit",
-        *(
-            _format_tier(str(correct), tier, sample.financial, (correct,))
-            for correct, tier in sample.tiers.items()
-        ),
-        *(
-            _format_tier(
-                f"10–{upper}",
-                tier,
-                sample.financial,
-                tuple(range(10, upper + 1)),
-                total=True,
-            )
-            for upper, tier in sample.ranges.items()
-        ),
-        *sample.omissions,
-        *sample.estimates,
+def _format_sample(sample: _Sample) -> str:
+    header = (
+        "Correct",
+        "Hit %",
+        "Expected Rows",
+        "Actual Rows",
+        "Forecast",
+        "Historical",
+        "Forecast profit",
+        "Actual profit",
+    )
+    exact_rows = [
+        _format_tier(str(correct), tier, sample.financial, (correct,))
+        for correct, tier in sample.tiers.items()
     ]
-    return "\n".join(lines)
+    total_rows = [
+        _format_tier(
+            f"10–{upper}",
+            sample.ranges[upper],
+            sample.financial,
+            tuple(included),
+            total=True,
+        )
+        for upper, included in REPORT_RANGES.items()
+    ]
+    table = _align_table(header, exact_rows, total_rows)
+    notes = _format_notes(sample)
+    return "\n".join([table, *(["", *notes] if notes else [])])
+
+
+def _align_table(
+    header: tuple[str, ...],
+    exact_rows: list[tuple[str, ...]],
+    total_rows: list[tuple[str, ...]],
+) -> str:
+    widths = [
+        max(len(cell) for cell in column)
+        for column in zip(header, *exact_rows, *total_rows, strict=True)
+    ]
+
+    def line(cells: tuple[str, ...]) -> str:
+        return "   ".join(
+            cell.rjust(width) for cell, width in zip(cells, widths, strict=True)
+        )
+
+    table = [
+        line(header),
+        *(line(row) for row in exact_rows),
+        "-" * (sum(widths) + 3 * (len(widths) - 1)),
+        *(line(row) for row in total_rows),
+    ]
+    return "\n".join(table)
+
+
+def _format_notes(sample: _Sample) -> list[str]:
+    return [
+        *(
+            f"Draw {draw_number}: {correct} correct ({reason})"
+            for draw_number, correct, reason in sample.omissions
+        ),
+        *(
+            _estimate_note(draw_number, estimate)
+            for draw_number, estimate in sample.estimates
+        ),
+    ]
+
+
+def _group(value: int | float | Decimal | Fraction, spec: str = ",") -> str:
+    return format(value, spec).replace(",", " ")
+
+
+def _money(value: int, *, signed: bool = False) -> str:
+    return f"{_group(value, '+,' if signed else ',')} kr"
 
 
 def _format_tier(
@@ -306,28 +377,40 @@ def _format_tier(
     corrects: tuple[int, ...],
     *,
     total: bool = False,
-) -> str:
+) -> tuple[str, ...]:
     if tier.hit.count:
         probability = tier.hit.probability / tier.hit.count
-        hits = f"{probability:.1%} {tier.rows_expected:.1f} {tier.rows_observed}"
+        hits = (
+            f"{probability:.1%}",
+            _group(tier.rows_expected, ",.1f"),
+            _group(tier.rows_observed),
+        )
     else:
-        hits = "- - -"
+        hits = ("-", "-", "-")
     if not financial.draws:
-        return f"{label} {hits} - - - -"
+        return (label, *hits, "-", "-", "-", "-")
     forecast, historical = financial.values(corrects)
     marker = "*" if financial.estimated and _TOP_TIER in corrects else ""
     profits = (
-        f"{round(forecast - Fraction(financial.cost)):+d} "
-        f"{round(historical - financial.cost):+d}{marker}"
+        (
+            _money(round(forecast - Fraction(financial.cost)), signed=True),
+            _money(round(historical - financial.cost), signed=True) + marker,
+        )
         if total
-        else "- -"
+        else ("-", "-")
     )
-    return f"{label} {hits} {round(forecast)} {round(historical)}{marker} {profits}"
+    return (
+        label,
+        *hits,
+        _money(round(forecast)),
+        _money(round(historical)) + marker,
+        *profits,
+    )
 
 
 def _estimate_note(draw_number: int, estimate: PrizeEstimate) -> str:
-    sales = f"{estimate.sales:,f}"
-    pool = f"{estimate.pool:,f}"
+    sales = _group(estimate.sales, ",f")
+    pool = _group(estimate.pool, ",f")
     if estimate.payout == 0:
         result = f"{pool} kr modeled pool, below the {MINIMUM_PRIZE} kr floor; 0 kr"
     else:
@@ -339,15 +422,3 @@ def _estimate_note(draw_number: int, estimate: PrizeEstimate) -> str:
         "estimated sole-winner prize. "
         "Excludes jackpot, guarantee and redistribution."
     )
-
-
-def _financial_omissions(tier: TierReport, draw_number: int) -> list[str]:
-    reasons = []
-    if tier.forecast.gross is None:
-        reasons.append("unknown forecast")
-    if tier.unresolved_reason is not None:
-        reasons.append(tier.unresolved_reason)
-    return [
-        f"Draw {draw_number}: {tier.forecast.correct} correct ({reason})"
-        for reason in reasons
-    ]
