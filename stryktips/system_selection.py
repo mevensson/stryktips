@@ -95,7 +95,6 @@ def display_forecast(
 class SystemForecast:
     system: System[str]
     tier_forecasts: tuple[TierForecast, ...]
-    payout_probability: Fraction
     exact: ExactForecast
     range_probabilities: tuple[Fraction, Fraction] = (Fraction(0), Fraction(0))
 
@@ -148,10 +147,8 @@ def forecast_system(
         return SystemForecast(
             System((), len(pricing.candidates.ordered)),
             (),
-            Fraction(0),
             ExactForecast((), pricing.forecasts, draw.sales),
         )
-    masks = _payout_coverage(pricing, public, draw.sales)
     neighborhoods = neighborhood_offsets(len(public), 3)
     weights = _result_weights(pricing.forecasts)
     covered, counts = _tier_hits(
@@ -160,30 +157,12 @@ def forecast_system(
     return SystemForecast(
         System(_row_picks(rows, len(public)), len(pricing.candidates.ordered)),
         _system_tier_forecasts(rows, pricing, (covered, counts), draw.sales, weights),
-        weights.mass(
-            np.flatnonzero(
-                np.logical_or.reduce(
-                    [tier & mask for tier, mask in zip(covered, masks, strict=True)]
-                )
-            )
-        ),
         ExactForecast(tuple(int(i) for i in rows), pricing.forecasts, draw.sales),
         (
             weights.mass(np.flatnonzero(np.logical_or.reduce(covered[1:]))),
             weights.mass(np.flatnonzero(np.logical_or.reduce(covered))),
         ),
     )
-
-
-def _payout_coverage(
-    pricing: _PricingAndRanking, public: list[Picks], sales: Decimal
-) -> list[npt.NDArray[np.bool_]]:
-    masks = []
-    for misses in range(min(3, len(public)) + 1):
-        prizes = _tier_prizes(pricing.hits[misses], misses, public)
-        mask = (prizes > 0) & (tier_pool(13 - misses, sales) >= MINIMUM_PRIZE)
-        masks.append(mask.ravel())
-    return masks
 
 
 def select_system(

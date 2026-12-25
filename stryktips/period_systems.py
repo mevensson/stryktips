@@ -25,11 +25,13 @@ from stryktips.system_selection import (
 
 @dataclass
 class _Event:
-    probabilities: list[Fraction] = field(default_factory=list)
+    probability: Fraction = Fraction(0)
+    count: int = 0
     observed: int = 0
 
     def add(self, probability: float | Fraction, observed: bool) -> None:
-        self.probabilities.append(Fraction(probability))
+        self.probability += Fraction(probability)
+        self.count += 1
         self.observed += observed
 
 
@@ -75,7 +77,6 @@ class _Sample:
     tiers: dict[int, _Tier] = field(
         default_factory=lambda: {correct: _Tier() for correct in range(10, 14)}
     )
-    payment: _Event = field(default_factory=_Event)
     matched: dict[int, _Matched] = field(
         default_factory=lambda: {13: _Matched(), 12: _Matched()}
     )
@@ -86,7 +87,6 @@ class _Sample:
     def add(  # noqa: PLR0913, PLR0915
         self,
         report: SettledSystem,
-        payment_probability: float | Fraction,
         prizes: PrizeComparison,
         exact: ExactForecast,
         cost: Decimal,
@@ -104,8 +104,6 @@ class _Sample:
             )
             accumulator.rows_observed += sum(len(tier.picks) for tier in tiers)
             accumulator.hit.add(probability, False)
-        if report.settlement.paid is not None:
-            self.payment.add(payment_probability, report.settlement.paid)
         for upper, matched in self.matched.items():
             matched.add(
                 tuple(
@@ -167,7 +165,6 @@ class PeriodSystems:
             return
         self.sample.add(
             settle_system(forecast, prizes),
-            forecast.payout_probability,
             prizes,
             forecast.exact,
             Decimal(len(forecast.system.rows)),
@@ -229,9 +226,9 @@ def _format_sample(title: str, sample: _Sample, collected: int) -> str:
 
 
 def _format_hit(label: str, tier: _Tier) -> str:
-    if not tier.hit.probabilities:
+    if not tier.hit.count:
         return f"{label} - - -"
-    probability = sum(tier.hit.probabilities) / len(tier.hit.probabilities)
+    probability = tier.hit.probability / tier.hit.count
     return (
         f"{label} {float(probability):.1%} "
         f"{tier.rows_expected:.1f} {tier.rows_observed}"
