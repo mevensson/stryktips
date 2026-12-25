@@ -108,7 +108,7 @@ def test_check_system_explains_skip_for_unusable_draw(
         exit_code,
         captured.err,
         all(part in captured.out.lower() for part in diagnostic),
-        "Systems: 0 / 1 Draws" in captured.out,
+        "Systems    0 of 1 Draws" in captured.out,
     ) == (
         0,
         "",

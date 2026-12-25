@@ -94,7 +94,7 @@ def test_correct_row_statistics_use_all_computable_settled_draws(
     lines = [
         line
         for line in captured.out.splitlines()
-        if line.startswith(("Correct Row Expected Profit", "Correct Rows qualifying:"))
+        if line.startswith("Correct Row profit")
     ]
     # Capped 10/11/12 prizes are 29.25/0/17.55. For last home probability q,
     # P(10)=(66+154q)/4096 and P(12)=(1+11q)/4096. The profits for q=1/2
@@ -104,9 +104,9 @@ def test_correct_row_statistics_use_all_computable_settled_draws(
         0,
         "",
         [
-            f"Correct Row Expected Profit from 10–12 (kr): min {minimum}; "
-            f"mean {mean}; max {maximum}",
-            f"Correct Rows qualifying: {qualifying}",
+            f"Correct Row profit (10–12)   Min {_signed(minimum)}   "
+            f"Mean {_signed(mean)}   Max {_signed(maximum)}   "
+            f"Qualified {qualifying.replace(' ', '')}",
         ],
     )
 
@@ -139,16 +139,19 @@ def test_correct_row_statistics_do_not_change_with_selected_rows(
     # The last Match's two favoured picks (p=.500 and .498) both qualify.
     # Only the larger System can include the second-ranked Correct Row.
     lines = captured.out.splitlines()
-    top_tier = next(line.split() for line in lines if line.startswith("13 "))
+    top_tier = next(line.split() for line in lines if line.lstrip().startswith("13 "))
     assert (
         status,
         captured.err,
         int(top_tier[3]),
-        f"Selected Rows: {rows}; total stake: {rows} kr" in lines,
-        "Correct Row Expected Profit from 10–12 (kr): min 0.05; mean 0.05; max 0.05"
-        in lines,
-        "Correct Rows qualifying: 1 / 1" in lines,
-    ) == (0, "", rows - 1, True, True, True)
+        any(f"{rows} Rows  |  Stake {rows} kr" in line for line in lines),
+        "Correct Row profit (10–12)   Min +0.05 kr   Mean +0.05 kr   "
+        "Max +0.05 kr   Qualified 1/1" in lines,
+    ) == (0, "", rows - 1, True, True)
+
+
+def _signed(value: str) -> str:
+    return value if value == "-" else f"{Decimal(value):+.2f} kr"
 
 
 def _draw_for(entry: DatepickerEntry) -> Draw:

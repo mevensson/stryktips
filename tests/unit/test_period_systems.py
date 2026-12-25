@@ -17,6 +17,7 @@ from stryktips.models import (
 from stryktips.period_systems import CorrectRowObservation, PeriodSystems, replay_draw
 from stryktips.prize_comparison import PrizeComparison, TierComparison, resolved_prizes
 from tests.builders import make_draw, make_match
+from tests.unit.report_table import report_table
 
 
 def test_replay_forecast_and_selected_picks_ignore_lottery_pick_and_prize():  # noqa: PLR0915
@@ -148,16 +149,14 @@ def test_period_forecast_rounds_to_whole_kr_after_aggregation(
 
     for draw in draws:
         systems.add(draw, PrizeComparison(draw.draw_number, "1", tiers))
-    lines = systems.format("Period 1–2").splitlines()
+    table = report_table(systems.format("Period 1–2"))
 
     # The home result contributes the capped 12-correct prize at probability .1;
     # the away result's prize is below the payout floor.
     # This gives an aggregate of 3.315 kr or exactly 19.5 kr before stake.
-    assert [
-        line.split()[-4:] for line in lines if line.startswith(("12 ", "10–12 "))
-    ] == [
-        [tier_gross, "0", "-", "-"],
-        total,
+    assert [table[label][-4:] for label in ("12", "10–12")] == [
+        [f"{tier_gross} kr", "0 kr", "-", "-"],
+        [f"{value} kr" for value in total],
     ]
 
 
@@ -187,7 +186,5 @@ def test_10_through_11_forecast_rechecks_whole_kr_rounding_boundary():
     # Each System hits 11 on one result with probability 1/4. The capped
     # prizes produce 7.8 + 11.7 kr exactly. The binary approximations put
     # both gross and net just below the half-kr rounding boundary.
-    total = next(
-        line.split() for line in report.splitlines() if line.startswith("10–11 ")
-    )
-    assert total[-4:] == ["20", "0", "+18", "-2"]
+    total = report_table(report)["10–11"]
+    assert total[-4:] == ["20 kr", "0 kr", "+18 kr", "-2 kr"]

@@ -15,6 +15,7 @@ from stryktips.models import (
 )
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
+from tests.unit.report_table import report_table
 
 
 def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):
@@ -53,7 +54,7 @@ def test_period_hit_table_counts_unions_and_all_unpaid_rows(capsys):
     table = [
         " ".join(line.split()[:4])
         for line in captured.out.splitlines()
-        if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
+        if line.lstrip().startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
     ]
     assert (exit_code, captured.err, table) == (
         0,
@@ -109,19 +110,15 @@ def test_10_to_11_total_counts_outcomes_once_and_all_hitting_rows(capsys):
     # Enumerating the three uncertain Matches gives union probability
     # .703648 and 1.022176 expected hits, counting overlapping hits twice.
     # Historical gross is 5 + 7 kr, less the full 2 kr stake.
-    total = [
-        " ".join(line.split())
-        for line in captured.out.splitlines()
-        if line.startswith("10–11 ")
-    ]
+    total = report_table(captured.out)["10–11"]
     assert (
         exit_code,
         captured.err,
-        [line.split()[:4] + line.split()[-1:] for line in total],
+        total[:4] + total[-1:],
     ) == (
         0,
         "",
-        [["10–11", "70.4%", "1.0", "2", "+10"]],
+        ["10–11", "70.4%", "1.0", "2", "+10 kr"],
     )
 
 

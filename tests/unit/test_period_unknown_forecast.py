@@ -7,6 +7,7 @@ from stryktips.models import Odds, PublishedPrize, SvenskaFolket
 from stryktips.period_systems import PeriodSystems
 from stryktips.prize_comparison import PrizeComparison, TierComparison
 from tests.builders import make_draw, make_match
+from tests.unit.report_table import report_table
 
 
 def test_unknown_top_tier_forecast_excludes_the_system_from_all_financial_columns():
@@ -24,16 +25,12 @@ def test_unknown_top_tier_forecast_excludes_the_system_from_all_financial_column
     lines = systems.format("Period 4900–4901").splitlines()
 
     financial_details = [
-        line for line in lines if line.startswith(("Financial Systems: ", "Draw 4900:"))
+        line for line in lines if line.startswith(("Finances", "Draw 4900:"))
     ]
-    financial_columns = [
-        line.split()[-4:]
-        for line in lines
-        if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
-    ]
+    financial_columns = [row[-4:] for row in report_table("\n".join(lines)).values()]
     assert (financial_details, financial_columns) == (
         [
-            "Financial Systems: 0 / 1; matched stake: 0 kr",
+            "Finances   0 of 1 Systems  |  Stake 0 kr  |  0 estimated prizes",
             "Draw 4900: 13 correct (unknown forecast)",
         ],
         [["-", "-", "-", "-"]] * 7,
@@ -82,12 +79,12 @@ def test_matched_stake_charges_only_the_actual_sizes_of_included_systems():
     lines = systems.format("Period 4900–4901").splitlines()
 
     actual_profits = [
-        line.split()[-1] for line in lines if line.startswith(("10–12 ", "10–13 "))
+        report_table("\n".join(lines))[label][-1] for label in ("10–12", "10–13")
     ]
     assert (
-        "Financial Systems: 1 / 2; matched stake: 1 kr" in lines,
+        "Finances   1 of 2 Systems  |  Stake 1 kr  |  0 estimated prizes" in lines,
         actual_profits,
     ) == (
         True,
-        ["-1", "-1"],
+        ["-1 kr", "-1 kr"],
     )

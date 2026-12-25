@@ -21,6 +21,7 @@ from stryktips.system_selection import (
 )
 from tests.builders import make_dependencies
 from tests.cli_harness import run_main
+from tests.unit.report_table import report_table
 from tests.unit.test_check_system_selection import symmetric_dependencies
 
 
@@ -157,12 +158,7 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
     captured = capsys.readouterr()
 
     lines = captured.out.splitlines()
-    table = {
-        parts[0]: parts
-        for line in lines
-        if (parts := line.split())
-        and parts[0] in {"10", "11", "12", "13", "10–11", "10–12", "10–13"}
-    }
+    table = report_table(captured.out)
     marked = [
         (tier, index)
         for tier, parts in table.items()
@@ -173,8 +169,7 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
     assert (
         exit_code,
         captured.err,
-        "Financial Systems: 1 / 1; matched stake: 870 kr" in lines,
-        "Estimated sole-winner prizes: 1" in lines,
+        "Finances   1 of 1 Systems  |  Stake 870 kr  |  1 estimated prize" in lines,
         [table[tier][-4:] for tier in ("13", "10–11", "10–12", "10–13")],
         marked,
         note,
@@ -182,16 +177,15 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
         0,
         "",
         True,
-        True,
         [
-            ["280", "5200000*", "-", "-"],
-            ["300", "0", "-570", "-870"],
-            ["1020", "544", "+150", "-326"],
-            ["1300", "5200544*", "+430", "+5199674*"],
+            ["280 kr", "5 200 000 kr*", "-", "-"],
+            ["300 kr", "0 kr", "-570 kr", "-870 kr"],
+            ["1 020 kr", "544 kr", "+150 kr", "-326 kr"],
+            ["1 300 kr", "5 200 544 kr*", "+430 kr", "+5 199 674 kr*"],
         ],
         [("13", 5), ("10–13", 5), ("10–13", 7)],
-        "* draw 4900: zero published 13-correct winners; sales 20,000,000 kr × "
-        "65% × 40% = 5,200,000 kr estimated sole-winner prize. "
+        "* draw 4900: zero published 13-correct winners; sales 20 000 000 kr × "
+        "65% × 40% = 5 200 000 kr estimated sole-winner prize. "
         "excludes jackpot, guarantee and redistribution.",
     )
 
@@ -206,12 +200,12 @@ def test_below_floor_estimate_is_explained_and_marked(capsys, sole_winner_depend
     captured = capsys.readouterr()
 
     lines = captured.out.splitlines()
-    top = next(line.split() for line in lines if line.startswith("13 "))
+    top = report_table(captured.out)["13"]
     note = next(line for line in lines if line.startswith("*"))
     assert (exit_code, captured.err, top[5], note) == (
         0,
         "",
-        "0*",
+        "0 kr*",
         "* Draw 4900: zero published 13-correct winners; sales 57.69 kr × "
         "65% × 40% = 14.9994 kr modeled pool, below the 15 kr floor; 0 kr "
         "estimated sole-winner prize. Excludes jackpot, guarantee and redistribution.",
@@ -231,10 +225,8 @@ def test_real_selection_estimates_zero_winner_top_prize(capsys):
     )
     captured = capsys.readouterr()
 
-    top = next(
-        line.split() for line in captured.out.splitlines() if line.startswith("13 ")
-    )
-    assert (exit_code, captured.err, top[3], top[5]) == (0, "", "1", "260000000*")
+    top = report_table(captured.out)["13"]
+    assert (exit_code, captured.err, top[3], top[5]) == (0, "", "1", "260 000 000 kr*")
 
 
 @pytest.mark.parametrize(
@@ -271,13 +263,15 @@ def test_published_prize_for_two_hitting_rows(
     captured = capsys.readouterr()
 
     lines = captured.out.splitlines()
-    tier = next(line.split() for line in lines if line.startswith("12 "))
-    total = next(line.split() for line in lines if line.startswith("10–12 "))
+    table = report_table(captured.out)
+    tier = table["12"]
+    total = table["10–12"]
     omissions = [line for line in lines if line.startswith("Draw 4900:")]
     assert (exit_code, captured.err, tier[5], total[7], omissions) == (
         0,
         "",
-        *expected,
+        *(value + " kr" if value != "-" else value for value in expected[:2]),
+        expected[2],
     )
 
 
@@ -293,22 +287,16 @@ def test_period_gross_with_empty_sample(capsys, period_gross_dependencies):
     exit_code = run_main(unknown, args.split())
     captured = capsys.readouterr()
     lines = captured.out.splitlines()
-    amounts = [
-        line.split()[-4:]
-        for line in lines
-        if line.startswith(("10 ", "11 ", "12 ", "13 ", "10–"))
-    ]
+    amounts = [row[-4:] for row in report_table(captured.out).values()]
 
     assert (
         exit_code,
         captured.err,
-        "Financial Systems: 0 / 1; matched stake: 0 kr" in lines,
-        "Estimated sole-winner prizes: 0" in lines,
+        "Finances   0 of 1 Systems  |  Stake 0 kr  |  0 estimated prizes" in lines,
         amounts,
     ) == (
         0,
         "",
-        True,
         True,
         [["-", "-", "-", "-"]] * 7,
     )
@@ -318,30 +306,26 @@ def test_period_financial_table_uses_the_same_complete_sample_for_all_tiers(
     period_gross_output,
 ):
     exit_code, stdout, stderr = period_gross_output
-    table = [
-        " ".join(line.split())
-        for line in stdout.splitlines()
-        if line.strip().startswith(
-            ("Financial Systems:", "Correct Hit ", "10 ", "11 ", "12 ", "13 ", "10–")
-        )
-    ]
+    table = [" ".join(row) for row in report_table(stdout).values()]
+    finances = (
+        "Finances   3 of 5 Systems  |  Stake 9 kr  |  1 estimated prize"
+        in stdout.splitlines()
+    )
 
     # Three complete Systems each have three Rows: nine forecasts per tier.
     # The historical sample contains two 12-correct hits at 21 kr and
     # one 13-correct hit at 10 kr, with no hits on the other tiers.
-    assert (exit_code, stderr, table) == (
+    assert (exit_code, stderr, finances, table) == (
         0,
         "",
+        True,
         [
-            "Financial Systems: 3 / 5; matched stake: 9 kr",
-            "Correct Hit % Expected Rows Actual Rows Forecast Historical "
-            "Forecast profit Actual profit",
-            "10 0.4% 0.0 0 9 0 - -",
-            "11 0.1% 0.0 0 8 0 - -",
-            "12 0.0% 0.0 8 19 42 - -",
-            "13 0.0% 0.0 4 98 10 - -",
-            "10–11 0.4% 0.0 0 17 0 +8 -9",
-            "10–12 0.4% 0.0 8 36 42 +27 +33",
-            "10–13 0.4% 0.0 12 134 52 +125 +43",
+            "10 0.4% 0.0 0 9 kr 0 kr - -",
+            "11 0.1% 0.0 0 8 kr 0 kr - -",
+            "12 0.0% 0.0 8 19 kr 42 kr - -",
+            "13 0.0% 0.0 4 98 kr 10 kr - -",
+            "10–11 0.4% 0.0 0 17 kr 0 kr +8 kr -9 kr",
+            "10–12 0.4% 0.0 8 36 kr 42 kr +27 kr +33 kr",
+            "10–13 0.4% 0.0 12 134 kr 52 kr +125 kr +43 kr",
         ],
     )

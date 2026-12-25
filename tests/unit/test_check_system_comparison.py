@@ -48,17 +48,15 @@ def test_check_system_reports_resolved_bounds(selector, bounds, capsys):
     )
     captured = capsys.readouterr()
 
-    assert (status, captured.err, captured.out.splitlines()[:7]) == (
+    assert (status, captured.err, captured.out.splitlines()[:4]) == (
         0,
         "",
         [
-            bounds,
-            "Minimum profit: 0.000 kr",
-            "Minimum Row Difference: 3",
-            "Maximum Rows: 13",
-            "Systems: 0 / 1 Draws",
-            "Skipped Draws: 1 (missing sales: 1)",
-            "Selected Rows: 0; total stake: 0 kr",
+            f"{bounds}  |  Min profit 0.000 kr  |  "
+            "Min Row Difference 3  |  Max Rows 13",
+            "",
+            "Systems    0 of 1 Draws  |  0 Rows  |  Stake 0 kr",
+            "Skipped    1 Draw  |  missing sales: 1",
         ],
     )
 
@@ -81,7 +79,7 @@ def test_check_system_charges_actual_selected_row_cost(options, rows, capsys):
     captured = capsys.readouterr()
 
     assert (status, captured.err) == (0, "")
-    assert f"Selected Rows: {rows}; total stake: {rows} kr" in captured.out
+    assert f"{rows} Rows  |  Stake {rows} kr" in captured.out
 
 
 def _sales_draw(sales: Decimal | None) -> Draw:
