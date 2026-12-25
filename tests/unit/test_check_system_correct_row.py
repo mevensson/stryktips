@@ -32,11 +32,6 @@ from tests.cli_harness import run_main
             ("-0.24", "-0.09", "0.05", "1 / 2"),
         ),
         (
-            "--start-draw 4900 --end-draw 4904",
-            "--min-profit 0.04 --max-rows 2 --min-row-difference 13",
-            ("-0.24", "-0.09", "0.05", "1 / 2"),
-        ),
-        (
             "--draw 4900",
             "--min-profit 0.05 --max-rows 1",
             ("0.05", "0.05", "0.05", "0 / 1"),
@@ -99,12 +94,44 @@ def test_correct_row_statistics_use_all_computable_settled_draws(
     )
 
 
+@pytest.mark.parametrize(
+    ("maximum", "difference", "rows"), [(1, 1, 1), (2, 1, 2), (2, 2, 1)]
+)
+def test_correct_row_statistics_do_not_change_with_selected_rows(
+    maximum, difference, rows, capsys
+):
+    draw = _draw_for(DatepickerEntry(date=date(2025, 5, 10), draw_number=4906))
+    dependencies = replace(
+        make_dependencies(draws={4906: draw}),
+        fetch_draw_result=lambda number: DrawResult({}),
+    )
+    args = (
+        "check-system --draw 4906 --min-profit 0.04 "
+        f"--max-rows {maximum} --min-row-difference {difference}"
+    )
+
+    status = run_main(dependencies, args.split())
+    captured = capsys.readouterr()
+
+    # The last Match has two equally likely picks (p=.499). Both Rows qualify,
+    # but they differ only on that Match.
+    lines = captured.out.splitlines()
+    assert (status, captured.err) == (0, "")
+    assert f"Selected Rows: {rows}; total stake: {rows} kr" in lines
+    assert (
+        "Correct Row Expected Profit from 10–12 (kr): min 0.05; mean 0.05; max 0.05"
+        in lines
+    )
+    assert "Correct Rows qualifying: 1 / 1" in lines
+
+
 def _draw_for(entry: DatepickerEntry) -> Draw:
     shares = SvenskaFolket(Decimal(34), Decimal(33), Decimal(33))
     number = entry.draw_number
     last_odds = {
         4901: Odds(Decimal(3), Decimal(2), Decimal(2)),
         4905: Odds(Decimal(50992), Decimal(85918), Decimal(85918)),
+        4906: Odds(Decimal(2), Decimal(2), Decimal(499)),
     }
     matches = [
         make_match(
