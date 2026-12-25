@@ -29,7 +29,7 @@ def test_unknown_forecast_leaves_only_the_lower_range_measurable():
         if line.startswith(("Matched ", "Historical 10–13:", "Draw 4900:"))
     ] == [
         "Matched 10–13: 0 included, 1 omitted",
-        "Historical 10–13: gross -, cost -, net -, return -",
+        "Historical 10–13: gross -, cost -, net -",
         "Matched 10–12: 1 included, 0 omitted",
         "Draw 4900: 13 correct omitted from gross and 10–13 (unknown forecast)",
     ]
@@ -82,9 +82,9 @@ def test_matched_ranges_charge_only_the_actual_sizes_of_included_systems():
         if line.startswith(("Matched ", "Forecast 10–", "Historical 10–"))
     ] == [
         "Matched 10–13: 1 included, 1 omitted",
-        "Forecast 10–13: gross 8.75 kr, cost 1.00 kr, net 7.75 kr, return 775.00%",
-        "Historical 10–13: gross 0.00 kr, cost 1.00 kr, net -1.00 kr, return -100.00%",
+        "Forecast 10–13: gross 8.75 kr, cost 1 kr, net 7.75 kr",
+        "Historical 10–13: gross 0.00 kr, cost 1 kr, net -1.00 kr",
         "Matched 10–12: 2 included, 0 omitted",
-        "Forecast 10–12: gross 9.75 kr, cost 3.00 kr, net 6.75 kr, return 225.00%",
-        "Historical 10–12: gross 0.00 kr, cost 3.00 kr, net -3.00 kr, return -100.00%",
+        "Forecast 10–12: gross 9.75 kr, cost 3 kr, net 6.75 kr",
+        "Historical 10–12: gross 0.00 kr, cost 3 kr, net -3.00 kr",
     ]

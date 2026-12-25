@@ -9,22 +9,6 @@ from stryktips.prize_comparison import PrizeComparison, TierComparison
 from tests.builders import make_draw, make_match
 
 
-def test_empty_system_samples_report_each_event_as_omitted():
-    systems = PeriodSystems(Decimal(0), 1, 2)
-
-    report = systems.format(())
-
-    event_lines = [
-        line
-        for line in report.splitlines()
-        if line.startswith(("Hit ", "Any payment:"))
-    ]
-    assert event_lines == [
-        f"{label}: - - 0 2 -"
-        for label in ("Hit 10", "Hit 11", "Hit 12", "Hit 13", "Any payment")
-    ]
-
-
 def test_period_forecast_rounds_exact_aggregate_half_cent():
     match = make_match(
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
@@ -49,5 +33,5 @@ def test_period_forecast_rounds_exact_aggregate_half_cent():
         line for line in lines if line.startswith(("Gross 12:", "Forecast 10–12:"))
     ] == [
         "Gross 12: 2 0 3.32 0.00",
-        "Forecast 10–12: gross 3.32 kr, cost 2.00 kr, net 1.32 kr, return 65.75%",
+        "Forecast 10–12: gross 3.32 kr, cost 2 kr, net 1.32 kr",
     ]

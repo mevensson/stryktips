@@ -8,7 +8,7 @@ from decimal import Decimal
 
 import pytest
 
-from stryktips import core
+from stryktips import period_systems
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, DrawResult, SvenskaFolket
 from stryktips.period_systems import PeriodSystems
@@ -71,10 +71,10 @@ def test_period_progress_transitions_from_calculations_to_summary(  # noqa: PLR0
             raise ValueError("Result unavailable")
         return DrawResult(prizes={})
 
-    def observe_format(systems, omissions):
+    def observe_format(systems, *args):
         timers.advance(1.01)
         summary.append(rendered_terminal(terminal.getvalue()))
-        return original_format(systems, omissions)
+        return original_format(systems, *args)
 
     monkeypatch.setattr(PeriodSystems, "format", observe_format)
     dependencies = replace(system_dependencies(), fetch_draw_result=fetch_result)
@@ -132,7 +132,7 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
         snapshots.append((rendered_terminal(terminal.getvalue()), stdout.getvalue()))
         return forecast_system(draw, minimum, count, min_row_difference)
 
-    monkeypatch.setattr(core, "forecast_system", observe_calculation)
+    monkeypatch.setattr(period_systems, "forecast_system", observe_calculation)
     status = run_main(
         dependencies,
         ["check-system", "--draw", "4900", "--max-rows", "1", "--min-profit", "0"],
@@ -142,6 +142,6 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
 
     assert (
         status == 0
-        and re.search(r"[|/\\-] System calculations", snapshots[0][0])
-        and "Draw 4900" in snapshots[0][1]
+        and re.fullmatch(r"System calculations \[[#-]+\] 0/1", snapshots[0][0])
+        and snapshots[0][1] == ""
     )

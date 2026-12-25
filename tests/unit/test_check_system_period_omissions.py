@@ -1,9 +1,8 @@
-"""CLI accounting for unavailable Period prize comparisons."""
+"""CLI accounting for unavailable System replays."""
 
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from fractions import Fraction
 
 from requests.exceptions import JSONDecodeError
 
@@ -14,8 +13,6 @@ from stryktips.models import (
     PublishedPrize,
     SvenskaFolket,
 )
-from stryktips.period_prizes import PeriodTier, aggregate_period_prizes
-from stryktips.prize_display import format_period_comparison
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
@@ -43,7 +40,7 @@ def test_period_result_request_failure_is_fatal_even_for_invalid_json(capsys):
     assert (status, captured.out, captured.err) == (1, "", f"{error}\n")
 
 
-def test_period_start_after_latest_draw_has_no_pairs(capsys):
+def test_period_start_after_latest_draw_has_no_systems(capsys):
     today = date(2025, 5, 10)
     dependencies = make_dependencies(
         {(2025, 5): [DatepickerEntry(date=today, draw_number=4900)]}, today=today
@@ -53,10 +50,13 @@ def test_period_start_after_latest_draw_has_no_pairs(capsys):
     status = run_main(dependencies, args.split())
     captured = capsys.readouterr()
 
-    assert (status, captured.err, "Draws collected: 0" in captured.out) == (0, "", True)
-    assert captured.out.count("N/A") == 8
-    assert captured.out.count("Hit 10: - - 0 0 -") == 1
-    assert captured.out.count("Any payment: - - 0 0 -") == 1
+    assert (status, captured.err) == (0, "")
+    assert "Period 4901–4900\n" in captured.out
+    assert "Systems: 0 / 0 Draws" in captured.out
+    assert "Skipped Draws: 0" in captured.out
+    assert any(
+        line.split() == ["10–13", "-", "-", "-"] for line in captured.out.splitlines()
+    )
 
 
 def make_period_scenario() -> tuple[
@@ -109,70 +109,7 @@ def make_period_scenario() -> tuple[
     return entries, draws, results
 
 
-def test_period_prizes_average_only_available_pairs():
-    _, draws, results = make_period_scenario()
-
-    def fetch_result(number: int) -> DrawResult:
-        if number == 4905:
-            raise ValueError("Result for Draw 4905 is unavailable")
-        return results[number]
-
-    period = aggregate_period_prizes(list(draws.values()), fetch_result)
-
-    assert period.tiers == (
-        PeriodTier(10, 0, None, None),
-        PeriodTier(11, 0, None, None),
-        PeriodTier(12, 2, Fraction(0), Fraction(25, 2)),
-        PeriodTier(13, 2, Fraction(1300), Fraction(10)),
-    )
-
-
-def test_period_prizes_accepts_one_pass_draws():
-    _, draws, results = make_period_scenario()
-    observed = []
-
-    def fetch_result(number: int) -> DrawResult:
-        if number == 4905:
-            raise ValueError("Result unavailable")
-        return results[number]
-
-    period = aggregate_period_prizes(
-        iter(draws.values()),
-        fetch_result,
-        on_comparison=lambda draw, comparison: observed.append(draw.draw_number),
-    )
-
-    assert period.collected == len(draws)
-    assert period.omissions
-    assert observed == [4900, 4901, 4902, 4903]
-
-
-def test_period_report_breaks_down_omissions_and_confirmed_zeroes_per_tier():
-    _, draws, results = make_period_scenario()
-
-    def fetch_result(number: int) -> DrawResult:
-        if number == 4905:
-            raise ValueError("Result for Draw 4905 is unavailable")
-        return results[number]
-
-    report = format_period_comparison(
-        aggregate_period_prizes(list(draws.values()), fetch_result)
-    )
-
-    assert all(
-        line in report
-        for line in (
-            "Tier 10: 6 omitted (2 whole Draws, 1 missing sales, "
-            "3 zero hit fraction); 0 confirmed zero",
-            "Tier 12: 4 omitted (2 whole Draws, 1 missing sales, "
-            "1 missing published prize); 1 confirmed zero",
-            "Tier 13: 4 omitted (2 whole Draws, 1 missing sales, "
-            "1 no published winners); 1 confirmed zero",
-        )
-    )
-
-
-def test_check_system_period_reports_omissions_and_retains_available_pairs(capsys):  # noqa: PLR0915 - complete CLI journey
+def test_check_system_period_groups_skips_by_reason(capsys):  # noqa: PLR0915 - complete CLI journey
     entries, draws, results = make_period_scenario()
     fetched: list[int] = []
     result_calls: list[int] = []
@@ -218,36 +155,8 @@ def test_check_system_period_reports_omissions_and_retains_available_pairs(capsy
         list(range(4900, 4906)),
         [(2025, 5), (2025, 5)],
     )
-    assert "Draws collected: 6" in captured.out
-    assert [
-        line.split()[:4]
-        for line in captured.out.splitlines()
-        if line.strip().startswith(("10 ", "11 ", "12 ", "13 "))
-    ] == [
-        ["10", "0", "N/A", "N/A"],
-        ["11", "0", "N/A", "N/A"],
-        ["12", "2", "0", "12"],
-        # 4900 pays below the floor; 4903's 26,000 kr estimate is limited
-        # to 2,600 kr. A missing winner count still permits the known 20 kr.
-        ["13", "2", "1,300", "10"],
-    ]
-    report = "\n".join([captured.out, *diagnostics]).lower()
-    assert all(
-        reason in report
-        for reason in (
-            "4904",
-            "unplayed",
-            "4905",
-            "unavailable",
-            "missing sales",
-            "zero hit fraction",
-            "published",
-            "winners",
-            "omitted",
-        )
-    )
-    assert "2 draws omitted" in report
-    assert all(
-        line in report
-        for line in ("10: 6 omitted", "11: 6 omitted", "12: 4 omitted", "13: 4 omitted")
+    assert "Systems: 0 / 6 Draws" in captured.out
+    assert (
+        "Skipped Draws: 6 (missing Odds: 3; missing sales: 1; "
+        "result unavailable: 1; unplayed Match: 1)" in captured.out
     )

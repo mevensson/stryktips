@@ -1,6 +1,5 @@
 """System selection through the injected CLI boundary."""
 
-import re
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -19,34 +18,6 @@ from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 
 
-def test_check_system_reports_payout_probability_for_selected_rows(capsys):
-    dependencies = symmetric_dependencies()
-
-    exit_code = run_main(
-        dependencies,
-        [
-            "check-system",
-            "--draw",
-            "4900",
-            "--min-profit",
-            "2",
-            "--max-rows",
-            "3",
-            "--min-row-difference",
-            "1",
-        ],
-    )
-    captured = capsys.readouterr()
-
-    # The union of the three Rows' Hamming-distance <= 3 neighborhoods
-    # contains 5927 equiprobable results; each hit pays.
-    assert (
-        exit_code,
-        captured.err,
-        re.findall(r"System Payout Probability:\s*([\d.]+%)", captured.out),
-    ) == (0, "", ["0.37%"])
-
-
 @pytest.fixture
 def no_qualifying_rows_dependencies():
     draw = symmetric_dependencies().fetch_draw(4900)
@@ -61,52 +32,31 @@ def no_qualifying_rows_dependencies():
     )
 
 
-def test_draw_without_qualifying_rows_preserves_correct_row(
-    no_qualifying_rows_dependencies, capsys
+@pytest.mark.parametrize(
+    "selector", ["--draw 4900", "--start-draw 4900 --end-draw 4900"]
+)
+def test_replay_without_qualifying_rows_keeps_the_hit_table(
+    selector, no_qualifying_rows_dependencies, capsys
 ):
     exit_code = run_main(
         no_qualifying_rows_dependencies,
-        ["check-system", "--draw", "4900", "--min-profit", "999999999999999"],
+        f"check-system {selector} --min-profit 999999999999999".split(),
     )
     captured = capsys.readouterr()
 
-    assert (
-        exit_code,
-        captured.err,
-        "Result: 1111111111111" in captured.out,
-        "System skipped: no qualifying Rows" in captured.out,
-        "System unavailable" not in captured.out,
-        "cost" not in captured.out.lower(),
-    ) == (0, "", True, True, True, True)
-
-
-def test_period_without_qualifying_rows_preserves_prize_sample(
-    no_qualifying_rows_dependencies, capsys
-):
-    exit_code = run_main(
-        no_qualifying_rows_dependencies,
-        [
-            "check-system",
-            "--start-draw",
-            "4900",
-            "--end-draw",
-            "4900",
-            "--min-profit",
-            "999999999999999",
-        ],
-    )
-    captured = capsys.readouterr()
-
-    assert (
-        exit_code,
-        captured.err,
-        any(line.split()[:2] == ["13", "1"] for line in captured.out.splitlines()),
-        "Draw 4900: no qualifying Rows" in captured.out,
-        "Hit 13: - - 0 1 -" in captured.out,
-        "Any payment: - - 0 1 -" in captured.out,
-        "Matched 10–13: 0 included, 1 omitted" in captured.out,
-        "Historical 10–13: gross -, cost -, net -, return -" in captured.out,
-    ) == (0, "", True, True, True, True, True, True)
+    assert (exit_code, captured.err) == (0, "")
+    assert "Maximum Rows: unlimited" in captured.out
+    assert "Systems: 0 / 1 Draws" in captured.out
+    assert "Skipped Draws: 1 (no qualifying Rows: 1)" in captured.out
+    assert "Selected Rows: 0; total stake: 0 kr" in captured.out
+    assert [
+        " ".join(line.split())
+        for line in captured.out.splitlines()
+        if line.startswith(("Correct", "10 ", "11 ", "12 ", "13 ", "10–"))
+    ] == [
+        "Correct Hit % Expected Rows Actual Rows",
+        *(f"{correct} - - -" for correct in ("10", "11", "12", "13", "10–12", "10–13")),
+    ]
 
 
 def symmetric_dependencies() -> Dependencies:

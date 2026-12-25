@@ -179,7 +179,7 @@ def create_parser() -> argparse.ArgumentParser:
     _add_report_arguments(report)
     system = commands.add_parser(
         "check-system",
-        help="Replay a Draw or compare System hits, payments and prizes over a Period",
+        help="Report System hits and winnings for a Draw or Period",
         epilog=progress_help,
         allow_abbrev=False,
         description=(
@@ -188,27 +188,16 @@ def create_parser() -> argparse.ArgumentParser:
             "differ from every selected Row in at least the specified number "
             "of Matches. Charge 1 kr per selected Row, even when fewer than "
             "the maximum qualify. Skip Draws with no qualifying Rows. "
-            "Use a start bound for a Period and optionally an inclusive end "
-            "(default: latest Draw on or before today). Compare mean estimated "
-            "and published prizes per Row for each tier where both are known. "
-            "The prize sample is independent of System selection. "
-            "Compare expected and observed winning Rows "
-            "and counts of Draws hitting each exact tier or receiving money. "
-            "Draw counts have 95% Poisson-binomial prediction intervals "
-            "assuming independent Draws. Unknown payments are excluded from "
-            "payment counts. Period finance compares forecast and historical winnings "
-            "on Draws with both amounts known for every included tier; unknown "
-            "winnings are excluded. A tier with no hits has zero historical winnings. "
-            "For 10–13 and 10–12, each range charges the full System cost on "
-            "matched Draws. Use a single Draw for a detailed replay. "
-            "Forecasts use currentNetSale to cap prizes at the "
-            "available tier pool, which can reduce qualification. "
-            "System Payout Probability is a lower bound when forecasts are "
-            "unpriceable. "
-            "Replay reports exact-tier hits, forecast and historical winnings, "
-            "and gross, net and return on cost for both 10–13 and 10–12; "
-            "each uses the full cost of the System. Historical winnings assume "
-            "published prizes remain unchanged."
+            "Use a single Draw selector or a start bound for a Period and an "
+            "optional inclusive end (default: latest Draw on or before today). "
+            "Both selectors report settings, skips, stake, Hit %, Expected Rows "
+            "and Actual Rows for each exact tier and for 10–12 and 10–13. "
+            "Hit % averages the chance of at least one hitting Row per System "
+            "and includes unpaid hits. "
+            "Forecasts use currentNetSale to cap prizes at the available tier pool. "
+            "Financial comparisons use Draws with both forecast and historical "
+            "winnings known for every included tier. Each range charges the full "
+            "matched System cost. Historical winnings use published prizes unchanged."
         ),
     )
     _add_system_arguments(system)

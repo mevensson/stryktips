@@ -47,6 +47,5 @@ def test_draw_4900_replays_every_row_admitted_at_default_difference(
     assert "Selected Rows: 325; total stake: 325 kr" in output
     for span in ("10–13", "10–12"):
         assert (
-            f"Historical {span}: gross 0.00 kr, cost 325.00 kr, net -325.00 kr"
-            in output
+            f"Historical {span}: gross 0.00 kr, cost 325 kr, net -325.00 kr" in output
         )

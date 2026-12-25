@@ -28,7 +28,9 @@ def test_forecast_weights_both_missed_outcomes_independently_of_history(
     # are Bin(12-m,.2) + Bin(m,.4) plus the first Match's Bernoulli trial.
     # Expected tier payments: 75.218409, 228.698510, 2095.862993, 46491.622925.
     # At most two misses in the last 12, or three and a correct first pick.
-    assert "System Payout Probability: 3.54%" in output
+    assert any(
+        line.split() == ["10–13", "3.5%", "0.0", "0"] for line in output.splitlines()
+    )
 
 
 def _historical_draw(home_score: int, prize: int) -> Dependencies:
