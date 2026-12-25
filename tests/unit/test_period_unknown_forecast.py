@@ -3,11 +3,32 @@
 from dataclasses import replace
 from decimal import Decimal
 
+import pytest
+
 from stryktips.models import Odds, PublishedPrize, SvenskaFolket
 from stryktips.period_systems import PeriodSystems
 from stryktips.prize_comparison import PrizeComparison, TierComparison
 from tests.builders import make_draw, make_match
 from tests.unit.report_table import report_table
+
+
+@pytest.mark.parametrize("label", ["10", "11", "12", "13", "10–11", "10–12", "10–13"])
+def test_report_table_rejects_malformed_tier_rows(label):
+    with pytest.raises(AssertionError, match="Malformed tier row"):
+        report_table(f"{label}  too few columns")
+
+
+def test_report_table_rejects_duplicate_tier_rows():
+    row = "10  a  b  c  d  e  f  g"
+
+    with pytest.raises(AssertionError, match="Duplicate tier row"):
+        report_table(f"{row}\n{row}")
+
+
+def test_report_table_preserves_tier_order():
+    report = "13  a  b  c  d  e  f  g\n10  a  b  c  d  e  f  g"
+
+    assert list(report_table(report)) == ["13", "10"]
 
 
 def test_unknown_top_tier_forecast_excludes_the_system_from_all_financial_columns():
