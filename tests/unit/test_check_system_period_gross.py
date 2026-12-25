@@ -98,9 +98,9 @@ def test_period_financial_omissions_identify_affected_systems_and_reasons(
 
 
 @pytest.fixture
-def sole_winner_dependencies(monkeypatch, period_gross_dependencies):
+def sole_winner_dependencies(monkeypatch, period_gross_dependencies, request):
     base = period_gross_dependencies.fetch_draw(4900)
-    draw = replace(base, sales=Decimal(20_000_000))
+    draw = replace(base, sales=getattr(request, "param", Decimal(20_000_000)))
     result = DrawResult(
         {
             10: PublishedPrize(Decimal(0), 1),
@@ -192,6 +192,28 @@ def test_zero_published_13_winners_are_estimated_in_financial_report(
         "* draw 4900: zero published 13-correct winners; sales 20,000,000 kr × "
         "65% × 40% = 5,200,000 kr estimated sole-winner prize. "
         "excludes jackpot, guarantee and redistribution.",
+    )
+
+
+@pytest.mark.parametrize("sole_winner_dependencies", [Decimal("57.69")], indirect=True)
+def test_below_floor_estimate_is_explained_and_marked(capsys, sole_winner_dependencies):
+    args = (
+        "check-system --draw 4900 --min-profit 0 --max-rows 870 --min-row-difference 1"
+    )
+
+    exit_code = run_main(sole_winner_dependencies, args.split())
+    captured = capsys.readouterr()
+
+    lines = captured.out.splitlines()
+    top = next(line.split() for line in lines if line.startswith("13 "))
+    note = next(line for line in lines if line.startswith("*"))
+    assert (exit_code, captured.err, top[5], note) == (
+        0,
+        "",
+        "0*",
+        "* Draw 4900: zero published 13-correct winners; sales 57.69 kr × "
+        "65% × 40% = 14.9994 kr modeled pool, below the 15 kr floor; 0 kr "
+        "estimated sole-winner prize. Excludes jackpot, guarantee and redistribution.",
     )
 
 
