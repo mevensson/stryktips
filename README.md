@@ -222,10 +222,9 @@ at or above it. Missing sales leave the estimate unavailable. A missing
 winner count or prize amount alone does not trigger an estimate, and
 lower-tier hits with zero published winners still have unknown winnings.
 
-The report counts available estimates and gives one note per estimate.
-An asterisk marks only figures that include an estimate. A system with an
-estimate still needs known amounts for the other tiers and a complete
-forecast to contribute to the financial columns.
+The report counts available estimates and gives one note per estimate, even
+if another unknown amount excludes that system from the financial sample.
+An asterisk marks only figures that include an estimate.
 
 For example, consider 10 draws with 9 replayed systems and 870 kr of
 matched stake. Three of the 10 Correct Rows qualified, and one selected row
@@ -245,7 +244,7 @@ Correct   Forecast   Historical   Forecast profit   Actual profit
 The note identifies the draw and explains the calculation and its limits:
 
 ```text
-* Draw 4900: 13 correct with zero published winners; 20,000,000 kr × 65% × 40% = 5,200,000 kr. Excludes jackpots, guarantees and redistribution.
+* Draw 4900: zero published 13-correct winners; sales 20,000,000 kr × 65% × 40% = 5,200,000 kr estimated sole-winner prize. Excludes jackpot, guarantee and redistribution.
 ```
 
 ### `check-odds`
