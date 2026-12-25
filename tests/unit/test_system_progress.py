@@ -12,7 +12,7 @@ from stryktips import period_systems
 from stryktips.dependencies import Dependencies
 from stryktips.models import DatepickerEntry, DrawResult, SvenskaFolket
 from stryktips.period_systems import PeriodSystems
-from stryktips.system_selection import forecast_system
+from stryktips.system_selection import price_draw
 from tests.builders import make_dependencies, make_draw, make_match
 from tests.cli_harness import run_main
 from tests.controlled_terminal import ManualTimers, Stderr, rendered_terminal
@@ -127,16 +127,12 @@ def test_single_draw_shows_system_calculation_progress(monkeypatch, streams):
         system_dependencies(), fetch_draw_result=lambda number: DrawResult(prizes={})
     )
 
-    def observe_calculation(
-        draw, minimum, count=None, min_row_difference=3, *, correct_row=None
-    ):
+    def observe_calculation(draw):
         timers.advance(1.01)
         snapshots.append((rendered_terminal(terminal.getvalue()), stdout.getvalue()))
-        return forecast_system(
-            draw, minimum, count, min_row_difference, correct_row=correct_row
-        )
+        return price_draw(draw)
 
-    monkeypatch.setattr(period_systems, "forecast_system", observe_calculation)
+    monkeypatch.setattr(period_systems, "price_draw", observe_calculation)
     status = run_main(
         dependencies,
         ["check-system", "--draw", "4900", "--max-rows", "1", "--min-profit", "0"],
