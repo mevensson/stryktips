@@ -49,6 +49,13 @@ def test_check_system_help_explains_draw_replay():
     )
 
 
+def test_check_system_help_explains_correct_row_qualification():
+    text = " ".join(_help("check-system").split()).lower()
+
+    assert "how many correct rows qualify" in text
+    assert "unrounded profit is positive and at least --min-profit" in text
+
+
 def test_check_system_help_lists_period_bounds_and_default_end():
     help_text = _help("check-system")
 

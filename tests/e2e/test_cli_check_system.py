@@ -30,6 +30,11 @@ def test_draw_and_one_draw_period_share_the_capped_replay(svenska_spel, capsys):
     assert draw_report == period_report
     assert "Selected Rows: 100; total stake: 100 kr" in draw_report
     assert "Financial Systems: 1 / 1; matched stake: 100 kr" in draw_report
+    assert (
+        "Correct Row Expected Profit from 10–12 (kr): min -0.53; mean -0.53; max -0.53"
+        in draw_report
+    )
+    assert "Correct Rows qualifying: 0 / 1" in draw_report
     assert [
         line.split()[-4:]
         for line in draw_report.splitlines()

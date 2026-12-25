@@ -103,13 +103,28 @@ class _RankedCandidates:
 
 
 @dataclass(frozen=True)
-class _PricingAndRanking:
+class PricedDraw:
     result_probability: FloatArray
     hits: list[FloatArray]
     values: tuple[FloatArray, FloatArray]
     tier_values: list[FloatArray]
     forecasts: list[MatchForecast]
-    candidates: _RankedCandidates
+    sales: Decimal
+
+    def exact_profit(self, row: str) -> Fraction | None:
+        """Return exact profit for a priceable Row."""
+        index = 0
+        for pick in row:
+            index = index * 3 + "1X2".index(pick)
+        if not np.isfinite(self.values[0][index]):
+            return None
+        return _exact_profit(index, self.forecasts, self.sales)
+
+    def forecast(
+        self, minimum: Decimal, max_rows: int | None, min_row_difference: int
+    ) -> SystemForecast:
+        candidates, rows = _select_priced(self, minimum, max_rows, min_row_difference)
+        return _forecast_priced(self, candidates, rows)
 
 
 @dataclass(frozen=True)
@@ -135,31 +150,44 @@ def forecast_system(
     min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
 ) -> SystemForecast | None:
     """Select and forecast one System using the same ranked population."""
-    prepared = _prepare_system(draw, minimum, max_rows, min_row_difference)
-    if prepared is None:
-        return None
-    pricing, public, rows = prepared
-    assert draw.sales is not None  # noqa: S101
+    _validate_settings(minimum, max_rows, min_row_difference)
+    pricing = price_draw(draw)
+    return (
+        None
+        if pricing is None
+        else pricing.forecast(minimum, max_rows, min_row_difference)
+    )
+
+
+def _forecast_priced(
+    pricing: PricedDraw, candidates: _RankedCandidates, rows: npt.NDArray[np.intp]
+) -> SystemForecast:
+    sales = pricing.sales
     if not len(rows):
         return SystemForecast(
-            System((), len(pricing.candidates.ordered)),
+            System((), len(candidates.ordered)),
             (),
-            ExactForecast((), pricing.forecasts, draw.sales),
+            ExactForecast((), pricing.forecasts, sales),
         )
-    neighborhoods = neighborhood_offsets(len(public), 3)
+    neighborhoods = neighborhood_offsets(len(pricing.forecasts), 3)
     weights = _result_weights(pricing.forecasts)
     covered, counts = _tier_hits(
         rows, pricing.result_probability, neighborhoods, len(pricing.tier_values)
     )
     return SystemForecast(
-        System(_row_picks(rows, len(public)), len(pricing.candidates.ordered)),
-        _system_tier_forecasts(rows, pricing, (covered, counts), draw.sales, weights),
-        ExactForecast(tuple(int(i) for i in rows), pricing.forecasts, draw.sales),
+        System(_row_picks(rows, len(pricing.forecasts)), len(candidates.ordered)),
+        _system_tier_forecasts(rows, pricing, (covered, counts), sales, weights),
+        ExactForecast(tuple(int(i) for i in rows), pricing.forecasts, sales),
         (
             weights.mass(np.flatnonzero(np.logical_or.reduce(covered[1:]))),
             weights.mass(np.flatnonzero(np.logical_or.reduce(covered))),
         ),
     )
+
+
+def qualifies_profit(profit: Fraction, minimum: Decimal) -> bool:
+    """Apply the exact Qualifying Row boundaries."""
+    return profit > 0 and profit >= minimum
 
 
 def select_system(
@@ -182,61 +210,62 @@ def select_system(
     pairwise Row Difference. qualifying_count describes the entire population
     before selection. Return None if sales, Odds, or svenskaFolket are missing.
     """
-    prepared = _prepare_system(draw, minimum, max_rows, min_row_difference)
-    if prepared is None:
+    _validate_settings(minimum, max_rows, min_row_difference)
+    pricing = price_draw(draw)
+    if pricing is None:
         return None
-    pricing, _, indices = prepared
-    assert draw.sales is not None  # noqa: S101
+    candidates, indices = _select_priced(pricing, minimum, max_rows, min_row_difference)
     rows = _construct_rows(
         indices,
         pricing.values,
         pricing.forecasts,
-        draw.sales,
-        pricing.candidates.exact_profits,
+        pricing.sales,
+        candidates.exact_profits,
     )
-    return System(rows, len(pricing.candidates.ordered))
+    return System(rows, len(candidates.ordered))
 
 
-def _prepare_system(
-    draw: Draw, minimum: Decimal, max_rows: int | None, min_row_difference: int
-) -> tuple[_PricingAndRanking, list[Picks], npt.NDArray[np.intp]] | None:
+def _validate_settings(
+    minimum: Decimal, max_rows: int | None, min_row_difference: int
+) -> None:
     validate_minimum(minimum)
     validate_max_rows(max_rows)
     validate_min_row_difference(min_row_difference)
+
+
+def price_draw(draw: Draw) -> PricedDraw | None:
+    """Price a Draw once for selection, forecasting and exact Row lookup."""
     matches = sorted(draw.matches, key=lambda match: match.event_number)
     if draw.sales is None or any(
         match.outcome_probability is None or match.svenska_folket is None
         for match in matches
     ):
         return None
-    pricing, public = _prepare_forecast(matches, draw.sales, minimum)
-    indices = ranked_system_rows(
-        pricing.candidates.ordered, len(matches), max_rows, min_row_difference
-    )
-    return pricing, public, indices
-
-
-def _prepare_forecast(
-    matches: list[Match],
-    sales: Decimal,
-    minimum: Decimal,
-) -> tuple[_PricingAndRanking, list[Picks]]:
     public, probabilities = _selection_inputs(matches)
     result_probability, hits = _accumulate_probabilities(public, probabilities)
-    values, tier_values = _price_tiers(result_probability, hits, public, sales)
+    values, tier_values = _price_tiers(result_probability, hits, public, draw.sales)
     forecasts = _zip_forecasts(public, probabilities)
-    ordered = _rank_rows(values[0] - 1, minimum, forecasts, sales)
-    return (
-        _PricingAndRanking(
-            result_probability, hits, values, tier_values, forecasts, ordered
-        ),
-        public,
+    return PricedDraw(
+        result_probability, hits, values, tier_values, forecasts, draw.sales
     )
+
+
+def _select_priced(
+    pricing: PricedDraw, minimum: Decimal, max_rows: int | None, min_row_difference: int
+) -> tuple[_RankedCandidates, npt.NDArray[np.intp]]:
+    _validate_settings(minimum, max_rows, min_row_difference)
+    candidates = _rank_rows(
+        pricing.values[0] - 1, minimum, pricing.forecasts, pricing.sales
+    )
+    indices = ranked_system_rows(
+        candidates.ordered, len(pricing.forecasts), max_rows, min_row_difference
+    )
+    return candidates, indices
 
 
 def _system_tier_forecasts(
     rows: npt.NDArray[np.intp],
-    pricing: _PricingAndRanking,
+    pricing: PricedDraw,
     hits: tuple[list[npt.NDArray[np.bool_]], list[float]],
     sales: Decimal,
     weights: _ResultWeights,
@@ -339,7 +368,7 @@ def _selection_inputs(matches: list[Match]) -> tuple[list[Picks], list[Picks]]:
     probabilities: list[Picks] = []
     for match in matches:
         shares = match.svenska_folket
-        # _prepare_system rejects missing inputs before calling this helper.
+        # price_draw rejects missing inputs before calling this helper.
         assert shares is not None  # noqa: S101  # pragma: no branch
         probability = match.outcome_probability
         assert probability is not None  # noqa: S101  # pragma: no branch
@@ -475,7 +504,7 @@ def _qualify_rows(
     )
     for index in np.flatnonzero(close):
         exact = _exact_profit(int(index), forecasts, sales)
-        eligible[index] = exact > 0 and exact >= minimum
+        eligible[index] = qualifies_profit(exact, minimum)
         if eligible[index]:
             exact_profits[int(index)] = exact
     return eligible, exact_profits

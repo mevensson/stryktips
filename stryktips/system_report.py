@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Literal
 
 from stryktips.prize_comparison import PrizeComparison
 from stryktips.system_replay import (
@@ -25,17 +24,6 @@ class TierReport:
 class SettledSystem:
     tiers: tuple[TierReport, ...]
     settlement: SystemSettlement
-
-
-def classify_forecast(
-    forecast: SystemForecast | None,
-) -> SystemForecast | Literal["unavailable", "no qualifying Rows"]:
-    """Distinguish unavailable inputs, abstention, and a played System."""
-    if forecast is None:
-        return "unavailable"
-    if not forecast.system.rows:
-        return "no qualifying Rows"
-    return forecast
 
 
 def settle_system(

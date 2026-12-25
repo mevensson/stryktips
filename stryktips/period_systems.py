@@ -8,18 +8,23 @@ from typing import Literal
 
 from stryktips.models import Draw
 from stryktips.prize_comparison import PrizeComparison
-from stryktips.selection_settings import DEFAULT_MIN_ROW_DIFFERENCE
+from stryktips.selection_settings import (
+    DEFAULT_MIN_ROW_DIFFERENCE,
+    validate_max_rows,
+    validate_min_row_difference,
+    validate_minimum,
+)
 from stryktips.system_report import (
     SettledSystem,
     TierReport,
-    classify_forecast,
     settle_system,
 )
 from stryktips.system_selection import (
     ExactForecast,
     SystemForecast,
     display_forecast,
-    forecast_system,
+    price_draw,
+    qualifies_profit,
 )
 
 
@@ -65,6 +70,29 @@ class _FinancialSample:
         return display_forecast(
             forecast, [(exact, corrects) for exact in self.inputs]
         ), historical
+
+
+@dataclass(frozen=True)
+class CorrectRowObservation:
+    profit: Fraction
+    qualifies: bool
+
+
+@dataclass
+class _CorrectRowSample:
+    count: int = 0
+    qualifying: int = 0
+    total: Fraction = Fraction(0)
+    minimum: Fraction | None = None
+    maximum: Fraction | None = None
+
+    def add(self, observation: CorrectRowObservation) -> None:
+        profit = observation.profit
+        self.count += 1
+        self.qualifying += int(observation.qualifies)
+        self.total += profit
+        self.minimum = profit if self.minimum is None else min(self.minimum, profit)
+        self.maximum = profit if self.maximum is None else max(self.maximum, profit)
 
 
 @dataclass
@@ -134,6 +162,7 @@ class PeriodSystems:
         self.sample = _Sample()
         self.skipped: list[str] = []
         self.reasons: Counter[str] = Counter()
+        self.correct_rows = _CorrectRowSample()
 
     def skip(self, reason: str, detail: str = "") -> None:
         self.reasons[reason] += 1
@@ -141,7 +170,7 @@ class PeriodSystems:
             self.skipped.append(detail)
 
     def add(self, draw: Draw, prizes: PrizeComparison) -> None:
-        forecast, report = replay_draw(
+        observation, forecast, report = replay_draw(
             draw, prizes, self.minimum, self.max_rows, self.min_row_difference
         )
         if forecast == "unavailable":
@@ -154,7 +183,9 @@ class PeriodSystems:
             )
             self.skip(reason)
             return
-        if forecast == "no qualifying Rows":
+        if observation is not None:
+            self.correct_rows.add(observation)
+        if not forecast.system.rows:
             self.skip("no qualifying Rows")
             return
         assert report is not None  # noqa: S101  # pragma: no branch
@@ -183,10 +214,28 @@ class PeriodSystems:
                 f"Systems: {count} / {self.collected} Draws",
                 f"Skipped Draws: {skipped}" + (f" ({reasons})" if reasons else ""),
                 f"Selected Rows: {rows}; total stake: {rows} kr",
+                *self._format_correct_rows(),
                 *self.skipped,
                 _format_sample(self.sample, count),
             ]
         )
+
+    def _format_correct_rows(self) -> list[str]:
+        sample = self.correct_rows
+        if sample.count:
+            assert sample.minimum is not None and sample.maximum is not None  # noqa: S101  # pragma: no branch
+            values = (
+                f"{sample.minimum:.2f}",
+                f"{sample.total / sample.count:.2f}",
+                f"{sample.maximum:.2f}",
+            )
+        else:
+            values = ("-", "-", "-")
+        return [
+            "Correct Row Expected Profit from 10–12 (kr): "
+            f"min {values[0]}; mean {values[1]}; max {values[2]}",
+            f"Correct Rows qualifying: {sample.qualifying} / {sample.count}",
+        ]
 
 
 def replay_draw(
@@ -196,16 +245,27 @@ def replay_draw(
     max_rows: int | None,
     min_row_difference: int,
 ) -> tuple[
-    SystemForecast | Literal["unavailable", "no qualifying Rows"],
+    CorrectRowObservation | None,
+    SystemForecast | Literal["unavailable"],
     SettledSystem | None,
 ]:
     """Forecast and settle a single Draw independently of Period aggregation."""
-    forecast = classify_forecast(
-        forecast_system(draw, minimum, max_rows, min_row_difference)
+    validate_minimum(minimum)
+    validate_max_rows(max_rows)
+    validate_min_row_difference(min_row_difference)
+    pricing = price_draw(draw)
+    if pricing is None:
+        return None, "unavailable", None
+    profit = pricing.exact_profit(prizes.outcome)
+    observation = (
+        CorrectRowObservation(profit, qualifies_profit(profit, minimum))
+        if profit is not None
+        else None
     )
-    if isinstance(forecast, str):
-        return forecast, None
-    return forecast, settle_system(forecast, prizes)
+    forecast = pricing.forecast(minimum, max_rows, min_row_difference)
+    if not forecast.system.rows:
+        return observation, forecast, None
+    return observation, forecast, settle_system(forecast, prizes)
 
 
 def _format_sample(sample: _Sample, replayed: int) -> str:
