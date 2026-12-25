@@ -200,12 +200,17 @@ def create_parser() -> argparse.ArgumentParser:
             "and includes unpaid hits. "
             "Forecasts use currentNetSale to cap prizes at the available tier pool. "
             "All financial columns use one sample of Systems with known forecast "
-            "and historical winnings for all four tiers. The report shows the "
+            "and replay winnings for all four tiers. The report shows the "
             "matched stake and explains omissions; those Systems still count "
             "towards hit statistics. Forecast profit and Actual profit each "
             "deduct the full matched stake on both total lines. Amounts are "
             "rounded to whole kr after aggregation. Historical winnings use "
-            "published prizes unchanged."
+            "published prizes unchanged. If a selected Row hits 13 and Svenska Spel "
+            "reports zero winners for 13, the report uses an estimated sole-winner "
+            "prize: currentNetSale in kr × 65% × 40%, paying zero below 15 kr. "
+            "Missing sales leave the estimate unavailable. The report counts "
+            "estimates, marks affected figures with an asterisk and explains each "
+            "estimate. Jackpots, guarantees and redistribution are excluded."
         ),
     )
     _add_system_arguments(system)

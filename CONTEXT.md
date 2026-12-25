@@ -139,13 +139,23 @@ payment contributes zero. A known prize is usable when the winner count is
 absent. An explicit zero winner count or a missing prize leaves a hit's
 winnings unresolved.
 
+**Estimated sole-winner prize**:
+The hypothetical payment for a selected Correct Row when Svenska Spel
+explicitly reports zero winners for 13 correct. It is the modeled 13-correct
+pool (sales in kronor × 65% × 40%), or zero if the pool is below 15 kr.
+Without sales, the estimate is unavailable. It excludes jackpots, guarantees
+and redistribution. The replay report may show it as a marked exception in
+the Historical and Actual profit columns.
+
 **Forecast gross winnings**:
 The sum of estimated payments for a System's hitting Rows, weighted by the
 probability of each possible result.
 
 **Financial Sample**:
-The replayed Systems whose forecast and historical gross winnings are known
-for all four PrizeTiers. The matched stake is the total cost of these Systems.
+The replayed Systems with known forecast and replay winnings for all four
+PrizeTiers, allowing an Estimated sole-winner prize for 13 correct in place of
+an unresolved historical amount. The matched stake is the total cost of these
+Systems.
 Replayed Systems outside this sample still contribute to the hit statistics.
 
 **svenskaFolket**:
