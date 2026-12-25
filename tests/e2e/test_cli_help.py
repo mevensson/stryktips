@@ -44,9 +44,9 @@ def test_check_system_help_explains_draw_replay():
     assert "row difference" in text
     assert "default: 3" in text
     assert "unlimited" in text
-    assert "hit %" in text
-    assert "expected rows" in text and "actual rows" in text
-    assert "10–13" in text
+    assert all(
+        term in text for term in ("hit %", "expected rows", "actual rows", "10–13")
+    )
 
 
 def test_check_system_help_lists_period_bounds_and_default_end():

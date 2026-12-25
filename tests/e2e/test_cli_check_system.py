@@ -4,7 +4,7 @@ from stryktips import main
 from tests.e2e.report_support import DATEPICKER_URL, DRAW_URL, inject_clock
 
 
-def test_draw_and_one_draw_period_share_the_capped_replay(svenska_spel, capsys):
+def test_draw_and_one_draw_period_share_the_capped_replay(svenska_spel, capsys):  # noqa: PLR0915 - compare two CLI journeys
     inject_clock(date(2025, 5, 10))
     draw_url = DRAW_URL.format(n=4900)
     settings = "--min-profit 0.50 --max-rows 100 --min-row-difference 1"

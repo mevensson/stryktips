@@ -8,6 +8,7 @@ import pytest
 
 from stryktips.models import (
     DatepickerEntry,
+    Draw,
     DrawResult,
     Odds,
     OutcomeProbability,
@@ -83,7 +84,7 @@ def test_check_system_charges_actual_selected_row_cost(options, rows, capsys):
     assert f"Selected Rows: {rows}; total stake: {rows} kr" in captured.out
 
 
-def _sales_draw(sales: Decimal | None):
+def _sales_draw(sales: Decimal | None) -> Draw:
     match = make_match(
         odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
         svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal("0.65"), Decimal(0)),
