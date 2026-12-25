@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
@@ -80,7 +80,7 @@ class PublishedPrize:
 @dataclass(frozen=True)
 class DrawResult:
     prizes: dict[int, PublishedPrize]
-    lottery_event_numbers: frozenset[int] = frozenset()
+    lottery_picks: dict[int, "MatchOutcome | None"] = field(default_factory=dict)
 
 
 @dataclass

@@ -4,6 +4,22 @@ from stryktips import main
 from tests.e2e.report_support import DATEPICKER_URL, DRAW_URL, inject_clock
 
 
+def test_draw_4883_replays_official_lottery_picks(svenska_spel, capsys):
+    draw_url = DRAW_URL.format(n=4883)
+
+    status = main("check-system --draw 4883 --min-profit 0 --max-rows 10".split())
+    output = capsys.readouterr().out
+
+    assert status == 0
+    assert svenska_spel == [draw_url, f"{draw_url}/result"]
+    assert "Skipped Draws: 1 (no qualifying Rows: 1)" in output
+    assert (
+        "Correct Row Expected Profit from 10–12 (kr): min -0.73; mean -0.73; max -0.73"
+        in output
+    )
+    assert "Correct Rows qualifying: 0 / 1" in output
+
+
 def test_draw_and_one_draw_period_share_the_capped_replay(svenska_spel, capsys):  # noqa: PLR0915 - compare two CLI journeys
     inject_clock(date(2025, 5, 10))
     draw_url = DRAW_URL.format(n=4900)
