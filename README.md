@@ -138,8 +138,8 @@ rounded to one decimal after aggregation. On Draw 4900 the first example
 selects 100 rows and the unlimited replay selects 325. Neither system
 hits a prize tier, so each loses its full stake.
 
-For example, the report starts with these settings and totals for the
-100-row replay:
+For example, the 100-row replay shows these settings and hits before the
+winnings comparison:
 
 ```text
 Draw 4900
@@ -149,6 +149,13 @@ Maximum Rows: 100
 Systems: 1 / 1 Draws
 Skipped Draws: 0
 Selected Rows: 100; total stake: 100 kr
+Correct Hit % Expected Rows Actual Rows
+10 2.2% 0.0 0
+11 0.3% 0.0 0
+12 0.0% 0.0 0
+13 0.0% 0.0 0
+10–12 2.3% 0.0 0
+10–13 2.3% 0.0 0
 ```
 
 #### Comparing systems across a period
