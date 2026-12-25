@@ -28,15 +28,17 @@ def test_report_includes_required_heading_and_system_summary():
 
 
 @pytest.mark.parametrize(
-    ("sales", "tier_gross", "total"),
+    ("sales", "odds", "tier_gross", "total"),
     [
-        ("170", "3", ["3", "0", "+1", "-2"]),
-        ("1000", "20", ["20", "0", "+18", "-2"]),
+        ("170", ("10", "1.25", "10"), "3", ["3", "0", "+1", "-2"]),
+        ("380", ("9", "5", "9"), "20", ["20", "0", "+18", "-2"]),
     ],
 )
-def test_period_forecast_rounds_to_whole_kr_after_aggregation(sales, tier_gross, total):
+def test_period_forecast_rounds_to_whole_kr_after_aggregation(
+    sales, odds, tier_gross, total
+):
     match = make_match(
-        odds=Odds(Decimal(10), Decimal("1.25"), Decimal(10)),
+        odds=Odds(*(Decimal(value) for value in odds)),
         svenska_folket=SvenskaFolket(Decimal("99.9"), Decimal(".05"), Decimal(".05")),
     )
     systems = PeriodSystems(Decimal(0), 1, 2)
