@@ -28,9 +28,17 @@ def test_forecast_weights_both_missed_outcomes_independently_of_history(
     # are Bin(12-m,.2) + Bin(m,.4) plus the first Match's Bernoulli trial.
     # Expected tier payments: 75.218409, 228.698510, 2095.862993, 46491.622925.
     # At most two misses in the last 12, or three and a correct first pick.
-    assert any(
-        line.split() == ["10–13", "3.5%", "0.0", "0"] for line in output.splitlines()
-    )
+    assert [
+        (parts[0], parts[1], parts[4])
+        for line in output.splitlines()
+        if (parts := line.split()) and parts[0] in {"10", "11", "12", "13", "10–13"}
+    ] == [
+        ("10", "2.7%", "75"),
+        ("11", "0.7%", "229"),
+        ("12", "0.1%", "2096"),
+        ("13", "0.0%", "46492"),
+        ("10–13", "3.5%", "48891"),
+    ]
 
 
 def _historical_draw(home_score: int, prize: int) -> Dependencies:
