@@ -6,10 +6,64 @@ from fractions import Fraction
 
 import pytest
 
-from stryktips.models import Odds, PublishedPrize, SvenskaFolket
+from stryktips.models import (
+    DrawResult,
+    MatchOutcome,
+    Odds,
+    PublishedPrize,
+    SvenskaFolket,
+)
 from stryktips.period_systems import CorrectRowObservation, PeriodSystems, replay_draw
-from stryktips.prize_comparison import PrizeComparison, TierComparison
+from stryktips.prize_comparison import PrizeComparison, TierComparison, resolved_prizes
 from tests.builders import make_draw, make_match
+
+
+def test_replay_forecast_and_selected_picks_ignore_lottery_pick_and_prize():  # noqa: PLR0915
+    shares = SvenskaFolket(Decimal(34), Decimal(33), Decimal(33))
+    odds = Odds(Decimal(2), Decimal(4), Decimal(4))
+    matches = [
+        make_match(event_number=n, svenska_folket=shares, odds=odds)
+        for n in range(1, 14)
+    ]
+    draw = replace(make_draw(matches=matches), sales=Decimal(180))
+    prizes = {tier: PublishedPrize(Decimal(41), 1) for tier in range(10, 14)}
+    original = DrawResult(prizes=prizes, lottery_picks={13: MatchOutcome.HOME})
+    changed_pick = replace(original, lottery_picks={13: MatchOutcome.AWAY})
+    changed_prize = replace(
+        original, prizes={**prizes, 13: PublishedPrize(Decimal(73), 1)}
+    )
+
+    forecasts = [
+        replay_draw(draw, resolved_prizes(draw, result), Decimal("0.04"), 1, 3)[1]
+        for result in (original, changed_pick, changed_prize)
+    ]
+
+    assert all(forecast != "unavailable" for forecast in forecasts)
+    first, second, third = forecasts
+    assert first != "unavailable"
+    assert second != "unavailable"
+    assert third != "unavailable"
+    assert first.system.rows == ("1" * 13,)
+    assert (
+        (
+            first.system.rows,
+            first.tier_forecasts,
+            first.range_probabilities,
+            tuple(first.exact.tier(tier) for tier in range(10, 14)),
+        )
+        == (
+            second.system.rows,
+            second.tier_forecasts,
+            second.range_probabilities,
+            tuple(second.exact.tier(tier) for tier in range(10, 14)),
+        )
+        == (
+            third.system.rows,
+            third.tier_forecasts,
+            third.range_probabilities,
+            tuple(third.exact.tier(tier) for tier in range(10, 14)),
+        )
+    )
 
 
 def test_replay_observes_nonqualifying_correct_row_when_system_abstains():
