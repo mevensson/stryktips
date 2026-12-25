@@ -133,9 +133,9 @@ not found counts once as skipped, even if it appeared in several monthly listing
 | Expected Rows | Sum of all hitting rows weighted by the probability of their results. |
 | Actual Rows | Number of hitting rows in the replay. Three hits in one draw count as three rows. |
 | Forecast | Probability-weighted gross winnings in kr. |
-| Historical | Published prize per hitting row, summed in kr. Two hits at 136 kr contribute 272 kr. |
+| Historical | Published prize per hitting row, summed in kr. Two hits at 136 kr contribute 272 kr. An asterisk marks the sole-winner exception below. |
 | Forecast profit | Forecast gross winnings less the full matched stake, shown on both total lines. |
-| Actual profit | Historical gross winnings less the full matched stake, shown on both total lines. |
+| Actual profit | Replay winnings less the full matched stake, shown on both total lines. An asterisk carries through from the Historical amount. |
 
 Unpaid hits count in all three hit columns. Hit % and Expected Rows are
 rounded to one decimal after aggregation. On Draw 4900 the first example
@@ -156,6 +156,7 @@ Selected Rows: 100; total stake: 100 kr
 Correct Row Expected Profit from 10–12 (kr): min -0.53; mean -0.53; max -0.53
 Correct Rows qualifying: 0 / 1
 Financial Systems: 1 / 1; matched stake: 100 kr
+Estimated sole-winner prizes: 0
 Correct Hit % Expected Rows Actual Rows Forecast Historical Forecast profit Actual profit
 10 2.2% 0.0 0 37 0 - -
 11 0.3% 0.0 0 41 0 - -
@@ -193,9 +194,10 @@ sample. `--max-rows` and `--min-row-difference` affect selection only.
 #### Comparing winnings
 
 All financial columns use the same systems and matched stake. A system
-qualifies for this financial sample only when both forecast and historical
-winnings are known for all four tiers. The **Financial Systems** line shows
-the number in this sample out of all replayed systems and their matched stake.
+qualifies for this financial sample only when both forecast and replay
+winnings are known for all four tiers, using the sole-winner estimate if
+applicable. The **Financial Systems** line shows the number in this sample
+out of all replayed systems and their matched stake.
 The **10–12** total leaves out the top prize; **10–13** includes it. Each
 signed profit deducts the full matched stake once. Amounts are aggregated
 before rounding to whole kr, so displayed tier amounts can add up to a
@@ -205,10 +207,45 @@ The report lists unresolved amounts by draw, tier and reason. Each affected
 system and its stake are excluded from the entire financial sample, while
 its hits still count. A tier with no hits or a confirmed zero payment
 contributes zero historical winnings. A known amount is usable when the
-winner count is absent. An explicit zero winner count leaves a hit unresolved.
+winner count is absent. An explicit zero winner count leaves a hit unresolved
+except in the 13-correct case below.
 Historical winnings use published amounts unchanged; an additional winner
 could have changed the split. Dashes show unavailable figures and profits
 that do not apply to exact tiers.
+
+#### Estimated sole-winner prize
+
+If a selected row hits 13 and Svenska Spel explicitly reports zero winners
+for 13, the report uses a hypothetical payment: `currentNetSale` in kr × 65%
+× 40%. The payment is zero below the 15 kr floor and the full modeled pool
+at or above it. Missing sales leave the estimate unavailable. A missing
+winner count or prize amount alone does not trigger an estimate, and
+lower-tier hits with zero published winners still have unknown winnings.
+
+The report counts available estimates and gives one note per estimate, even
+if another unknown amount excludes that system from the financial sample.
+An asterisk marks only figures that include an estimate.
+
+For example, consider 10 draws with 9 replayed systems and 870 kr of
+matched stake. Three of the 10 Correct Rows qualified, and one selected row
+hit 13 with zero published winners. Sales of 20,000,000 kr give an
+estimated 5,200,000 kr payout. With 544 kr of published lower-tier winnings,
+the financial columns show:
+
+```text
+Financial Systems: 9 / 9; matched stake: 870 kr
+Estimated sole-winner prizes: 1
+Correct   Forecast   Historical   Forecast profit   Actual profit
+13             280     5200000*                 -               -
+10–12         1020          544              +150            -326
+10–13         1300     5200544*              +430       +5199674*
+```
+
+The note identifies the draw and explains the calculation and its limits:
+
+```text
+* Draw 4900: zero published 13-correct winners; sales 20,000,000 kr × 65% × 40% = 5,200,000 kr estimated sole-winner prize. Excludes jackpot, guarantee and redistribution.
+```
 
 ### `check-odds`
 

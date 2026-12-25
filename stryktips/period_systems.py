@@ -8,6 +8,7 @@ from typing import Literal
 
 from stryktips.models import Draw
 from stryktips.prize_comparison import PrizeComparison
+from stryktips.prize_constants import MINIMUM_PRIZE, PRIZE_FUND_SHARE, TIER_SHARES
 from stryktips.selection_settings import (
     DEFAULT_MIN_ROW_DIFFERENCE,
     validate_max_rows,
@@ -15,6 +16,7 @@ from stryktips.selection_settings import (
     validate_minimum,
 )
 from stryktips.system_report import (
+    PrizeEstimate,
     SettledSystem,
     TierReport,
     settle_system,
@@ -26,6 +28,8 @@ from stryktips.system_selection import (
     price_draw,
     qualifies_profit,
 )
+
+_TOP_TIER = 13
 
 
 @dataclass
@@ -45,6 +49,7 @@ class _FinancialSample:
     forecasts: dict[int, Fraction] = field(default_factory=dict)
     historical: dict[int, Decimal] = field(default_factory=dict)
     inputs: list[ExactForecast] = field(default_factory=list)
+    estimated: bool = False
 
     def add(
         self, tiers: tuple[TierReport, ...], exact: ExactForecast, cost: Decimal
@@ -52,6 +57,7 @@ class _FinancialSample:
         self.draws += 1
         self.cost += cost
         self.inputs.append(exact)
+        self.estimated |= any(tier.estimate is not None for tier in tiers)
         for tier in tiers:
             gross = tier.forecast.gross
             # Only Systems with complete financial data are added.
@@ -109,22 +115,31 @@ class _Sample:
     )
     financial: _FinancialSample = field(default_factory=_FinancialSample)
     omissions: list[str] = field(default_factory=list)
+    estimates: list[str] = field(default_factory=list)
     ranges: dict[int, _Tier] = field(default_factory=lambda: {12: _Tier(), 13: _Tier()})
     rows: int = 0
 
-    def add(  # noqa: PLR0913
-        self,
-        report: SettledSystem,
-        prizes: PrizeComparison,
-        exact: ExactForecast,
-        cost: Decimal,
-        range_probabilities: tuple[Fraction, Fraction],
+    def add(
+        self, draw_number: int, forecast: SystemForecast, report: SettledSystem
     ) -> None:
+        cost = Decimal(len(forecast.system.rows))
         self.rows += int(cost)
         for tier in report.tiers:
             self._add_tier(tier)
-            self.omissions.extend(_financial_omissions(tier, prizes.draw_number))
-        for upper, probability in zip((12, 13), range_probabilities, strict=True):
+            self.omissions.extend(_financial_omissions(tier, draw_number))
+            if tier.estimate is not None:
+                self.estimates.append(_estimate_note(draw_number, tier.estimate))
+        self._add_ranges(report, forecast.range_probabilities)
+        if all(
+            tier.forecast.gross is not None and tier.gross is not None
+            for tier in report.tiers
+        ):
+            self.financial.add(report.tiers, forecast.exact, cost)
+
+    def _add_ranges(
+        self, report: SettledSystem, probabilities: tuple[Fraction, Fraction]
+    ) -> None:
+        for upper, probability in zip((12, 13), probabilities, strict=True):
             tiers = [tier for tier in report.tiers if tier.forecast.correct <= upper]
             accumulator = self.ranges[upper]
             accumulator.rows_expected += sum(
@@ -132,11 +147,6 @@ class _Sample:
             )
             accumulator.rows_observed += sum(len(tier.picks) for tier in tiers)
             accumulator.hit.add(probability)
-        if all(
-            tier.forecast.gross is not None and tier.gross is not None
-            for tier in report.tiers
-        ):
-            self.financial.add(report.tiers, exact, cost)
 
     def _add_tier(self, tier: TierReport) -> None:
         accumulator = self.tiers[tier.forecast.correct]
@@ -189,13 +199,7 @@ class PeriodSystems:
             self.skip("no qualifying Rows")
             return
         assert report is not None  # noqa: S101  # pragma: no branch
-        self.sample.add(
-            report,
-            prizes,
-            forecast.exact,
-            Decimal(len(forecast.system.rows)),
-            forecast.range_probabilities,
-        )
+        self.sample.add(prizes.draw_number, forecast, report)
 
     def format(self, heading: str) -> str:
         count = self.collected - sum(self.reasons.values())
@@ -265,13 +269,14 @@ def replay_draw(
     forecast = pricing.forecast(minimum, max_rows, min_row_difference)
     if not forecast.system.rows:
         return observation, forecast, None
-    return observation, forecast, settle_system(forecast, prizes)
+    return observation, forecast, settle_system(forecast, prizes, draw.sales)
 
 
 def _format_sample(sample: _Sample, replayed: int) -> str:
     lines = [
         f"Financial Systems: {sample.financial.draws} / {replayed}; "
         f"matched stake: {sample.financial.cost} kr",
+        f"Estimated sole-winner prizes: {len(sample.estimates)}",
         "Correct Hit % Expected Rows Actual Rows Forecast Historical "
         "Forecast profit Actual profit",
         *(
@@ -289,6 +294,7 @@ def _format_sample(sample: _Sample, replayed: int) -> str:
             for upper, tier in sample.ranges.items()
         ),
         *sample.omissions,
+        *sample.estimates,
     ]
     return "\n".join(lines)
 
@@ -309,13 +315,30 @@ def _format_tier(
     if not financial.draws:
         return f"{label} {hits} - - - -"
     forecast, historical = financial.values(corrects)
+    marker = "*" if financial.estimated and _TOP_TIER in corrects else ""
     profits = (
         f"{round(forecast - Fraction(financial.cost)):+d} "
-        f"{round(historical - financial.cost):+d}"
+        f"{round(historical - financial.cost):+d}{marker}"
         if total
         else "- -"
     )
-    return f"{label} {hits} {round(forecast)} {round(historical)} {profits}"
+    return f"{label} {hits} {round(forecast)} {round(historical)}{marker} {profits}"
+
+
+def _estimate_note(draw_number: int, estimate: PrizeEstimate) -> str:
+    sales = f"{estimate.sales:,f}"
+    pool = f"{estimate.pool:,f}"
+    if estimate.payout == 0:
+        result = f"{pool} kr modeled pool, below the {MINIMUM_PRIZE} kr floor; 0 kr"
+    else:
+        result = f"{pool} kr"
+    return (
+        f"* Draw {draw_number}: zero published 13-correct winners; "
+        f"sales {sales} kr × {PRIZE_FUND_SHARE:.0%} × "
+        f"{TIER_SHARES[13]:.0%} = {result} "
+        "estimated sole-winner prize. "
+        "Excludes jackpot, guarantee and redistribution."
+    )
 
 
 def _financial_omissions(tier: TierReport, draw_number: int) -> list[str]:
