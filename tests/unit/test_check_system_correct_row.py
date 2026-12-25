@@ -113,16 +113,19 @@ def test_correct_row_statistics_do_not_change_with_selected_rows(
     status = run_main(dependencies, args.split())
     captured = capsys.readouterr()
 
-    # The last Match has two equally likely picks (p=.499). Both Rows qualify,
-    # but they differ only on that Match.
+    # The last Match's two favoured picks (p=.500 and .498) both qualify.
+    # Only the larger System can include the second-ranked Correct Row.
     lines = captured.out.splitlines()
-    assert (status, captured.err) == (0, "")
-    assert f"Selected Rows: {rows}; total stake: {rows} kr" in lines
+    top_tier = next(line.split() for line in lines if line.startswith("13 "))
     assert (
+        status,
+        captured.err,
+        int(top_tier[3]),
+        f"Selected Rows: {rows}; total stake: {rows} kr" in lines,
         "Correct Row Expected Profit from 10–12 (kr): min 0.05; mean 0.05; max 0.05"
-        in lines
-    )
-    assert "Correct Rows qualifying: 1 / 1" in lines
+        in lines,
+        "Correct Rows qualifying: 1 / 1" in lines,
+    ) == (0, "", rows - 1, True, True, True)
 
 
 def _draw_for(entry: DatepickerEntry) -> Draw:
@@ -131,11 +134,12 @@ def _draw_for(entry: DatepickerEntry) -> Draw:
     last_odds = {
         4901: Odds(Decimal(3), Decimal(2), Decimal(2)),
         4905: Odds(Decimal(50992), Decimal(85918), Decimal(85918)),
-        4906: Odds(Decimal(2), Decimal(2), Decimal(499)),
+        4906: Odds(Decimal(498), Decimal(500), Decimal(124500)),
     }
     matches = [
         make_match(
             event_number=event,
+            away_score=int(event == 13 and number == 4906),
             svenska_folket=shares,
             odds=last_odds.get(number, Odds(Decimal(2), Decimal(4), Decimal(4)))
             if event == 13
