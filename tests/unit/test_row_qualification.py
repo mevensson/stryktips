@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 
-from stryktips.models import Draw, Odds, SvenskaFolket
+from stryktips.models import Draw, Odds, OutcomeProbability, SvenskaFolket
 from stryktips.system_selection import select_system
 from tests.builders import make_draw, make_match
 from tests.unit.qualification_examples import (
@@ -34,16 +34,30 @@ def test_qualification_requires_positive_profit_at_least_minimum(
     assert selection.qualifying_count == expected_count
 
 
-def test_distinct_exact_profits_with_identical_float_values_rank_by_profit():
+def test_identical_computed_profits_use_pick_order_at_the_cap():
     draw = close_profits_draw()
 
     selection = select_system(draw, Decimal(0), max_rows=1, min_row_difference=1)
 
-    # X is slightly more likely than 2. Both have the same public share.
-    # For 22, the paying 11-correct results include 1X and X1 instead of 12
-    # and 21. The paying 12-correct results X2 and 2X have the same weights.
+    # The tiny difference between X and 2 disappears in floating point.
     assert selection is not None
-    assert selection.rows[0].picks == "22"
+    assert selection.rows[0].picks == "XX"
+
+
+def test_exact_cutoff_ignores_zero_probability_results():
+    match = make_match(
+        outcome_probability=OutcomeProbability(
+            Decimal(".1"), Decimal(".9"), Decimal(0)
+        ),
+        svenska_folket=SvenskaFolket(Decimal("99.35"), Decimal(".65"), Decimal(0)),
+    )
+    draw = replace(make_draw(matches=[match]), sales=Decimal(200))
+
+    selection = select_system(draw, Decimal("0.50"), max_rows=1)
+
+    # Only a home win contributes: 0.1 × 15 kr less the 1 kr stake.
+    assert selection is not None
+    assert [(row.picks, row.profit) for row in selection.rows] == [("X", 0.5)]
 
 
 def test_full_valuation_rounds_the_exact_half_cent_including_13():
@@ -163,7 +177,7 @@ def test_selection_requires_public_shares_even_when_odds_are_available():
     assert selection is None
 
 
-def test_tied_single_one_rows_are_ranked_in_1x2_order():
+def test_nearly_equal_profits_remain_in_descending_computed_order():
     shares = SvenskaFolket(Decimal(70), Decimal(15), Decimal(15))
     draw = replace(
         make_draw(
@@ -175,12 +189,14 @@ def test_tied_single_one_rows_are_ranked_in_1x2_order():
         sales=Decimal("1000000000"),
     )
 
-    selection = select_system(draw, Decimal(0), max_rows=8193, min_row_difference=1)
+    # The first 2**13 Rows use X and 2 only. Moving the single 1 among
+    # the next Rows can change the computed profit by a few ulps.
+    selection = select_system(draw, Decimal(0), max_rows=16384, min_row_difference=1)
 
     assert selection is not None
-    assert next(row.picks for row in selection.rows if row.picks.count("1") == 1) == (
-        "1XXXXXXXXXXXX"
-    )
+    profits = [row.profit for row in selection.rows if row.picks.count("1") == 1]
+    assert len(profits) == 8192
+    assert profits == sorted(profits, reverse=True)
 
 
 def _draw() -> Draw:

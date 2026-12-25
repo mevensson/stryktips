@@ -136,7 +136,7 @@ def test_select_system_returns_ranked_rows_with_pairwise_difference(
     [
         (exact_minimum_draw, "0.50", ["XX", "X2", "2X", "22"]),
         (zero_profit_draw, "0", []),
-        (close_profits_draw, "0", ["22", "X2", "2X", "XX", "1X", "X1", "12", "21"]),
+        (close_profits_draw, "0", ["XX", "X2", "2X", "22", "1X", "12", "X1", "21"]),
     ],
 )
 def test_select_system_returns_all_qualifying_rows_in_profit_order(

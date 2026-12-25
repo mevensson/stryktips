@@ -90,8 +90,9 @@ The examples require at least 0.50 kr expected profit per row from
 exactly 10, 11 and 12 correct. That requires 1.50 kr expected gross
 winnings after allowing for the 1 kr stake. Profit must be positive even when
 `--min-profit 0` is used. The command builds one system per draw, scanning
-qualifying rows by decreasing unrounded profit from 10–12. Ties use match
-order with `1` before `X` before `2`. The first row is always selected.
+qualifying rows by decreasing floating-point profit from 10–12 before
+display rounding. Only equal computed profits use match order with `1`
+before `X` before `2`. The first qualifying row is always selected.
 Each later row must differ from every selected row in at least
 `--min-row-difference` matches (integer 1–13, default 3).
 
@@ -561,7 +562,9 @@ The selector uses the same [prize model](#prize-sharing) as `check-system`.
 It ignores results and published prizes. Expected profit from 10–12 must
 be positive and at least the minimum before rounding. Exactly 0.50 kr
 qualifies in this example. Rows are considered once, highest profit first,
-breaking ties in match order with `1` before `X` before `2`.
+using a stable floating-point sort. Only equal computed profits break
+ties in match order with `1` before `X` before `2`. Near the qualification
+cutoff, the selector still checks profit exactly.
 
 The first qualifying row is accepted. Each later row must differ from
 **every** selected row in at least `min_row_difference` matches (1–13,

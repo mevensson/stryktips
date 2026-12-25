@@ -188,7 +188,9 @@ def select_system(
     max_rows: int | None = DEFAULT_MAX_ROWS,
     min_row_difference: int = DEFAULT_MIN_ROW_DIFFERENCE,
 ) -> System[SelectedRow] | None:
-    """Scan qualifying Rows in profit order, breaking ties in 1, X, 2 order.
+    """Scan qualifying Rows by descending floating-point profit.
+
+    Only equal computed profits use 1, X, 2 order as a tie-breaker.
 
     Minimum must be finite and nonnegative. max_rows must be a positive integer
     or None (the default, meaning no limit). min_row_difference must be an
@@ -242,7 +244,7 @@ def _prepare_forecast(
     result_probability, hits = _accumulate_probabilities(public, probabilities)
     values, tier_values = _price_tiers(result_probability, hits, public, sales)
     forecasts = _zip_forecasts(public, probabilities)
-    ordered = _rank_exact_rows(values[0] - 1, minimum, forecasts, sales)
+    ordered = _rank_rows(values[0] - 1, minimum, forecasts, sales)
     return (
         _PricingAndRanking(
             result_probability, hits, values, tier_values, forecasts, ordered
@@ -464,7 +466,7 @@ def _shell(values: FloatArray, distance: int) -> FloatArray:
     return shells[distance]
 
 
-def _rank_exact_rows(
+def _rank_rows(
     profit: FloatArray,
     minimum: Decimal,
     forecasts: list[MatchForecast],
@@ -473,7 +475,6 @@ def _rank_exact_rows(
     eligible, exact_profits = _qualify_rows(profit, minimum, forecasts, sales)
     ordered = np.flatnonzero(eligible)
     ordered = ordered[np.argsort(-profit[ordered], kind="stable")]
-    _resolve_close_ranks(ordered, profit, forecasts, sales)
     return _RankedCandidates(ordered, exact_profits)
 
 
@@ -507,53 +508,6 @@ def _zip_forecasts(
         tuple(zip(s, p, strict=True))
         for s, p in zip(public, probabilities, strict=True)
     ]
-
-
-def _resolve_close_ranks(
-    ordered: npt.NDArray[np.intp],
-    profit: FloatArray,
-    forecasts: list[MatchForecast],
-    sales: Decimal,
-) -> None:
-    values = profit[ordered]
-    adjacent = np.isclose(values[:-1], values[1:], rtol=1e-12, atol=1e-12)
-    boundaries = np.flatnonzero(~adjacent) + 1
-    starts = np.concatenate(([0], boundaries))
-    ends = np.concatenate((boundaries, [len(ordered)]))
-    for start, end in zip(starts, ends, strict=True):
-        if end - start > 1 and np.isfinite(values[start]):
-            ordered[start:end] = _exact_order(ordered[start:end], forecasts, sales)
-
-
-def _exact_order(
-    indices: npt.NDArray[np.intp], forecasts: list[MatchForecast], sales: Decimal
-) -> npt.NDArray[np.intp]:
-    match_codes = _match_codes(forecasts)
-    digits = np.array(np.unravel_index(indices, (3,) * len(forecasts))).T
-    signatures = np.sort(match_codes[np.arange(len(forecasts)), digits], axis=1)
-    _, representatives, groups = np.unique(
-        signatures, axis=0, return_index=True, return_inverse=True
-    )
-    exact = [_exact_profit(int(indices[i]), forecasts, sales) for i in representatives]
-    positions = sorted(
-        range(len(indices)), key=lambda i: (-exact[groups[i]], int(indices[i]))
-    )
-    return indices[positions]
-
-
-def _match_codes(forecasts: list[MatchForecast]) -> npt.NDArray[np.intp]:
-    # Equivalent chosen picks and alternatives receive the same code.
-    codes: dict[MatchForecast, int] = {}
-    match_codes = []
-    for pairs in forecasts:
-        row = []
-        for pick in range(3):
-            signature = (pairs[pick], *sorted(pairs[i] for i in range(3) if i != pick))
-            if signature not in codes:
-                codes[signature] = len(codes)
-            row.append(codes[signature])
-        match_codes.append(row)
-    return np.asarray(match_codes, dtype=np.intp)
 
 
 def _exact_profit(

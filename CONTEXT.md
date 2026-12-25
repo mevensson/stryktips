@@ -37,8 +37,9 @@ their total net profit and total cost to calculate **Return on cost**.
 
 With a single `fetch` selector, `check-system` compares estimated and published
 prizes per **Row** for the actual result. In both modes, selection scans
-**Qualifying Rows** by descending **Expected Profit from 10–12**, breaking
-ties in Match order (`1`, `X`, `2`). It accepts the first Row and every
+**Qualifying Rows** by descending **Expected Profit from 10–12** computed
+in floating point. Only equal computed profits use Match order (`1`, `X`, `2`)
+as a tie-breaker. Selection accepts the first Row and every
 subsequent Row meeting the minimum Row Difference from all accepted Rows,
 stopping at the maximum or exhaustion. Each selected Row costs 1 kr.
 With no Qualifying Rows the System abstains: the Draw contributes no
